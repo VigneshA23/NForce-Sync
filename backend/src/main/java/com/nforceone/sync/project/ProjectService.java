@@ -15,6 +15,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.nforceone.sync.statusreport.PocAutoClearer;
+import com.nforceone.sync.statusreport.ProjectPmChanged;
+import org.springframework.context.ApplicationEventPublisher;
+
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -29,19 +33,25 @@ public class ProjectService {
     private final ProjectTypeRepository projectTypeRepository;
     private final EodProjectApprovalRepository pieceRepository;
     private final PmScopeService pmScopeService;
+    private final PocAutoClearer pocAutoClearer;
+    private final ApplicationEventPublisher events;
 
     public ProjectService(ProjectRepository projectRepository,
                           AllocationRepository allocationRepository,
                           AppUserRepository appUserRepository,
                           ProjectTypeRepository projectTypeRepository,
                           EodProjectApprovalRepository pieceRepository,
-                          PmScopeService pmScopeService) {
+                          PmScopeService pmScopeService,
+                          PocAutoClearer pocAutoClearer,
+                          ApplicationEventPublisher events) {
         this.projectRepository = projectRepository;
         this.allocationRepository = allocationRepository;
         this.appUserRepository = appUserRepository;
         this.projectTypeRepository = projectTypeRepository;
         this.pieceRepository = pieceRepository;
         this.pmScopeService = pmScopeService;
+        this.pocAutoClearer = pocAutoClearer;
+        this.events = events;
     }
 
     /**
@@ -141,6 +151,18 @@ public class ProjectService {
     }
 
     public ProjectFullDto update(Long id, UpdateProjectRequest req) {
+        return update(id, req, null);
+    }
+
+    /**
+     * Edits a project. {@code actingEmail} is the signed-in editor; it is only used so that the person who made the edit is never
+     * sent a notification about it (null = unknown). This method records no audit row of its own, so it does not record who closed
+     * a project either.
+     *
+     * <p>Status Report POC (Story 3): closing the project (COMPLETED or INACTIVE) clears its POC in this same transaction, audited
+     * with the system as actor; changing the Project Manager leaves the POC alone and tells the new PM, after the commit.
+     */
+    public ProjectFullDto update(Long id, UpdateProjectRequest req, String actingEmail) {
         Project project = projectRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
 
@@ -195,7 +217,23 @@ public class ProjectService {
         project.setEndDate(req.endDate());
 
         Project saved = projectRepository.save(project);
-        return ProjectFullDto.from(saved, (int) allocationRepository.countByProjectIdAndEmployeeRole(saved.getId(), AppUser.Role.EMPLOYEE));
+        ProjectFullDto result = ProjectFullDto.from(saved, (int) allocationRepository.countByProjectIdAndEmployeeRole(saved.getId(), AppUser.Role.EMPLOYEE));
+
+        // Status Report POC (Story 3). Everything is read from the entity FIRST: clearing a POC flushes and detaches what this
+        // method loaded, so the clear is the last thing that happens.
+        boolean closing = status == Project.Status.COMPLETED || status == Project.Status.INACTIVE;
+        boolean pmChanged = previousPm == null || !previousPm.getId().equals(saved.getPm().getId());
+        if (pmChanged) {
+            Long pocId = saved.getStatusReportPocId();
+            String pocName = closing || pocId == null ? null : appUserRepository.findById(pocId).map(AppUser::getFullName).orElse(null);
+            AppUser actor = actingEmail == null ? null : appUserRepository.findByEmailAndDeletedAtIsNull(actingEmail).orElse(null);
+            events.publishEvent(new ProjectPmChanged(saved.getId(), saved.getCode(), saved.getName(),
+                    saved.getPm().getId(), actor == null ? null : actor.getId(), pocName));
+        }
+        if (closing) {
+            pocAutoClearer.onProjectClosed(id);
+        }
+        return result;
     }
 
     /**

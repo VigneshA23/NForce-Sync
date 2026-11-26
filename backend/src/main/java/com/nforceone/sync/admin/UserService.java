@@ -14,6 +14,8 @@ import com.nforceone.sync.auth.PasswordResetTokenRepository;
 import com.nforceone.sync.auth.dto.UserDto;
 import com.nforceone.sync.email.EmailService;
 import com.nforceone.sync.notification.NotificationService;
+import com.nforceone.sync.statusreport.PocAutoClearer;
+import com.nforceone.sync.statusreport.PocChangeReason;
 import com.nforceone.sync.businessrules.ShiftDefinition;
 import com.nforceone.sync.businessrules.ShiftDefinitionRepository;
 import com.nforceone.sync.org.Department;
@@ -68,6 +70,7 @@ public class UserService {
     private final NotificationService notificationService;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final PasswordResetPolicy resetPolicy;
+    private final PocAutoClearer pocAutoClearer;
 
     public UserService(AppUserRepository userRepository,
                        AuditLogRepository auditLogRepository,
@@ -80,8 +83,10 @@ public class UserService {
                        EmailService emailService,
                        NotificationService notificationService,
                        PasswordResetTokenRepository passwordResetTokenRepository,
-                       PasswordResetPolicy resetPolicy) {
+                       PasswordResetPolicy resetPolicy,
+                       PocAutoClearer pocAutoClearer) {
         this.resetPolicy = resetPolicy;
+        this.pocAutoClearer = pocAutoClearer;
         this.userRepository        = userRepository;
         this.auditLogRepository    = auditLogRepository;
         this.passwordEncoder       = passwordEncoder;
@@ -388,7 +393,13 @@ public class UserService {
 
         writeAudit("APP_USER", user.getId(), "STATUS_CHANGE", before, toJson(UserDto.from(user)), actor);
 
-        return UserDto.from(user);
+        UserDto result = UserDto.from(user);
+        // Story 3: someone who is no longer ACTIVE cannot stay the Status Report POC of any project. Cleared in THIS transaction
+        // (audit actor: the system), LAST, because clearing detaches what this method loaded: the result is built first.
+        if (newStatus == AppUser.Status.INACTIVE) {
+            pocAutoClearer.onUserLeft(result.id(), PocChangeReason.USER_DEACTIVATED);
+        }
+        return result;
     }
 
     public String resetPassword(Long id, String actingEmail) {
@@ -480,6 +491,9 @@ public class UserService {
         userRepository.save(user);
 
         writeAudit("APP_USER", id, "SOFT_DELETE", before, null, actor);
+
+        // Story 3: a deleted user cannot stay the Status Report POC of any project (same transaction, system actor).
+        pocAutoClearer.onUserLeft(id, PocChangeReason.USER_DELETED);
     }
 
     @Transactional(readOnly = true)

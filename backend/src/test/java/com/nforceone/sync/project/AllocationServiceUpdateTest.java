@@ -4,10 +4,13 @@ import com.nforceone.sync.auth.AppUser;
 import com.nforceone.sync.auth.AppUserRepository;
 import com.nforceone.sync.project.dto.AllocationDto;
 import com.nforceone.sync.project.dto.UpdateAllocationRequest;
+import com.nforceone.sync.statusreport.PocAutoClearer;
+import com.nforceone.sync.statusreport.PocChangeReason;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -38,6 +41,7 @@ class AllocationServiceUpdateTest {
     @Mock private ProjectRepository projectRepository;
     @Mock private AppUserRepository appUserRepository;
     @Mock private PmScopeService pmScopeService;
+    @Mock private PocAutoClearer pocAutoClearer;
 
     private AllocationService service;
     private AppUser employee;
@@ -46,7 +50,7 @@ class AllocationServiceUpdateTest {
 
     @BeforeEach
     void setUp() {
-        service = new AllocationService(allocationRepository, projectRepository, appUserRepository, pmScopeService);
+        service = new AllocationService(allocationRepository, projectRepository, appUserRepository, pmScopeService, pocAutoClearer);
         // The advisory lock is a native query on the EntityManager; deep stubs let it return null.
         EntityManager em = mock(EntityManager.class, Mockito.RETURNS_DEEP_STUBS);
         ReflectionTestUtils.setField(service, "entityManager", em);
@@ -385,6 +389,119 @@ class AllocationServiceUpdateTest {
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
+
+    // ── Story 3: the Status Report POC auto-clear hook ────────────────────────
+
+    private AppUser admin() {
+        AppUser a = user(8L, "Ada Admin");
+        a.setRole(AppUser.Role.ADMIN);
+        when(appUserRepository.findByEmailAndDeletedAtIsNull("ada@nforceone.com")).thenReturn(Optional.of(a));
+        return a;
+    }
+
+    @Test
+    void update_asksTheAutoClearerAboutTheEmployeeAndTheProjectTheRowWasOn_afterTheSave_withTheAdminAsActor() {
+        Allocation row = row(10L, oldProject, "2026-10-01", null, 50);
+        stubFind(row);
+        stubSave();
+        AppUser admin = admin();
+
+        service.update(10L, req("2026-10-01", "2026-11-24", 50, null), "ada@nforceone.com");
+
+        InOrder order = inOrder(allocationRepository, pocAutoClearer);
+        order.verify(allocationRepository).saveAndFlush(row);
+        order.verify(pocAutoClearer).onAllocationChanged(1L, 100L, PocChangeReason.ALLOCATION_REMOVED, admin);
+    }
+
+    @Test
+    void update_aPercentageOnlyEditStillAsksTheClearer_whichKeepsThePocBecauseARowStillCoversToday() {
+        // The decision lives in PocAutoClearer (tested there: any covering row keeps the POC). Here: the hook is always consulted
+        // with the ORIGINAL project, so the service itself never guesses what a date or share change means.
+        Allocation row = row(10L, oldProject, "2026-10-01", null, 50);
+        stubFind(row);
+        stubSave();
+
+        service.update(10L, req("2026-10-01", null, 80, null), null);
+
+        verify(pocAutoClearer).onAllocationChanged(1L, 100L, PocChangeReason.ALLOCATION_REMOVED, null);
+    }
+
+    @Test
+    void update_movingTheRowToAnotherProjectAsksAboutTheProjectItLeft() {
+        Allocation row = row(10L, oldProject, "2026-12-01", null, 50);
+        stubFind(row);
+        stubTarget();
+        stubSave();
+
+        service.update(10L, req("2026-12-01", null, 50, 200L));
+
+        verify(pocAutoClearer).onAllocationChanged(1L, 100L, PocChangeReason.ALLOCATION_REMOVED, null);
+        verify(pocAutoClearer, never()).onAllocationChanged(eq(1L), eq(200L), any(), any());
+    }
+
+    @Test
+    void update_theTwoArgumentFormHasNoActor_theSystem() {
+        Allocation row = row(10L, oldProject, "2026-10-01", null, 50);
+        stubFind(row);
+        stubSave();
+        service.update(10L, req("2026-10-01", null, 60, null));
+        verify(pocAutoClearer).onAllocationChanged(1L, 100L, PocChangeReason.ALLOCATION_REMOVED, null);
+    }
+
+    @Test
+    void update_aRefusedEditNeverTouchesThePoc() {
+        Allocation row = row(10L, oldProject, "2026-10-01", null, 50);
+        stubFind(row);
+        assertThrows(ResponseStatusException.class, () -> service.update(10L, req("2026-10-01", null, 0, null), "ada@nforceone.com"));
+        verifyNoInteractions(pocAutoClearer);
+    }
+
+    @Test
+    void update_theResultIsBuiltBeforeTheClearerRuns_becauseClearingDetachesWhatWasLoaded() {
+        Allocation row = row(10L, oldProject, "2026-10-01", null, 50);
+        stubFind(row);
+        stubSave();
+        doAnswer(inv -> {
+            row.setProject(null);                       // what a cleared persistence context would leave behind
+            return false;
+        }).when(pocAutoClearer).onAllocationChanged(any(), any(), any(), any());
+
+        AllocationDto dto = service.update(10L, req("2026-10-01", "2026-12-31", 50, null));
+
+        assertEquals(100L, dto.projectId());
+    }
+
+    @Test
+    void delete_removesTheRowThenAsksTheClearer_withTheAdminAsActor() {
+        Allocation row = row(10L, oldProject, "2026-10-01", null, 50);
+        stubFind(row);
+        AppUser admin = admin();
+
+        service.delete(10L, "ada@nforceone.com");
+
+        InOrder order = inOrder(allocationRepository, pocAutoClearer);
+        order.verify(allocationRepository).delete(row);
+        order.verify(pocAutoClearer).onAllocationChanged(1L, 100L, PocChangeReason.ALLOCATION_REMOVED, admin);
+    }
+
+    @Test
+    void delete_theOneArgumentFormHasNoActor() {
+        Allocation row = row(10L, oldProject, "2026-10-01", null, 50);
+        stubFind(row);
+        service.delete(10L);
+        verify(pocAutoClearer).onAllocationChanged(1L, 100L, PocChangeReason.ALLOCATION_REMOVED, null);
+    }
+
+    @Test
+    void delete_anUnknownRowIs404AndNothingIsCleared() {
+        when(allocationRepository.findById(99L)).thenReturn(Optional.empty());
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.delete(99L, "ada@nforceone.com"));
+        assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
+        assertEquals("Allocation not found", e.getReason(), "the same message as before the load-first change");
+        verify(allocationRepository, never()).delete(any(Allocation.class));
+        verify(allocationRepository, never()).deleteById(any());
+        verifyNoInteractions(pocAutoClearer);
+    }
 
     private void stubFind(Allocation row) {
         when(allocationRepository.findById(row.getId())).thenReturn(Optional.of(row));

@@ -132,9 +132,9 @@
 				<artifactId>flyway-maven-plugin</artifactId>
 				<version>12.4.0</version>
 				<configuration>
-					<url>jdbc:postgresql://ep-curly-block-az1o59ol.c-3.ap-southeast-1.aws.neon.tech/neondb?sslmode=require</url>
-					<user>neondb_owner</user>
-					<password>npg_gBPETcD1Zb3m</password>
+					<url>${env.FLYWAY_DB_URL}</url>
+					<user>${env.FLYWAY_DB_USER}</user>
+					<password>${env.FLYWAY_DB_PASSWORD}</password>
 					<locations>
 						<location>filesystem:src/main/resources/db/migration</location>
 					</locations>

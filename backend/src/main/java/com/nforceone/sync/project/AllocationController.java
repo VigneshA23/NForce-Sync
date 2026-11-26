@@ -61,14 +61,14 @@ public class AllocationController {
     @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
     public AllocationDto update(@PathVariable Long id,
                                 @Valid @RequestBody UpdateAllocationRequest request) {
-        return allocationService.update(id, request);
+        return allocationService.update(id, request, actingEmail());
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
     public void delete(@PathVariable Long id) {
-        allocationService.delete(id);
+        allocationService.delete(id, actingEmail());
     }
 
     private String actingEmail() {

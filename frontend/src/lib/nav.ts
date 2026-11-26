@@ -2,7 +2,7 @@ import {
   LayoutDashboard, ClipboardList, BarChart3, Activity,
   ClipboardCheck, AlertOctagon, Inbox,
   FolderKanban, Users,
-  Lock, Settings, Bot, ScrollText, Building2,
+  Lock, Settings, Bot, ScrollText, Building2, UserCheck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Role } from './types';
@@ -66,6 +66,9 @@ export interface NavSection {
 }
 
 export type RoleNav = NavSection[];
+
+/** The Project Manager's "Status Report POC" page (Story 1) — the parent of every project's /projects/:id/settings. */
+export const STATUS_REPORT_POC_PATH = '/projects/status-report-poc';
 
 export const ROLE_COLORS: Record<Role, string> = {
   employee:   '#4C8DD6',
@@ -138,6 +141,9 @@ export const NAV: Record<Role, RoleNav> = {
       section: 'Projects',
       items: [
         { key: 'pm-dash',        label: 'Project Dashboard',    path: '/projects/dashboard',    icon: LayoutDashboard },
+        // Story 1: the PM's own projects with their Status Report POC. NOT the Story 4 "Status Report" item (that one is for POCs,
+        // under Project Status, and is not built here). PM role only: getNavSections strips it from the PM nav appended to other roles.
+        { key: 'pm-poc',         label: 'Status Report POC',    path: STATUS_REPORT_POC_PATH,   icon: UserCheck },
         { key: 'pm-util',       label: 'Projects Utilization', path: '/projects/utilization',  icon: Activity },
         { key: 'blockers',       label: 'Blockers',             path: '/projects/blockers',      icon: AlertOctagon },
         { key: 'eod-inbox',      label: 'EOD Inbox',            path: '/projects/eod-inbox',     icon: Inbox },
@@ -361,7 +367,12 @@ export function getNavSections(role: Role, capabilities: ServerUserCapabilities)
     // Non-PM roles that manage projects get the full PM nav appended.
     // PM role already has NAV.pm as its base — never push again to avoid duplication.
     if (role !== 'pm') {
-      sections.push(...NAV.pm);
+      // ...except the Status Report POC item: the server allows that page to the PM ROLE only (an Admin, Super Admin or
+      // Employee who merely holds pm_id on a project gets 403), so it must not be offered to them.
+      sections.push(...NAV.pm.map(s => ({
+        ...s,
+        items: s.items.filter(e => !('path' in e) || (e as NavItem).path !== STATUS_REPORT_POC_PATH),
+      })));
     }
   } else if (role === 'pm') {
     // PM role but manages no projects: strip the Approvals entry (it has nothing to show).
@@ -421,12 +432,22 @@ export function hasEmployeeEodItems(role: Role, capabilities: ServerUserCapabili
 // breadcrumb and sidebar highlight all compare against exact nav paths, so a detail URL is mapped
 // back to its parent first: it is then allowed exactly when the parent is (same role/capability
 // gating), and keeps the parent's sidebar item highlighted.
-const NAV_DETAIL_ROUTES: { pattern: RegExp; parent: string }[] = [
+const NAV_DETAIL_ROUTES: { pattern: RegExp; parent: string; /** a third breadcrumb level: "Sync / <parent label> / <crumb>" */ crumb?: string }[] = [
   { pattern: /^\/my-reports\/eod-status\/\d+$/, parent: '/my-reports/eod-status' },
   // The employee API lives under /employee/blockers; a link written in that shape lands on My Blockers
   // and is allowed exactly when My Blockers is (see the redirect route in App.tsx).
   { pattern: /^\/employee\/blockers$/, parent: '/blockers' },
+  // A Project Manager's project settings (Status Report POC). It hangs under the "Status Report POC" page, so it is allowed exactly
+  // when that item is (the PM role only), the sidebar keeps that item highlighted, and the breadcrumb reads
+  // "Sync / Status Report POC / Project settings". The dashboard's row link and filter button lead here too. The server's own
+  // project-scoped check is the real authority.
+  { pattern: /^\/projects\/\d+\/settings$/, parent: STATUS_REPORT_POC_PATH, crumb: 'Project settings' },
 ];
+
+/** The extra breadcrumb level for a registered detail route (e.g. "Project settings"), if it has one. */
+export function detailCrumbFor(pathname: string): string | undefined {
+  return NAV_DETAIL_ROUTES.find(r => r.pattern.test(pathname))?.crumb;
+}
 
 /** The nav path a URL path is governed by — itself, unless it is a registered detail route. */
 export function navPathFor(pathname: string): string {

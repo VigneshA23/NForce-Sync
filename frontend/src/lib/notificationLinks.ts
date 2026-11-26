@@ -48,11 +48,23 @@ export const RELATED_ROUTE_BUILDERS: Record<string, (n: RelatedNotification) => 
 /** Types a PM may open even though PM notifications are otherwise informational. */
 export const PM_OPENABLE_RELATED_TYPES: readonly string[] = [ESCALATION_PM_NOTIFIED];
 
+/**
+ * Types whose SERVER-built link a PM may follow. Deliberately a short, exact allow-list: PM notifications are informational
+ * by product decision, and these three are the only others a PM needs to act on. The Status Report POC notices link to
+ * /projects/{id}/settings (the PM's own settings page for that project); the backend sends that link only to recipients whose
+ * role is PM and null to everyone else, so there is nothing for another role to follow.
+ */
+export const PM_OPENABLE_LINK_TYPES: readonly string[] = [
+  'STATUS_REPORT_POC_AUTO_CLEARED',   // the POC of your project was cleared automatically
+  'PROJECT_PM_ASSIGNED',              // you are now the Project Manager of a project
+  'STATUS_REPORT_POC_REMOVED',        // you were the POC and the PM too (the one notice such a person gets)
+];
+
 export function canOpenNotificationLink(role: string | undefined, type: string): boolean {
   // A client-built route (the escalation notice → the PM's own Approvals page) is for the PM alone.
   if (type in RELATED_ROUTE_BUILDERS && role !== 'pm') return false;
   if (role !== 'pm') return true;
-  return isClarificationNotification(type) || PM_OPENABLE_RELATED_TYPES.includes(type);
+  return isClarificationNotification(type) || PM_OPENABLE_RELATED_TYPES.includes(type) || PM_OPENABLE_LINK_TYPES.includes(type);
 }
 
 /** Where "Open related page" goes for this viewer, or null when the button must not be shown. */

@@ -1,6 +1,8 @@
 package com.nforceone.sync.project;
 
 import com.nforceone.sync.auth.AppUser;
+import com.nforceone.sync.statusreport.dto.PocCandidateDto;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -10,6 +12,39 @@ import java.util.List;
 import java.util.Set;
 
 public interface AllocationRepository extends JpaRepository<Allocation, Long> {
+
+    /**
+     * THE definition of "allocated on :today" (alias {@code a} = Allocation): the window has started and has not ended,
+     * both ends inclusive, an open end (null) never ends. Every Status Report POC rule — the candidate list, the
+     * eligibility check on save, and the later auto-clear hooks, the daily job and the capabilities — builds on this one
+     * fragment, so they cannot drift apart. {@code :today} always comes from BusinessClock, never the JVM zone.
+     */
+    String ALLOCATED_ON = "a.effectiveFrom <= :today AND (a.effectiveTo IS NULL OR a.effectiveTo >= :today)";
+
+    /** Is this employee allocated to this project on {@code today} — through ANY of their allocation rows? */
+    @Query("SELECT COUNT(a) > 0 FROM Allocation a " +
+           "WHERE a.project.id = :projectId AND a.employee.id = :employeeId AND " + ALLOCATED_ON)
+    boolean isAllocatedOn(@Param("projectId") Long projectId,
+                          @Param("employeeId") Long employeeId,
+                          @Param("today") LocalDate today);
+
+    /**
+     * Status Report POC candidates: ACTIVE, non-deleted users allocated to the project on {@code today}, filtered by a
+     * name pattern (already lower-cased, with {@code % _ !} escaped using {@code !} as the escape character by the caller)
+     * and returned as id + name only — nothing else about a user leaves through this query.
+     */
+    @Query("SELECT DISTINCT new com.nforceone.sync.statusreport.dto.PocCandidateDto(u.id, u.fullName) " +
+           "FROM Allocation a JOIN a.employee u " +
+           "WHERE a.project.id = :projectId " +
+           "AND u.status = com.nforceone.sync.auth.AppUser.Status.ACTIVE AND u.deletedAt IS NULL " +
+           "AND LOWER(u.fullName) LIKE :pattern ESCAPE '!' " +
+           "AND " + ALLOCATED_ON + " " +
+           "ORDER BY u.fullName ASC, u.id ASC")
+    List<PocCandidateDto> findPocCandidates(@Param("projectId") Long projectId,
+                                            @Param("today") LocalDate today,
+                                            @Param("pattern") String pattern,
+                                            Pageable page);
+
     List<Allocation> findByEmployeeId(Long employeeId);
     List<Allocation> findByProjectId(Long projectId);
 
@@ -193,4 +228,15 @@ public interface AllocationRepository extends JpaRepository<Allocation, Long> {
     long countActiveByEmployeeIdAndProjectId(@Param("userId") Long userId,
                                               @Param("projectId") Long projectId,
                                               @Param("today") LocalDate today);
+
+    /**
+     * Did this person have a row on this project that ENDED before {@code today}? Only used to tell, when the daily re-check
+     * finds a POC no longer allocated, whether their allocation simply ran out (ALLOCATION_ENDED) or there is no such history
+     * (NOT_ALLOCATED). Never part of the validity rule itself.
+     */
+    @Query("SELECT COUNT(a) > 0 FROM Allocation a WHERE a.project.id = :projectId AND a.employee.id = :employeeId " +
+           "AND a.effectiveTo IS NOT NULL AND a.effectiveTo < :today")
+    boolean existsEndedBefore(@Param("projectId") Long projectId,
+                              @Param("employeeId") Long employeeId,
+                              @Param("today") LocalDate today);
 }
