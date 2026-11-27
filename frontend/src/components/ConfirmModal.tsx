@@ -9,12 +9,17 @@ interface ConfirmModalProps {
   message: React.ReactNode;
   confirmLabel: string;
   isPending?: boolean;
+  /**
+   * Opt-in: put initial keyboard focus on Cancel when the dialog opens — the safe default for a destructive confirm. Left unset,
+   * a confirm behaves as before (Modal moves focus to the dialog itself, no button is pre-focused).
+   */
+  initialFocus?: 'cancel';
 }
 
 /** Shared "Are you sure?" confirmation dialog built on the base Modal — the reusable
  *  counterpart to the ConfirmModal copies duplicated locally in BusinessRules.tsx and
  *  OrganizationMasters.tsx. New confirm flows should import this instead of redefining one. */
-export function ConfirmModal({ open, onClose, onConfirm, title, message, confirmLabel, isPending = false }: ConfirmModalProps) {
+export function ConfirmModal({ open, onClose, onConfirm, title, message, confirmLabel, isPending = false, initialFocus }: ConfirmModalProps) {
   return (
     <Modal
       open={open}
@@ -24,7 +29,7 @@ export function ConfirmModal({ open, onClose, onConfirm, title, message, confirm
       footer={
         <div style={{ display: 'flex', gap: 10, marginLeft: 'auto' }}>
           {/* OneHR dialog order: dismiss on the left, the action on the right. */}
-          <button onClick={onClose} className="nf-btn nf-btn--neutral" style={btnNeutral}>Cancel</button>
+          <button onClick={onClose} className="nf-btn nf-btn--neutral" style={btnNeutral} data-autofocus={initialFocus === 'cancel' ? '' : undefined}>Cancel</button>
           <button onClick={onConfirm} disabled={isPending} className="nf-btn nf-btn--danger" style={btnDanger}>
             {isPending ? 'Working…' : confirmLabel}
           </button>

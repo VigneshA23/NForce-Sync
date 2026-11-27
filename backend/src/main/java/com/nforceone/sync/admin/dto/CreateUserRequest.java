@@ -28,8 +28,8 @@ public record CreateUserRequest(
         @NotNull(message = "Role is required")
         AppUser.Role role,
 
-        @NotBlank(message = "Employee ID is required")
-        @Pattern(regexp = "^NF-\\d{8}$", message = "Employee ID must match format NF-######## (e.g. NF-20240040)")
+        // Optional for now: blank/null means the DB trigger (V22) assigns the next NF-##### code.
+        @Pattern(regexp = "^(NF-\\d{8})?$", message = "Employee ID must match format NF-######## (e.g. NF-20240040)")
         String employeeCode,
 
         // Org assignments

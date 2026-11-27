@@ -625,8 +625,9 @@ function formatShiftLabel(s: ShiftDefinitionDto): string {
 
 // ── Add User Modal ────────────────────────────────────────────────────────────
 
-interface CreateForm extends Omit<CreateUserPayload, 'role'> {
+interface CreateForm extends Omit<CreateUserPayload, 'role' | 'employeeCode'> {
   role: string;
+  employeeCode: string; // form always holds "NF-" + digits; optional only in the payload
 }
 
 const EMPLOYEE_ID_PATTERN = /^NF-\d{8}$/;
@@ -710,7 +711,6 @@ function AddModal({
     if (form.role && MANDATORY_MANAGER_ROLES.includes(form.role) && !form.managerId) {
       e.managerId = 'Reporting Manager is required.';
     }
-    if (!form.joiningDate) e.joiningDate = 'Joining date is required.';
     if (!form.employmentType) e.employmentType = 'Employment type is required.';
     if (!form.workMode) e.workMode = 'Work mode is required.';
     if (!form.gender) e.gender = 'Gender is required.';
@@ -720,9 +720,9 @@ function AddModal({
     // (see UserService.createUser), since this list can be stale or race with
     // another admin creating a user concurrently.
     const empCode = form.employeeCode.trim();
-    if (!empCode) e.employeeCode = 'Employee ID is required.';
-    else if (!EMPLOYEE_ID_PATTERN.test(empCode)) e.employeeCode = 'Must match format NF-######## (e.g. NF-20240040).';
-    else if (allUsers.some(u => u.employeeCode === empCode)) e.employeeCode = 'This Employee ID is already in use.';
+    // Employee ID is optional (only the fixed "NF-" prefix present = left blank).
+    if (empCode && empCode !== EMPLOYEE_ID_PREFIX && !EMPLOYEE_ID_PATTERN.test(empCode)) e.employeeCode = 'Must match format NF-######## (e.g. NF-20240040).';
+    else if (empCode !== EMPLOYEE_ID_PREFIX && allUsers.some(u => u.employeeCode === empCode)) e.employeeCode = 'This Employee ID is already in use.';
 
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -734,7 +734,8 @@ function AddModal({
     const payload: CreateUserPayload = {
       ...form,
       email:         form.email.trim().toLowerCase(),
-      employeeCode:  form.employeeCode.trim(),
+      employeeCode:  form.employeeCode.trim() === EMPLOYEE_ID_PREFIX ? undefined : form.employeeCode.trim(),
+      joiningDate:   form.joiningDate || undefined,
       departmentId:  form.departmentId  ?? null,
       designationId: form.designationId ?? null,
       locationId:    form.locationId    ?? null,
@@ -851,7 +852,7 @@ function AddModal({
               itself keeps holding the FULL "NF-########" string throughout — validate(),
               handleSubmit's payload, and the success screen below are all unchanged, reading it
               exactly as before. */}
-          <Field label="Employee ID *">
+          <Field label="Employee ID">
             <div style={{ position: 'relative' }}>
               <span
                 aria-hidden="true"
@@ -875,7 +876,7 @@ function AddModal({
           </Field>
 
           {/* Joining Date */}
-          <Field label="Joining Date *">
+          <Field label="Joining Date">
             <DatePicker
               value={form.joiningDate ?? ''}
               onChange={iso => set('joiningDate', iso)}
@@ -1108,6 +1109,8 @@ function EditModal({
         workMode:       user.workMode      ?? 'ONSITE',
         shiftId:        user.shiftId       ?? null,
         managerId:      user.managerId     ?? null,
+        employeeCode:   user.employeeCode  ?? '',
+        joiningDate:    user.joiningDate   ?? '',
       });
       setError(null);
     }
@@ -1147,8 +1150,16 @@ function EditModal({
     if (!user) return;
     if (!form.fullName.trim()) { setError('Full name is required.'); return; }
     if (managerRequired && !form.managerId) { setError('Reporting Manager is required.'); return; }
+    const code = (form.employeeCode ?? '').trim();
+    if (code && code !== user.employeeCode) {
+      if (!EMPLOYEE_ID_PATTERN.test(code)) { setError('Employee ID must match format NF-######## (e.g. NF-20240040).'); return; }
+      if (allUsers.some(u => u.id !== user.id && u.employeeCode === code)) { setError('This Employee ID is already in use.'); return; }
+    }
     setError(null);
-    mutation.mutate({ id: user.id, data: form });
+    mutation.mutate({
+      id: user.id,
+      data: { ...form, employeeCode: code || undefined, joiningDate: form.joiningDate || undefined },
+    });
   }
 
   const set = (key: keyof UpdateUserPayload, val: unknown) =>
@@ -1174,6 +1185,39 @@ function EditModal({
               />
             </Field>
           </div>
+
+          {/* Employee ID — optional; admins can add/replace it whenever they have it */}
+          <Field label="Employee ID">
+            <div style={{ position: 'relative' }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)',
+                  color: 'var(--txt)', fontSize: 13, fontFamily: 'Inter, sans-serif', pointerEvents: 'none',
+                }}
+              >
+                {EMPLOYEE_ID_PREFIX}
+              </span>
+              <input
+                style={employeeIdInputStyle}
+                value={(form.employeeCode ?? '').replace(/^NF-/, '')}
+                placeholder="20240040"
+                inputMode="numeric"
+                onChange={e => set('employeeCode', EMPLOYEE_ID_PREFIX + e.target.value.replace(/\D/g, '').slice(0, 8))}
+              />
+            </div>
+          </Field>
+
+          {/* Joining Date — optional */}
+          <Field label="Joining Date">
+            <DatePicker
+              value={form.joiningDate ?? ''}
+              onChange={iso => set('joiningDate', iso)}
+              inputStyle={inputStyle}
+              quickNav
+              clearable
+            />
+          </Field>
 
           {/* Role */}
           <Field label="Role">

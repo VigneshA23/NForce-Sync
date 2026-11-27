@@ -1,0 +1,79 @@
+package com.nforceone.sync.statusreport;
+
+import com.nforceone.sync.auth.AppUser;
+import com.nforceone.sync.config.BusinessClock;
+import com.nforceone.sync.project.AllocationRepository;
+import com.nforceone.sync.project.Project;
+
+import java.time.LocalDate;
+import java.util.Optional;
+
+/**
+ * THE validity rule for a Status Report POC, in one place: a person may hold the POC of a project only while
+ * <ol>
+ *   <li>they are not soft-deleted,</li>
+ *   <li>they are ACTIVE,</li>
+ *   <li>the project is ACTIVE or ON_HOLD (COMPLETED and INACTIVE are closed), and</li>
+ *   <li>they are allocated to THAT project today, through ANY of their allocation rows
+ *       ({@link AllocationRepository#ALLOCATED_ON}: the window has started and not ended, both ends inclusive).</li>
+ * </ol>
+ * The failures are reported in exactly that order. Everything that asks the question goes through here, so they cannot
+ * disagree: choosing a POC (StatusReportPocPolicy), the Story 3 hooks that clear a POC when its holder stops qualifying, the
+ * daily re-check, and — Story 4 — any read that must not trust a stored POC that has not been cleared yet (there is a window
+ * between midnight, when an allocation ends, and the daily job).
+ *
+ * <p>{@code today} is always the business day (BusinessClock), never the JVM's. Stateless: safe to construct more than once.
+ */
+@org.springframework.stereotype.Component
+public class PocValidity {
+
+    /** Why a person does not (or no longer) qualify; the order of the constants is the order the rule checks them. */
+    public enum Failure { USER_DELETED, USER_INACTIVE, PROJECT_CLOSED, NOT_ALLOCATED }
+
+    private final AllocationRepository allocationRepository;
+    private final BusinessClock clock;
+
+    public PocValidity(AllocationRepository allocationRepository, BusinessClock clock) {
+        this.allocationRepository = allocationRepository;
+        this.clock = clock;
+    }
+
+    /** The business day the rule is judged on. */
+    public LocalDate today() {
+        return clock.today();
+    }
+
+    /** The one "allocated today" question: is this person allocated to this project on {@code day}, through any row? */
+    public boolean allocatedOn(Long projectId, Long userId, LocalDate day) {
+        return allocationRepository.isAllocatedOn(projectId, userId, day);
+    }
+
+    /**
+     * The person-level half of the rule: not deleted, ACTIVE, allocated on {@code day}. It says nothing about the project's
+     * status — choosing a POC checks that first, on its own (StatusReportPocPolicy.requireChangeable).
+     */
+    public Optional<Failure> personFailure(Project project, AppUser user, LocalDate day) {
+        if (user.getDeletedAt() != null) return Optional.of(Failure.USER_DELETED);
+        if (user.getStatus() != AppUser.Status.ACTIVE) return Optional.of(Failure.USER_INACTIVE);
+        if (!allocatedOn(project.getId(), user.getId(), day)) return Optional.of(Failure.NOT_ALLOCATED);
+        return Optional.empty();
+    }
+
+    /** The whole rule: the first thing, in the documented order, that stops this person being this project's POC. */
+    public Optional<Failure> failure(Project project, AppUser user, LocalDate day) {
+        if (user.getDeletedAt() != null) return Optional.of(Failure.USER_DELETED);
+        if (user.getStatus() != AppUser.Status.ACTIVE) return Optional.of(Failure.USER_INACTIVE);
+        if (isClosed(project)) return Optional.of(Failure.PROJECT_CLOSED);
+        if (!allocatedOn(project.getId(), user.getId(), day)) return Optional.of(Failure.NOT_ALLOCATED);
+        return Optional.empty();
+    }
+
+    /** For the daily re-check's audit reason only: had this person's allocation on the project simply run out before {@code day}? */
+    public boolean allocationEndedBefore(Long projectId, Long userId, LocalDate day) {
+        return allocationRepository.existsEndedBefore(projectId, userId, day);
+    }
+
+    public static boolean isClosed(Project project) {
+        return project.getStatus() == Project.Status.COMPLETED || project.getStatus() == Project.Status.INACTIVE;
+    }
+}

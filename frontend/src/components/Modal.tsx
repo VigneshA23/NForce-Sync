@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X } from 'lucide-react';
 
@@ -20,8 +20,68 @@ interface ModalProps {
   footer?: React.ReactNode;
 }
 
+/** What Tab can land on inside a dialog. */
+const FOCUSABLE = [
+  'a[href]', 'button:not([disabled])', 'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])', 'textarea:not([disabled])', '[tabindex]:not([tabindex="-1"])',
+].join(',');
+
+function focusablesIn(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
+    .filter(el => !el.hasAttribute('hidden') && el.getAttribute('aria-hidden') !== 'true');
+}
+
+/**
+ * Focus handling, done once here for every dialog (see CLAUDE.md: Modal is the only dialog implementation):
+ *  - on open, focus moves INTO the dialog — unless something inside already took it (a child's `autoFocus` is kept) — to the
+ *    element marked `data-autofocus` if there is one, otherwise to the dialog panel itself, so a screen reader announces it
+ *    (its title is the accessible name) and Tab then walks into it from the top. It never guesses "the first field": a date picker
+ *    or select that opens on focus must not pop open by itself;
+ *  - Tab and Shift+Tab stay inside the dialog;
+ *  - on close, focus returns to what had it before the dialog opened (if that is still on the page).
+ */
 export function Modal({ open, title, onClose, children, width = 440, height, footer }: ModalProps) {
   const reduced = useReducedMotion();
+  const panelRef = useRef<HTMLDivElement>(null);
+  // A unique id per dialog: with a fixed one, a dialog opened on top of another took the OUTER dialog's title as its name.
+  const titleId = useId();
+
+  // Remember what had focus BEFORE this dialog opened. Read while rendering (the click that opens it has not been committed yet),
+  // because by the time an effect runs a child's autoFocus may already have moved focus into the dialog.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current) {
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  }
+  wasOpen.current = open;
+
+  useEffect(() => {
+    if (!open) return;
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) {
+      (panel.querySelector<HTMLElement>('[data-autofocus]') ?? panel).focus();
+    }
+    return () => {
+      const opener = openerRef.current;
+      if (opener && opener.isConnected) opener.focus();
+    };
+  }, [open]);
+
+  function onPanelKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'Tab') return;
+    const panel = panelRef.current;
+    if (!panel) return;
+    // A dialog stacked on top handles Tab for itself; the one underneath (this panel's ancestor) must not also react.
+    e.stopPropagation();
+    const items = focusablesIn(panel);
+    if (items.length === 0) { e.preventDefault(); panel.focus(); return; }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    const inside = !!active && panel.contains(active);
+    if (e.shiftKey && (active === first || active === panel || !inside)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (active === last || !inside)) { e.preventDefault(); first.focus(); }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -96,10 +156,13 @@ export function Modal({ open, title, onClose, children, width = 440, height, foo
           >
           {/* Panel */}
           <motion.div
+            ref={panelRef}
             role="dialog"
             className="nf-modal"
             aria-modal="true"
-            aria-labelledby="modal-title"
+            aria-labelledby={titleId}
+            tabIndex={-1}
+            onKeyDown={onPanelKeyDown}
             initial={{ opacity: 0, scale: reduced ? 1 : 0.96, y: reduced ? 0 : 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: reduced ? 1 : 0.96, y: reduced ? 0 : 4 }}
@@ -116,6 +179,7 @@ export function Modal({ open, title, onClose, children, width = 440, height, foo
               boxShadow: '0 28px 70px rgba(0,0,0,.45)',
               overflow: 'hidden',
               pointerEvents: 'auto',
+              outline: 'none',   // the panel takes programmatic focus (tabIndex -1); it is a container, not a control
             }}
           >
             {/* Header — sticky, never scrolls */}
@@ -131,7 +195,7 @@ export function Modal({ open, title, onClose, children, width = 440, height, foo
               }}
             >
               <h2
-                id="modal-title"
+                id={titleId}
                 style={{
                   fontFamily: '"Inter", "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif',
                   fontSize: 16,

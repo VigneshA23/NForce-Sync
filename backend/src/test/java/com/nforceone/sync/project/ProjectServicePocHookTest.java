@@ -1,0 +1,224 @@
+package com.nforceone.sync.project;
+
+import com.nforceone.sync.approval2.EodProjectApprovalRepository;
+import com.nforceone.sync.auth.AppUser;
+import com.nforceone.sync.auth.AppUserRepository;
+import com.nforceone.sync.org.ProjectType;
+import com.nforceone.sync.org.ProjectTypeRepository;
+import com.nforceone.sync.project.dto.ProjectFullDto;
+import com.nforceone.sync.project.dto.UpdateProjectRequest;
+import com.nforceone.sync.statusreport.PocAutoClearer;
+import com.nforceone.sync.statusreport.ProjectPmChanged;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Story 3, the project hooks of ProjectService.update: closing a project (COMPLETED or INACTIVE) clears its Status Report POC in
+ * the same transaction; changing the Project Manager leaves the POC alone and publishes an event that tells the NEW Project
+ * Manager (after the commit). Which POC, the audit row and the notice text are tested in PocAutoClearerTest / PocNotifierTest and
+ * the database-backed tests; this pins WHEN ProjectService asks and what it hands over.
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class ProjectServicePocHookTest {
+
+    @Mock ProjectRepository projectRepository;
+    @Mock AllocationRepository allocationRepository;
+    @Mock AppUserRepository appUserRepository;
+    @Mock ProjectTypeRepository projectTypeRepository;
+    @Mock EodProjectApprovalRepository pieceRepository;
+    @Mock PmScopeService pmScopeService;
+    @Mock PocAutoClearer pocAutoClearer;
+    @Mock ApplicationEventPublisher events;
+
+    ProjectService service;
+    ProjectType type;
+    AppUser lead, pm, newPm, admin;
+    Project project;
+
+    @BeforeEach
+    void setUp() {
+        service = new ProjectService(projectRepository, allocationRepository, appUserRepository, projectTypeRepository,
+                pieceRepository, pmScopeService, pocAutoClearer, events);
+
+        type = ProjectType.builder().id(5L).name("Internal").requiresClient(false).active(true).build();
+        lead = user(10L, "Lee Lead", AppUser.Role.EMPLOYEE);
+        pm = user(20L, "Priya Nair", AppUser.Role.PM);
+        newPm = user(21L, "Nora New", AppUser.Role.PM);
+        admin = user(30L, "Ada Admin", AppUser.Role.ADMIN);
+        when(appUserRepository.findByEmailAndDeletedAtIsNull("ada@x.com")).thenReturn(Optional.of(admin));
+        when(appUserRepository.findById(10L)).thenReturn(Optional.of(lead));
+        when(appUserRepository.findById(20L)).thenReturn(Optional.of(pm));
+        when(appUserRepository.findById(21L)).thenReturn(Optional.of(newPm));
+        when(appUserRepository.findById(30L)).thenReturn(Optional.of(admin));
+        when(projectTypeRepository.findById(5L)).thenReturn(Optional.of(type));
+
+        project = new Project();
+        project.setId(7L);
+        project.setCode("PX");
+        project.setName("Apollo");
+        project.setProjectType(type);
+        project.setStatus(Project.Status.ACTIVE);
+        project.setLead(lead);
+        project.setPm(pm);
+        project.setStartDate(LocalDate.of(2026, 1, 1));
+        ReflectionTestUtils.setField(project, "statusReportPocId", 2L);
+        when(projectRepository.findById(7L)).thenReturn(Optional.of(project));
+        when(projectRepository.save(any(Project.class))).thenAnswer(i -> i.getArgument(0));
+        when(appUserRepository.findById(2L)).thenReturn(Optional.of(user(2L, "Ravi Kumar", AppUser.Role.EMPLOYEE)));
+    }
+
+    static AppUser user(long id, String name, AppUser.Role role) {
+        AppUser u = new AppUser();
+        u.setId(id);
+        u.setFullName(name);
+        u.setRole(role);
+        u.setStatus(AppUser.Status.ACTIVE);
+        return u;
+    }
+
+    UpdateProjectRequest req(String status, Long pmId) {
+        LocalDate end = "COMPLETED".equals(status) ? LocalDate.of(2026, 11, 30) : null;
+        return new UpdateProjectRequest("PX", "Apollo", null, 5L, status, LocalDate.of(2026, 1, 1), end, 10L, pmId);
+    }
+
+    // ------------------------------------------------------------------------------ closing the project
+
+    @Test
+    void closingAsCompletedClearsThePocAfterTheSave() {
+        service.update(7L, req("COMPLETED", 20L), "ada@x.com");
+
+        InOrder order = inOrder(projectRepository, pocAutoClearer);
+        order.verify(projectRepository).save(project);
+        order.verify(pocAutoClearer).onProjectClosed(7L);
+    }
+
+    @Test
+    void closingAsInactiveClearsItToo() {
+        service.update(7L, req("INACTIVE", 20L), "ada@x.com");
+        verify(pocAutoClearer).onProjectClosed(7L);
+    }
+
+    @Test
+    void anActiveOrOnHoldEditNeverClearsThePoc() {
+        service.update(7L, req("ACTIVE", 20L), "ada@x.com");
+        service.update(7L, req("ON_HOLD", 20L), "ada@x.com");
+        verify(pocAutoClearer, never()).onProjectClosed(anyLong());
+    }
+
+    @Test
+    void reopeningAClosedProjectNeverRestoresOrTouchesAPoc() {
+        project.setStatus(Project.Status.COMPLETED);
+        service.update(7L, req("ACTIVE", 20L), "ada@x.com");
+        verifyNoInteractions(pocAutoClearer);
+    }
+
+    @Test
+    void aCloseThatIsRefusedBecauseApprovalsArePendingClearsNothing() {
+        when(pieceRepository.countPendingByProjectId(7L)).thenReturn(2L);
+        ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> service.update(7L, req("COMPLETED", 20L), "ada@x.com"));
+        assertEquals(409, e.getStatusCode().value());
+        verifyNoInteractions(pocAutoClearer);
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void theResultIsBuiltBeforeTheClearerRuns_becauseClearingDetachesWhatWasLoaded() {
+        doAnswer(inv -> {
+            project.setName(null);
+            project.setPm(null);          // what a cleared persistence context could leave behind
+            return false;
+        }).when(pocAutoClearer).onProjectClosed(7L);
+
+        ProjectFullDto dto = service.update(7L, req("COMPLETED", 20L), "ada@x.com");
+
+        assertEquals("Apollo", dto.name());
+        assertEquals(20L, dto.pmId());
+    }
+
+    // ------------------------------------------------------------------------------ the Project Manager changed
+
+    @Test
+    void changingThePmPublishesOneEventForTheNewPmAndLeavesThePocAlone() {
+        service.update(7L, req("ACTIVE", 21L), "ada@x.com");
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events, times(1)).publishEvent(captor.capture());
+        assertEquals(new ProjectPmChanged(7L, "PX", "Apollo", 21L, 30L, "Ravi Kumar"), captor.getValue());
+        verify(pocAutoClearer, never()).onProjectClosed(anyLong());
+        verify(pocAutoClearer, never()).onUserLeft(any(), any());
+        verify(pocAutoClearer, never()).onAllocationChanged(any(), any(), any(), any());
+        assertEquals(2L, ReflectionTestUtils.getField(project, "statusReportPocId"));
+    }
+
+    @Test
+    void aProjectWithNoPocSaysSoInTheEvent() {
+        ReflectionTestUtils.setField(project, "statusReportPocId", null);
+        service.update(7L, req("ACTIVE", 21L), "ada@x.com");
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(captor.capture());
+        assertNull(((ProjectPmChanged) captor.getValue()).pocName());
+    }
+
+    @Test
+    void anEditThatKeepsThePmPublishesNothing() {
+        service.update(7L, req("ACTIVE", 20L), "ada@x.com");
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void theEditorIsOnTheEventSoTheyAreNeverTold_evenWhenTheyMadeThemselfThePm() {
+        AppUser self = user(31L, "Self Assigner", AppUser.Role.PM);
+        when(appUserRepository.findByEmailAndDeletedAtIsNull("self@x.com")).thenReturn(Optional.of(self));
+        when(appUserRepository.findById(31L)).thenReturn(Optional.of(self));
+        service.update(7L, req("ACTIVE", 31L), "self@x.com");
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(captor.capture());
+        ProjectPmChanged e = (ProjectPmChanged) captor.getValue();
+        assertEquals(31L, e.newPmId());
+        assertEquals(31L, e.actorId());
+    }
+
+    @Test
+    void theTwoArgumentFormHasNoEditorOnTheEvent() {
+        service.update(7L, req("ACTIVE", 21L));
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(captor.capture());
+        assertNull(((ProjectPmChanged) captor.getValue()).actorId());
+    }
+
+    @Test
+    void changingThePmAndClosingInOneEditClearsThePocAndTheNoticeSaysThereIsNone() {
+        service.update(7L, req("COMPLETED", 21L), "ada@x.com");
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(captor.capture());
+        assertNull(((ProjectPmChanged) captor.getValue()).pocName());
+        verify(pocAutoClearer).onProjectClosed(7L);
+    }
+}

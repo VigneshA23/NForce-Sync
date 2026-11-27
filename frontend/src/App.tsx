@@ -49,6 +49,8 @@ const ProjectsAllocation  = lazy(() => import('./pages/pm/ProjectsAllocation'));
 const ProjectsUtilization = lazy(() => import('./pages/pm/ProjectsUtilization'));
 const ApprovalsPM         = lazy(() => import('./pages/pm/ApprovalsPM'));
 const ProjectDashboard    = lazy(() => import('./pages/pm/ProjectDashboard'));
+const ProjectSettings     = lazy(() => import('./pages/pm/ProjectSettings'));
+const StatusReportPocProjects = lazy(() => import('./pages/pm/StatusReportPocProjects'));
 const ReportsDashboard    = lazy(() => import('./pages/pm/ReportsDashboard'));
 const LeadReportsDashboard = lazy(() => import('./pages/lead/ReportsDashboard'));
 const PmBlockers          = lazy(() => import('./pages/pm/Blockers'));
@@ -239,6 +241,8 @@ function AppRoutes() {
 
             {/* ── Project Manager ────────────────────── */}
             <Route path="/projects/dashboard"      element={<ProjectDashboard />} />
+            <Route path="/projects/status-report-poc" element={<StatusReportPocProjects />} />
+            <Route path="/projects/:id/settings"   element={<ProjectSettings />} />
             {/* Projects & Allocation is Admin-only (/admin/projects); old PM URLs go to the PM dashboard. */}
             <Route path="/projects"                element={<ProjectsDashboardRedirect />} />
             <Route path="/projects/allocation"     element={<ProjectsDashboardRedirect />} />

@@ -3,6 +3,7 @@ package com.nforceone.sync.project;
 import com.nforceone.sync.auth.AppUser;
 import com.nforceone.sync.org.ProjectType;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -61,6 +62,22 @@ public class Project {
 
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
+
+    /**
+     * The one user who files this project's status reports (V119); null = none. READ-ONLY here on purpose
+     * (insertable/updatable = false, no setter): ProjectService.update saves whole entities and must never be able to
+     * overwrite it. The only writer is PocWriter's native compare-and-increment UPDATE, which keeps the version below
+     * in step and writes the audit row in the same transaction. A plain Long, not an association: callers look the
+     * user up by id so no join or cascade is dragged into every project query.
+     */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "status_report_poc_id", insertable = false, updatable = false)
+    private Long statusReportPocId;
+
+    /** Optimistic-lock counter for the POC alone (V119); bumped by every POC write. Read-only, see above. */
+    @Setter(AccessLevel.NONE)
+    @Column(name = "status_report_poc_version", insertable = false, updatable = false)
+    private Integer statusReportPocVersion;
 
     public enum Status {
         ACTIVE, INACTIVE, COMPLETED, ON_HOLD

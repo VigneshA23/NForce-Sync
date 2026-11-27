@@ -73,7 +73,8 @@ class UserServiceLocationTest {
         service = new UserService(userRepository, auditLogRepository, passwordEncoder, new ObjectMapper(),
                 departmentRepository, designationRepository, locationRepository, shiftRepository,
                 emailService, notificationService, passwordResetTokenRepository,
-                new com.nforceone.sync.auth.PasswordResetPolicy(10, new com.nforceone.sync.config.BusinessClock(java.time.ZoneId.of("Asia/Kolkata"), java.time.Clock.systemUTC())));
+                new com.nforceone.sync.auth.PasswordResetPolicy(10, new com.nforceone.sync.config.BusinessClock(java.time.ZoneId.of("Asia/Kolkata"), java.time.Clock.systemUTC())),
+                org.mockito.Mockito.mock(com.nforceone.sync.statusreport.PocAutoClearer.class));
         when(userRepository.findByEmailAndDeletedAtIsNull("admin@x.com"))
                 .thenReturn(Optional.of(user(1, AppUser.Role.ADMIN)));
         when(userRepository.save(any(AppUser.class))).thenAnswer(i -> i.getArgument(0));
@@ -93,7 +94,7 @@ class UserServiceLocationTest {
 
     private static UpdateUserRequest updateRequest(Long locationId) {
         return new UpdateUserRequest("Target User", AppUser.Role.SUPERADMIN,
-                null, null, locationId, null, null, null, null);
+                null, null, locationId, null, null, null, null, null, null);
     }
 
     private AppUser existingUserOn(Long locationId) {
