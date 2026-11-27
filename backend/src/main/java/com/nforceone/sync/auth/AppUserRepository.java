@@ -30,6 +30,13 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long>, JpaSpec
     // employee code can be reused, the same way their email can be.
     boolean existsByEmployeeCodeAndDeletedAtIsNull(String employeeCode);
 
+    // Highest number among 5-digit NF-##### codes (soft-deleted rows included — the unique
+    // constraint still covers them). Used to assign a placeholder code when an admin creates a
+    // user without an Employee ID, so creation never depends on a DB trigger being present.
+    @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(employee_code FROM 4) AS INTEGER)), 0) "
+            + "FROM app_user WHERE employee_code ~ '^NF-[0-9]{5}$'", nativeQuery = true)
+    long maxPlaceholderCodeNumber();
+
     // Fix 3: JOIN FETCH manager + createdBy to avoid N+1 lazy-load round trips to Neon
     // Also excludes soft-deleted users (deleted_at IS NULL)
     @Query("SELECT u FROM AppUser u LEFT JOIN FETCH u.manager LEFT JOIN FETCH u.createdBy WHERE u.deletedAt IS NULL ORDER BY u.employeeCode ASC")
