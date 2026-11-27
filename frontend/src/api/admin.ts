@@ -86,7 +86,7 @@ export interface CreateUserPayload {
   fullName: string;
   email: string;
   role: string;
-  employeeCode: string;
+  employeeCode?: string;
   // Org assignments
   departmentId?: number | null;
   designationId?: number | null;
@@ -117,6 +117,9 @@ export interface UpdateUserPayload {
   employmentType?: string;
   workMode?: string;
   shiftId?: number | null;
+  // Optional — added later; omitted/blank = unchanged
+  employeeCode?: string;
+  joiningDate?: string;
   // Reporting line
   managerId: number | null;
 }

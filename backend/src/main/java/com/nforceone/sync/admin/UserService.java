@@ -108,7 +108,10 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "An account with this email already exists");
         }
-        if (userRepository.existsByEmployeeCodeAndDeletedAtIsNull(request.employeeCode())) {
+        // Employee ID is optional: blank -> null, and the DB trigger assigns one on insert.
+        String employeeCode = (request.employeeCode() == null || request.employeeCode().isBlank())
+                ? null : request.employeeCode().trim();
+        if (employeeCode != null && userRepository.existsByEmployeeCodeAndDeletedAtIsNull(employeeCode)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This Employee ID is already in use");
         }
@@ -126,7 +129,7 @@ public class UserService {
         AppUser user = new AppUser();
         user.setFullName(request.fullName());
         user.setEmail(email);
-        user.setEmployeeCode(request.employeeCode());
+        user.setEmployeeCode(employeeCode);
         user.setPasswordHash(passwordEncoder.encode(tempPassword));
         user.setRole(request.role());
         user.setStatus(AppUser.Status.ACTIVE);
@@ -236,6 +239,21 @@ public class UserService {
         }
         if (request.workMode() != null && !request.workMode().isBlank()) {
             user.setWorkMode(request.workMode());
+        }
+
+        // Employee ID / joining date — optional, added later. Blank/null = leave unchanged.
+        if (request.joiningDate() != null) {
+            user.setJoiningDate(request.joiningDate());
+        }
+        if (request.employeeCode() != null && !request.employeeCode().isBlank()) {
+            String newCode = request.employeeCode().trim();
+            if (!newCode.equals(user.getEmployeeCode())) {
+                if (userRepository.existsByEmployeeCodeAndDeletedAtIsNull(newCode)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "This Employee ID is already in use");
+                }
+                user.setEmployeeCode(newCode);
+            }
         }
 
         AppUser oldManager = user.getManager();

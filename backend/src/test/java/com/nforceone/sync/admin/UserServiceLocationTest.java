@@ -94,7 +94,7 @@ class UserServiceLocationTest {
 
     private static UpdateUserRequest updateRequest(Long locationId) {
         return new UpdateUserRequest("Target User", AppUser.Role.SUPERADMIN,
-                null, null, locationId, null, null, null, null);
+                null, null, locationId, null, null, null, null, null, null);
     }
 
     private AppUser existingUserOn(Long locationId) {

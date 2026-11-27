@@ -111,7 +111,7 @@ class UserServiceMasterAssignableTest {
 
     private static UpdateUserRequest update(Long dept, Long desig, Long shift) {
         return new UpdateUserRequest("Target User", AppUser.Role.SUPERADMIN,
-                dept, desig, null, shift, null, null, null);
+                dept, desig, null, shift, null, null, null, null, null);
     }
 
     private AppUser existing(Long dept, Long desig, Long shift) {

@@ -83,7 +83,7 @@ class UserServiceUpdateManagerTest {
     }
 
     private UpdateUserRequest request(AppUser.Role role, Optional<Long> managerId) {
-        return new UpdateUserRequest("Target User", role, null, null, null, null, null, null, managerId);
+        return new UpdateUserRequest("Target User", role, null, null, null, null, null, null, null, null, managerId);
     }
 
     @Test
