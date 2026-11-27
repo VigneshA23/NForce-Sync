@@ -111,7 +111,11 @@ public class UserService {
         // Employee ID is optional: blank -> null, and the DB trigger assigns one on insert.
         String employeeCode = (request.employeeCode() == null || request.employeeCode().isBlank())
                 ? null : request.employeeCode().trim();
-        if (employeeCode != null && userRepository.existsByEmployeeCodeAndDeletedAtIsNull(employeeCode)) {
+        if (employeeCode == null) {
+            // Not provided yet: assign a placeholder (NF-#####) here rather than relying on the DB
+            // trigger, so creation can't fail on it. Admins replace it later from Edit User.
+            employeeCode = String.format("NF-%05d", userRepository.maxPlaceholderCodeNumber() + 1);
+        } else if (userRepository.existsByEmployeeCodeAndDeletedAtIsNull(employeeCode)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This Employee ID is already in use");
         }
