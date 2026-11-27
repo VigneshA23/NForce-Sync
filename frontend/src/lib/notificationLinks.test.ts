@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  CLARIFICATION_NOTIFICATION_TYPES, ESCALATION_PM_NOTIFIED, PM_OPENABLE_RELATED_TYPES, RELATED_ROUTE_BUILDERS,
+  CLARIFICATION_NOTIFICATION_TYPES, ESCALATION_PM_NOTIFIED, PM_OPENABLE_LINK_TYPES, PM_OPENABLE_RELATED_TYPES, RELATED_ROUTE_BUILDERS,
   canOpenNotificationLink, isClarificationNotification, markReadOnOpen, resolveRelatedPageHref,
   type RelatedNotification,
 } from './notificationLinks';
@@ -75,10 +75,28 @@ describe('markReadOnOpen', () => {
 });
 
 describe('canOpenNotificationLink', () => {
-  it('a PM gets a link only for the three clarification types', () => {
+  // CHANGED on purpose (Status Report POC, Story 4 prep): this used to read "a PM gets a link only for the three clarification types".
+  // A PM now also gets a link for the three allow-listed Status Report POC / PM-assignment types, and for nothing else.
+  it('a PM gets a link for the three clarification types and the three allow-listed Status Report POC types', () => {
     for (const type of CLARIFICATION_NOTIFICATION_TYPES) {
       expect(canOpenNotificationLink('pm', type)).toBe(true);
     }
+    for (const type of ['STATUS_REPORT_POC_AUTO_CLEARED', 'PROJECT_PM_ASSIGNED', 'STATUS_REPORT_POC_REMOVED']) {
+      expect(canOpenNotificationLink('pm', type), type).toBe(true);
+    }
+  });
+
+  it('the PM allow-list is exactly those three types and no other POC type sneaks in', () => {
+    expect([...PM_OPENABLE_LINK_TYPES].sort()).toEqual(['PROJECT_PM_ASSIGNED', 'STATUS_REPORT_POC_AUTO_CLEARED', 'STATUS_REPORT_POC_REMOVED']);
+    expect(canOpenNotificationLink('pm', 'STATUS_REPORT_POC_ASSIGNED')).toBe(false);   // "you are the POC": informational for a PM
+  });
+
+  it('a PM follows the server link of an allow-listed notice, and gets no button when the server sent none', () => {
+    const notice = (type: string, link: string | null) => ({ id: 3, type, link, read: false });
+    expect(resolveRelatedPageHref('pm', notice('STATUS_REPORT_POC_AUTO_CLEARED', '/projects/7/settings'))).toBe('/projects/7/settings');
+    expect(resolveRelatedPageHref('pm', notice('PROJECT_PM_ASSIGNED', '/projects/7/settings'))).toBe('/projects/7/settings');
+    expect(resolveRelatedPageHref('pm', notice('STATUS_REPORT_POC_REMOVED', null))).toBeNull();
+    expect(resolveRelatedPageHref('employee', notice('STATUS_REPORT_POC_REMOVED', null))).toBeNull();   // non-PM recipients get link null
   });
 
   it('every other PM notification stays informational (no link)', () => {

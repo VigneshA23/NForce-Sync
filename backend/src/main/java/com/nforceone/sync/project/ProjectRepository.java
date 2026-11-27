@@ -1,6 +1,7 @@
 package com.nforceone.sync.project;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -8,14 +9,51 @@ import java.time.LocalDate;
 import java.util.List;
 
 public interface ProjectRepository extends JpaRepository<Project, Long> {
+
+    /**
+     * The ONLY writers of project.status_report_poc_id / status_report_poc_version (V119): set the POC and bump the version
+     * in one statement, but only while the version is still the one the caller read (compare-and-increment). 0 rows = lost
+     * the race. Native on purpose (the entity maps both columns read-only); flush + clear so the persistence context never
+     * serves a stale copy afterwards. Set and clear are two statements because a bound NULL has no reliable JDBC type.
+     * Called ONLY by statusreport.PocWriter, which also writes the audit row in the same transaction.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "UPDATE project SET status_report_poc_id = :newPocId, " +
+                   "status_report_poc_version = status_report_poc_version + 1 " +
+                   "WHERE id = :projectId AND status_report_poc_version = :expectedVersion", nativeQuery = true)
+    int compareAndSetStatusReportPoc(@Param("projectId") Long projectId,
+                                     @Param("newPocId") Long newPocId,
+                                     @Param("expectedVersion") int expectedVersion);
+
+    /** As {@link #compareAndSetStatusReportPoc} but clears the POC (Story 2/3 callers; PocWriter picks the statement). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "UPDATE project SET status_report_poc_id = NULL, " +
+                   "status_report_poc_version = status_report_poc_version + 1 " +
+                   "WHERE id = :projectId AND status_report_poc_version = :expectedVersion", nativeQuery = true)
+    int compareAndClearStatusReportPoc(@Param("projectId") Long projectId,
+                                       @Param("expectedVersion") int expectedVersion);
+
+    /**
+     * Ids of the projects whose Status Report POC is this user, ASCENDING. Story 3: when one person is POC of several projects
+     * and stops qualifying, every caller clears them in this one order, so two concurrent clears can never lock the rows in
+     * opposite orders and deadlock. Native, read-only (the entity maps the column read-only).
+     */
+    @Query(value = "SELECT id FROM project WHERE status_report_poc_id = :userId ORDER BY id", nativeQuery = true)
+    List<Long> findProjectIdsWherePocIs(@Param("userId") Long userId);
+
+    /** Ids of every project that has a POC, ascending (served by the partial index): the daily re-check works through these. */
+    @Query(value = "SELECT id FROM project WHERE status_report_poc_id IS NOT NULL ORDER BY id", nativeQuery = true)
+    List<Long> findProjectIdsWithPoc();
+
     boolean existsByCode(String code);
 
     /** Uniqueness check for an edit — excludes the project being edited from the clash test. */
     boolean existsByCodeAndIdNot(String code, Long id);
 
     // Projects the employee may log EOD time against on a given date: an allocation whose
-    // effective window covers that date, on a project that is still ACTIVE. DISTINCT because
-    // nothing prevents an employee holding more than one allocation row for the same project.
+    // effective window covers that date, on a project with the given status (callers pass ACTIVE).
+    // DISTINCT because an employee may hold several NON-overlapping rows for the same project (leaving and
+    // rejoining); overlapping rows are refused (AllocationService.requireNoOverlap, V54).
     @Query("SELECT DISTINCT a.project FROM Allocation a " +
            "WHERE a.employee.id = :employeeId " +
            "AND a.project.status = :status " +

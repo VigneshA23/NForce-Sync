@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   FolderKanban, CheckCircle2, PauseCircle, Archive, Gauge,
-  AlertTriangle, RefreshCw, ArrowUp, ArrowDown, ArrowUpDown, X,
+  AlertTriangle, RefreshCw, ArrowUp, ArrowDown, ArrowUpDown, X, Settings,
 } from 'lucide-react';
 import { KpiCard, ClickableKpi } from '../../components/KpiCard';
 import { GlobalLoader } from '../../components/GlobalLoader';
@@ -203,10 +203,11 @@ function PmScopeSelect({ value, onChange }: { value: string; onChange: (pmId: st
   );
 }
 
-function FilterBar({ filters, onChange, onClear, preset, onPresetSelect, isSuperAdmin }: {
+function FilterBar({ filters, onChange, onClear, preset, onPresetSelect, isSuperAdmin, canManagePoc }: {
   filters: Filters; onChange: (next: Filters) => void; onClear: () => void;
   preset: ReportRangePreset; onPresetSelect: (preset: ReportRangePreset) => void;
   isSuperAdmin: boolean;
+  canManagePoc: boolean;
 }) {
   const { data: options } = useProjectDashboardFilters(filters.pmId ? Number(filters.pmId) : undefined);
   const defaultRange = initialReportRange();
@@ -262,6 +263,19 @@ function FilterBar({ filters, onChange, onClear, preset, onPresetSelect, isSuper
           {options?.clients.map(c => <option key={c} value={c}>{c}</option>)}
         </select>
 
+        {/* The project filter also holds client names; only a numeric value is a project. */}
+        {canManagePoc && /^\d+$/.test(filters.projectId) && (
+          <Link
+            to={`/projects/${filters.projectId}/settings`}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 12px', borderRadius: 6,
+              border: '1px solid var(--line2)', color: 'var(--txt)', fontSize: 12.5, fontWeight: 600, textDecoration: 'none',
+            }}
+          >
+            <Settings size={13} aria-hidden="true" /> Project settings
+          </Link>
+        )}
+
         {(filters.projectId || filters.employeeId || filters.teamManagerId || filters.client || !rangeIsDefault) && (
           <button
             type="button"
@@ -290,7 +304,9 @@ function FilterBar({ filters, onChange, onClear, preset, onPresetSelect, isSuper
 
 type ProjectSortKey = 'projectName' | 'plannedHours' | 'actualHours' | 'variance' | 'utilizationPct';
 
-function ProjectUtilizationTable({ rows }: { rows: ProjectUtilizationRowDto[] }) {
+/** `canManagePoc`: the signed-in user is a Project Manager, so each row links to its project settings (Status Report POC).
+ *  The server re-checks that they are THIS project's PM; the link is only a convenience. */
+function ProjectUtilizationTable({ rows, canManagePoc }: { rows: ProjectUtilizationRowDto[]; canManagePoc: boolean }) {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
   const [sort, setSort] = useState<{ key: ProjectSortKey; dir: SortDir }>({ key: 'projectName', dir: 'asc' });
@@ -337,6 +353,7 @@ function ProjectUtilizationTable({ rows }: { rows: ProjectUtilizationRowDto[] })
                 <SortableTh label="Actual" active={sort.key === 'actualHours'} dir={sort.dir} onToggle={() => toggle('actualHours')} />
                 <SortableTh label="Variance" active={sort.key === 'variance'} dir={sort.dir} onToggle={() => toggle('variance')} />
                 <SortableTh label="Utilization" active={sort.key === 'utilizationPct'} dir={sort.dir} onToggle={() => toggle('utilizationPct')} />
+                {canManagePoc && <th scope="col" style={thStyle}>Settings</th>}
               </tr>
             </thead>
             <tbody>
@@ -349,10 +366,21 @@ function ProjectUtilizationTable({ rows }: { rows: ProjectUtilizationRowDto[] })
                     {r.variance >= 0 ? '+' : ''}{r.variance.toFixed(1)}h
                   </td>
                   <td style={{ ...tdStyle, color: utilColor(r.utilizationPct), fontWeight: 600 }}>{fmtPct(r.utilizationPct)}</td>
+                  {canManagePoc && (
+                    <td style={tdStyle}>
+                      <Link
+                        to={`/projects/${r.projectId}/settings`}
+                        aria-label={`Settings for ${r.projectName}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5, fontWeight: 600, color: 'var(--brand-bright)', textDecoration: 'none' }}
+                      >
+                        <Settings size={13} aria-hidden="true" /> Settings
+                      </Link>
+                    </td>
+                  )}
                 </tr>
               ))}
               {filtered.length === 0 && (
-                <tr><td colSpan={5} style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--txt-dim)', fontSize: 13 }}>No project matches your search.</td></tr>
+                <tr><td colSpan={canManagePoc ? 6 : 5} style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--txt-dim)', fontSize: 13 }}>No project matches your search.</td></tr>
               )}
             </tbody>
           </table>
@@ -599,6 +627,7 @@ export default function ProjectDashboard() {
       <FilterBar
         filters={filters} onChange={handleFilterChange} onClear={handleClear}
         preset={preset} onPresetSelect={onPresetSelect} isSuperAdmin={isSuperAdmin}
+        canManagePoc={user!.role === 'pm'}
       />
 
       {!rangeValid ? (
@@ -625,7 +654,7 @@ export default function ProjectDashboard() {
       </div>
 
       <div style={{ display: 'grid', gap: 20 }}>
-        <ProjectUtilizationTable rows={projectUtilization} />
+        <ProjectUtilizationTable rows={projectUtilization} canManagePoc={user!.role === 'pm'} />
         <ResourceUtilizationTable rows={resourceUtilization} />
         <MissingEodTable rows={missingEod} />
       </div>

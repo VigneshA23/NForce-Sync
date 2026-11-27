@@ -240,8 +240,8 @@ public class ProjectDashboardService {
         // window and the requested range — an allocation that started mid-range should not be
         // credited planned hours for days before it began.
         //
-        // Every allocation counts as full-time: allocations no longer carry a percentage (V48
-        // dropped allocation_pct), so this used to scale by `allocation_pct / 100` and no longer can.
+        // Every allocation counts as full-time here: planned hours do not scale by allocation_pct (the column
+        // exists again since V61).
         BigDecimal totalPlannedHours = BigDecimal.ZERO;
         Map<Long, BigDecimal> plannedByProject = new HashMap<>();
         for (Allocation a : allocations) {

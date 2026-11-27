@@ -71,7 +71,8 @@ class UserServiceResetIssuanceTest {
         PasswordResetPolicy policy = new PasswordResetPolicy(10, new BusinessClock(ZoneId.of("Asia/Kolkata"), clock));
         service = new UserService(userRepository, auditLogRepository, passwordEncoder, new ObjectMapper(),
                 departmentRepository, designationRepository, locationRepository, shiftRepository,
-                emailService, notificationService, tokenRepository, policy);
+                emailService, notificationService, tokenRepository, policy,
+                org.mockito.Mockito.mock(com.nforceone.sync.statusreport.PocAutoClearer.class));
 
         user = new AppUser();
         user.setId(7L);

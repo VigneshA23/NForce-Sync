@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Menu, X, Search, Bell, LogOut, UserCircle2, HelpCircle, FolderKanban, ChevronDown, KeyRound, Settings } from 'lucide-react';
 import { BrandMark } from './BrandMark';
-import { ROLE_COLORS, ROLE_LABELS, getNavPaths, getNavItem, navPathFor, getNavSections, navSubItemPath, isNavGroup, hasEmployeeEodItems } from '../lib/nav';
+import { ROLE_COLORS, ROLE_LABELS, getNavPaths, getNavItem, navPathFor, detailCrumbFor, getNavSections, navSubItemPath, isNavGroup, hasEmployeeEodItems } from '../lib/nav';
+import { Breadcrumb } from './Breadcrumb';
 import type { NavItem } from '../lib/nav';
 import { inboxBadgeFor, blockersBadgeFor } from '../lib/inboxBadge';
 import { useAuth, getHomeRouteForRole, ROLE_LANDING } from '../lib/auth';
@@ -984,11 +985,7 @@ export function Shell() {
           </button>
 
           {/* FIX 4: Breadcrumb — every page, matching "Sync / <Page Name>" pattern */}
-          <nav aria-label="Breadcrumb" className="shell-breadcrumb">
-            <span style={{ fontSize: 13, color: '#6B7280', fontWeight: 500 }}>Sync</span>
-            <span style={{ fontSize: 13, color: '#3E4450', margin: '0 5px' }}>/</span>
-            <span style={{ fontSize: 13, color: '#C8CCD2', fontWeight: 500 }}>{pageLabel}</span>
-          </nav>
+          <Breadcrumb label={pageLabel} parentPath={navPathFor(location.pathname)} crumb={detailCrumbFor(location.pathname)} />
 
           {/* Spacer */}
           <div style={{ flex: 1 }} />

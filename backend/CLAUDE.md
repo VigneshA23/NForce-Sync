@@ -48,7 +48,11 @@ DB user is the local Mac username, trust auth, empty password (local dev only).
   `SchemaManagementException: missing column`. That's a skipped migration, not a code bug.
 - Flyway expands `${...}` as a placeholder EVEN INSIDE `--` comments — never put `${}` (e.g. a JS
   template literal) in a migration comment; it fails to parse before touching the DB.
-- Top version in this repo is **V113** (blocker_read_state, the employee-side My Blockers unread badge); V110 was the daily log line items. Re-run the query above before adding the next migration; other branches may have moved past V110 since.
+- Never trust a version number written in this file; the top version moves with every branch. Before adding a
+  migration, run the `flyway_schema_history` query above and number ABOVE both the database's top version and the
+  highest file in `backend/src/main/resources/db/migration/` and `backend/db-proposed/` (proposed-but-unapplied
+  files count). `status-app/db-proposed/` has its own separate numbering (currently V10, V11) and is not part of the
+  Sync migration sequence.
 - **Fresh DB — resolved.** `beforeMigrate.sql` Flyway SQL callback (runs before any migration) now creates `business_rule_config` if absent. Any new environment provisioned from V1 will apply the callback first, so V33 ALTER never fails on a missing table.
 - An earlier, uncommitted Cerebras-based assistant prototype had applied `assistant_conversation`,
   `assistant_message` and `assistant_knowledge` out-of-band (V78–V81). **These are gone** — V91
@@ -101,13 +105,17 @@ DB user is the local Mac username, trust auth, empty password (local dev only).
   billing_model / billing_model_id and the Billing Model org master (V49/V53) were dropped
   entirely, along with project_type.billable_allowed, when the Billable/Non-Billable
   classification was removed application-wide — see the Vxx migrations after V66.
-- allocation: id, employee_id (FK app_user), project_id (FK project),
-  effective_from DATE, effective_to DATE NULL (null = open-ended), created_at
-  A plain assignment: this employee is on this project for this period. V29 dropped
-  allocation_pct (V3) and allocation_type (V25) — there is no percentage, no PRIMARY/SECONDARY,
-  and therefore NO capacity ceiling. Nothing currently stops the same employee being allocated
-  to unlimited overlapping projects, or to the same project twice; a unique employee+project
-  guard over overlapping dates is the open follow-up.
+- allocation: id, employee_id (FK app_user), project_id (FK project), effective_from DATE,
+  effective_to DATE NULL (null = open-ended), allocation_pct SMALLINT NOT NULL 1-100 (V61; the service accepts
+  only 10-100 in steps of 10), created_at
+  A planned share of one employee's time on one project for a period. There is no PRIMARY/SECONDARY type
+  (V25 added `allocation_type`, V29 dropped it for good). Windows are inclusive at both ends. An employee's
+  overlapping allocations across all projects may not sum above 100% (`AllocationService.requireWithinCapacity`,
+  400). One employee may not hold two overlapping rows on the same project: `requireNoOverlap` answers 409 and the
+  V54 constraint `allocation_no_overlap` (`EXCLUDE USING gist (employee_id WITH =, project_id WITH =,
+  daterange(effective_from, effective_to, '[]') WITH &&)`) is the backstop. A row ending on day D and one starting
+  on D+1 can coexist (leaving and rejoining is two rows); a row ending and one starting on the same day overlap and
+  are refused.
 - task_category: id, name, is_productive BOOLEAN, active BOOLEAN, scope VARCHAR(20) NOT NULL DEFAULT 'EMPLOYEE' (CHECK scope IN ('EMPLOYEE','MANAGEMENT'))
   Seeded with 19 EMPLOYEE-scope PRD categories. NOT productive: "Leave", "Bench Activity". All others productive.
   "Leave / Holiday" was renamed to "Leave" in V35 (same id 19, no rows repointed) once Holiday

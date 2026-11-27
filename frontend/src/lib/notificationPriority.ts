@@ -62,6 +62,10 @@ const BASE_PRIORITY_BY_TYPE: Record<string, NotificationPriority> = {
   RESOURCE_ALLOCATION: 'Medium',   // not yet emitted — escalates if flagged urgent, see below
   LEAVE_APPROVED: 'Medium',        // not yet emitted
   UTILIZATION_REMINDER: 'Medium',  // not yet emitted — escalates below threshold, see below
+  STATUS_REPORT_POC_ASSIGNED: 'Medium',  // emitted today (PocNotifier) — you became a project's Status Report POC
+  STATUS_REPORT_POC_REMOVED: 'Medium',   // emitted today (PocNotifier) — you are no longer a project's Status Report POC
+  STATUS_REPORT_POC_AUTO_CLEARED: 'Medium',  // emitted today (PocNotifier) — to a Project Manager: their project's POC was cleared automatically
+  PROJECT_PM_ASSIGNED: 'Medium',   // emitted today (PocNotifier) — you are now a project's Project Manager
 
   // ── Low — informational ─────────────────────────────────────────────────
   EOD_CLARIFICATION_RESOLVED: 'Low',    // emitted today (EodClarificationService.setStatus)

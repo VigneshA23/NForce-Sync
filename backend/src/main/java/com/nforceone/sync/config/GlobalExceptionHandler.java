@@ -38,6 +38,21 @@ public class GlobalExceptionHandler {
                 .body(Map.of("error", ex.getReason(), "lineId", ex.getLineId()));
     }
 
+    /**
+     * The usual {"error": ...} plus a machine-readable {@code reason} code, and — for a version conflict — the
+     * {@code current} Status Report POC so the settings page can refresh to it without another request.
+     */
+    @ExceptionHandler(com.nforceone.sync.statusreport.PocRejection.class)
+    public ResponseEntity<Map<String, Object>> handlePocRejection(com.nforceone.sync.statusreport.PocRejection ex) {
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("error", ex.getReason());
+        body.put("reason", ex.getCode());
+        if (ex.getCurrent() != null) {
+            body.put("current", ex.getCurrent());
+        }
+        return ResponseEntity.status(ex.getStatusCode()).body(body);
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> handleResponseStatus(ResponseStatusException ex) {
         String message = ex.getReason() != null ? ex.getReason() : ex.getStatusCode().toString();

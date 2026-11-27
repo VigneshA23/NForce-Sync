@@ -305,11 +305,13 @@ class PmPagesScopeTest {
 
     private ProjectService projects() {
         return new ProjectService(projectRepository, allocationRepository, userRepository, projectTypeRepository,
-                pieceRepository, scope);
+                pieceRepository, scope, org.mockito.Mockito.mock(com.nforceone.sync.statusreport.PocAutoClearer.class),
+                org.mockito.Mockito.mock(org.springframework.context.ApplicationEventPublisher.class));
     }
 
     private AllocationService allocationService() {
-        return new AllocationService(allocationRepository, projectRepository, userRepository, scope);
+        return new AllocationService(allocationRepository, projectRepository, userRepository, scope,
+                org.mockito.Mockito.mock(com.nforceone.sync.statusreport.PocAutoClearer.class));
     }
 
     @Test

@@ -71,7 +71,7 @@ public class ProjectController {
     @PatchMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
     public ProjectFullDto update(@PathVariable Long id, @Valid @RequestBody UpdateProjectRequest request) {
-        return projectService.update(id, request);
+        return projectService.update(id, request, actingEmail());
     }
 
     /**

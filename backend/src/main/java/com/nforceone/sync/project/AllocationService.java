@@ -14,6 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.nforceone.sync.statusreport.PocAutoClearer;
+import com.nforceone.sync.statusreport.PocChangeReason;
+
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
@@ -33,6 +36,7 @@ public class AllocationService {
     private final ProjectRepository projectRepository;
     private final AppUserRepository appUserRepository;
     private final PmScopeService pmScopeService;
+    private final PocAutoClearer pocAutoClearer;
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -40,11 +44,13 @@ public class AllocationService {
     public AllocationService(AllocationRepository allocationRepository,
                              ProjectRepository projectRepository,
                              AppUserRepository appUserRepository,
-                             PmScopeService pmScopeService) {
+                             PmScopeService pmScopeService,
+                             PocAutoClearer pocAutoClearer) {
         this.allocationRepository = allocationRepository;
         this.projectRepository = projectRepository;
         this.appUserRepository = appUserRepository;
         this.pmScopeService = pmScopeService;
+        this.pocAutoClearer = pocAutoClearer;
     }
 
     @Transactional(readOnly = true)
@@ -151,9 +157,21 @@ public class AllocationService {
      * being replaced rather than stacked on itself).
      */
     public AllocationDto update(Long id, UpdateAllocationRequest req) {
+        return update(id, req, null);
+    }
+
+    /**
+     * As above, and (Story 3) if this edit leaves the person the Status Report POC of the project the row was on without any row
+     * covering today (the dates were pulled in, or the row was moved to another project), that POC is cleared in this same
+     * transaction, audited with {@code actingEmail} (the Admin) as the actor. A percentage-only edit keeps a covering row and
+     * clears nothing.
+     */
+    public AllocationDto update(Long id, UpdateAllocationRequest req, String actingEmail) {
         Allocation allocation = allocationRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Allocation not found"));
         AppUser employee = allocation.getEmployee();
+        Long employeeId = employee.getId();
+        Long originalProjectId = allocation.getProject().getId();
 
         requirePctValid(req.allocationPct());
         requireDateOrder(req.effectiveFrom(), req.effectiveTo());
@@ -180,7 +198,10 @@ public class AllocationService {
         allocation.setEffectiveTo(req.effectiveTo());
         allocation.setAllocationPct(req.allocationPct());
 
-        return AllocationDto.from(saveGuarded(allocation));
+        AllocationDto result = AllocationDto.from(saveGuarded(allocation));
+        // LAST: clearing a POC flushes and detaches everything this method loaded, so the result is built first.
+        pocAutoClearer.onAllocationChanged(employeeId, originalProjectId, PocChangeReason.ALLOCATION_REMOVED, actorOf(actingEmail));
+        return result;
     }
 
     /**
@@ -199,10 +220,25 @@ public class AllocationService {
     }
 
     public void delete(Long id) {
-        if (!allocationRepository.existsById(id)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Allocation not found");
-        }
-        allocationRepository.deleteById(id);
+        delete(id, null);
+    }
+
+    /**
+     * Deletes an allocation. Story 3: if that leaves the person the Status Report POC of the project without any other row
+     * covering today, the POC is cleared in this same transaction and audited with {@code actingEmail} (the Admin) as the actor.
+     */
+    public void delete(Long id, String actingEmail) {
+        Allocation allocation = allocationRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Allocation not found"));
+        Long employeeId = allocation.getEmployee().getId();
+        Long projectId = allocation.getProject().getId();
+        allocationRepository.delete(allocation);
+        pocAutoClearer.onAllocationChanged(employeeId, projectId, PocChangeReason.ALLOCATION_REMOVED, actorOf(actingEmail));
+    }
+
+    /** The signed-in user who made the change, for the audit row; null (the system) when there is none. */
+    private AppUser actorOf(String actingEmail) {
+        return actingEmail == null ? null : appUserRepository.findByEmailAndDeletedAtIsNull(actingEmail).orElse(null);
     }
 
     /** A null end date leaves the assignment open-ended; a present one may not precede the start. */
