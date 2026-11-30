@@ -1,0 +1,86 @@
+package com.nforceone.sync.statusreport.daily;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Persistence for Daily Reports (V121). An interface so the service's rules are tested against an in-memory fake; the real one
+ * is {@link JdbcStatusReportStore} (plain JDBC, no JPA entity: a backend without V121 breaks nothing else).
+ * Every date here is a business-day DATE chosen by the caller; no method reads the database's clock for a business rule.
+ */
+public interface StatusReportStore {
+
+    record StoredReport(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
+                        String title, int version, boolean superseded, DailyReportBody body, Long decidedBy, String reviewComment,
+                        Instant submittedAt, Instant decidedAt, Instant createdAt, Instant updatedAt) {}
+
+    record Row(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
+               String title, Instant updatedAt) {}
+
+    record SameContent(long id, String title, String ownerName) {}
+
+    /** The reason the screen needs this: V121 is not in this database. Throws a 503; cheap once it has answered yes. */
+    void requireSchema();
+
+    long insert(long projectId, long ownerId, String title, DailyReportBody body, String contentHash);
+
+    Optional<StoredReport> find(long id);
+
+    /** Saves a Draft / Sent-back, LIVE report whose version is {@code expectedVersion}; false when nothing matched. */
+    boolean update(long id, int expectedVersion, String title, DailyReportBody body, String contentHash);
+
+    /** Deletes a Draft / Sent-back report; false when it is in any other state. */
+    boolean delete(long id);
+
+    /** DRAFT / SENT_BACK -> SUBMITTED for a live report at {@code expectedVersion}; false when nothing matched. */
+    boolean markSubmitted(long id, int expectedVersion);
+
+    /**
+     * SUBMITTED -> APPROVED or SENT_BACK for a LIVE report at {@code expectedVersion}; false when nothing matched (wrong state,
+     * superseded, or a stale version). {@code comment} is stored for a send-back and cleared for an approval.
+     */
+    boolean decide(long id, int expectedVersion, String newState, long decidedBy, String comment);
+
+    /**
+     * The reviewers' view: LIVE, never-draft reports (SUBMITTED, APPROVED, SENT_BACK). {@code projectIds} null = every project,
+     * empty = none. {@code state} null = all three. Superseded reports are not in it.
+     */
+    List<Row> reviewQueue(Collection<Long> projectIds, String state, Long projectFilter, String query);
+
+    record Excuse(LocalDate date, String reason, long excusedBy, String excusedByName, Instant createdAt) {}
+
+    /** Records an excuse; false when that project and day already has one. */
+    boolean addExcuse(long projectId, LocalDate date, String reason, long excusedBy);
+
+    /** Removes an excuse, answering the reason it had; empty when there was none. */
+    Optional<String> removeExcuse(long projectId, LocalDate date);
+
+    List<Excuse> excuses(long projectId, LocalDate from, LocalDate to);
+
+    /** Retires an orphaned Draft / Sent-back report (it stays, read-only, with its owner). */
+    void supersede(long id);
+
+    /** The live report holding this project and day, other than {@code excludeId} (null = none excluded). */
+    Optional<DailyReportCalendar.Filed> liveHolder(long projectId, LocalDate date, Long excludeId);
+
+    /** Live reports of a project between two dates (any owner), by date. */
+    Map<LocalDate, DailyReportCalendar.Filed> liveStates(long projectId, LocalDate from, LocalDate to);
+
+    /** Another LIVE, SUBMITTED or APPROVED report of the same project with exactly this content hash. */
+    Optional<SameContent> sameContent(long projectId, String contentHash, long excludeId);
+
+    /** Live reports the caller owns, plus every live report of the given projects; optional project filter and search text. */
+    List<Row> list(long ownerId, Collection<Long> readableProjectIds, Long projectFilter, String query);
+
+    /** Counts of the owner's live reports by state (DRAFT, SUBMITTED, APPROVED, SENT_BACK always present). */
+    Map<String, Integer> counts(long ownerId, Long projectFilter);
+
+    Set<LocalDate> excusedDates(long projectId, LocalDate from, LocalDate to);
+
+    void addEvent(long projectId, Long reportId, long actorId, String action, String capacity, String detail);
+}
