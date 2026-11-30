@@ -75,11 +75,24 @@ app:
   # Fallback only — used when a request carries no recognisable Origin (e.g. the scheduled EOD
   # reminder job). Live requests get the origin they came from, via AppBaseUrlResolver.
   base-url: http://localhost:5173
+  # NForce One "Project Status" application, opened from the bottom of the left menu with single sign-on.
+  # Leave STATUS_APP_URL empty to hide the connection; the secret must match NForce One's SSO_SHARED_SECRET.
+  integration:
+    status-app:
+      url: ${STATUS_APP_URL:}
+      secret: ${STATUS_APP_SSO_SECRET:}
+      # false = skip the reachability probe and always report reachable=true (see StatusAppSsoController).
+      probe-enabled: ${STATUS_APP_PROBE_ENABLED:true}
   cors:
     # Comma-separated. Doubles as the allow-list for links in emails: a password reset requested
     # from the deployed site links back to that site, one from local dev links to localhost.
     # Override per environment with FRONTEND_URL.
     allowed-origins: ${FRONTEND_URL:http://localhost:5173,https://nforce-sync-git-dev-nforce-one.vercel.app}
+  # Status Report POC enforcement (STATUS_REPORT_POC_ENFORCED, default false). OFF = the Status Report menu keeps today's per-role
+  # visibility. ON = it follows the project's POC. Read per process (no table behind it): turn it on only in an environment the
+  # team has agreed on. The daily POC re-check has its own switch, app.status-report-poc.sweep.enabled (default true).
+  status-report-poc:
+    enforced: ${STATUS_REPORT_POC_ENFORCED:false}
   # Password reset: lifetime of the emailed link AND the temporary password, read by the backend checks and
   # by the email template from one place (PasswordResetPolicy). Same defaults in every environment — QA and
   # Prod need no override. The time shown in the email is formatted in app.business-zone (default Asia/Kolkata,

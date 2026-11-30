@@ -2,8 +2,10 @@ package com.nforceone.sync.config;
 
 import com.nforceone.sync.auth.JwtFilter;
 import com.nforceone.sync.auth.JwtService;
+import com.nforceone.sync.integration.StatusAppKeyFilter;
 import jakarta.servlet.http.HttpServletResponse;
 // import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -33,8 +35,15 @@ public class SecurityConfig {
         return new JwtFilter(jwtService);
     }
 
+    // Authenticates Project Status's server (not a person) on the integration endpoints that need more than the old
+    // controller-side key check. Same secret as single sign-on; switched off when it is missing or under 32 characters.
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http, JwtFilter jwtFilter) throws Exception {
+    public StatusAppKeyFilter statusAppKeyFilter(@Value("${app.integration.status-app.secret:}") String secret) {
+        return new StatusAppKeyFilter(secret);
+    }
+
+    @Bean
+    public SecurityFilterChain filterChain(HttpSecurity http, JwtFilter jwtFilter, StatusAppKeyFilter statusAppKeyFilter) throws Exception {
         http
             .cors(Customizer.withDefaults())
             .csrf(AbstractHttpConfigurer::disable)
@@ -49,6 +58,13 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/login", "/api/auth/forgot-password",
                         "/api/auth/reset-password-token-status",
                         "/error").permitAll()
+                // Project Status's server reads the user list with a shared key (checked inside the controller), not a sign-in.
+                .requestMatchers("/api/integration/status-app/users", "/api/integration/status-app/projects").permitAll()
+                // The Holiday Calendar for Project Status: NOT public. Only the machine caller that presents the shared
+                // integration key (StatusAppKeyFilter) gets in; no key, a wrong key, or a person's JWT is refused here.
+                .requestMatchers("/api/integration/status-app/holidays").hasRole("STATUS_APP")
+                // May this person file Status Reports for this project? Same machine-caller rule as the holidays.
+                .requestMatchers("/api/integration/status-app/poc-eligibility").hasRole("STATUS_APP")
                 // Public liveness/readiness probe for browser checks and deploy health checks.
                 // ONLY health — every other /actuator/** path falls through to authenticated(),
                 // and is not exposed anyway (management.endpoints.web.exposure.include=health).
@@ -67,6 +83,7 @@ public class SecurityConfig {
                     res.getWriter().write("{\"error\":\"Forbidden\"}");
                 })
             )
+            .addFilterBefore(statusAppKeyFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
