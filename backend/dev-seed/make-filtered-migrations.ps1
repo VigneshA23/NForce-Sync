@@ -23,25 +23,55 @@
   Flyway log line "Database: jdbc:postgresql://localhost..." names your LOCAL database. Run
   backend\dev-seed\local-poc-clickthrough-seed.sql afterwards for sample data.
   This database can never use the full chain later (V92-V95 would show as missing): drop and rebuild it if you add pgvector.
+
+  -IncludeProposed (default OFF): also copies V120 and V121 (and ONLY those two) from backend\db-proposed, so a LOCAL database
+  can try the proposed Status Report migrations before the team applies them to the shared one. It throws, writing nothing, unless
+  SPRING_DATASOURCE_URL is set in this shell to a local *_dev / *_test URL, and unless neither version already exists in
+  db/migration. The output goes to a separate default folder (%TEMP%\nforce-filtered-migrations-proposed, marker
+  .nforce-filtered-migrations-proposed) so a proposed chain can never be mistaken for the plain one.
+  NOTE: an existing nforce_dev at Flyway version 119 will migrate up to 121 on the next start of the backend.
+  Nothing in this script touches any database.
 #>
 param(
-    [string]$Out = (Join-Path $env:TEMP 'nforce-filtered-migrations'),
+    [switch]$IncludeProposed,
+    [string]$Out = (Join-Path $env:TEMP $(if ($IncludeProposed) { 'nforce-filtered-migrations-proposed' } else { 'nforce-filtered-migrations' })),
     [string]$StartScript = (Join-Path (Split-Path $Out -Parent) 'start-local-backend.ps1')
 )
 
 $ErrorActionPreference = 'Stop'
 $repo      = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 $source    = Join-Path $repo 'backend\src\main\resources\db\migration'
-$marker    = Join-Path $Out '.nforce-filtered-migrations'
+$marker    = Join-Path $Out $(if ($IncludeProposed) { '.nforce-filtered-migrations-proposed' } else { '.nforce-filtered-migrations' })
 $excluded  = '^V(92|93|94|95|107)__'
+$proposedDir  = Join-Path $repo 'backend\db-proposed'
+$proposedOnly = '^V(120|121)__.*\.sql$'   # the ONLY files -IncludeProposed may copy
 
 if (-not (Test-Path $source))   { throw "Migrations folder not found: $source" }
 if (-not (Test-Path (Join-Path $source 'V119__status_report_poc.sql'))) { throw "V119 not found in $source" }
 
+if ($IncludeProposed) {
+    # Local chains only: refuse unless this shell points at a local *_dev / *_test database (the same rule as the launcher it writes).
+    $dbUrl = $env:SPRING_DATASOURCE_URL
+    if ([string]::IsNullOrWhiteSpace($dbUrl) -or $dbUrl -notmatch '^jdbc:postgresql://(localhost|127\.0\.0\.1)(:\d{1,5})?/[A-Za-z0-9_]+_(dev|test)$') {
+        throw '-IncludeProposed refused: SPRING_DATASOURCE_URL must be set in this shell to jdbc:postgresql://localhost or 127.0.0.1 [:port] / <name>_dev or <name>_test, with no query string. Nothing was written.'
+    }
+    $proposed = @(Get-ChildItem -LiteralPath $proposedDir -File | Where-Object { $_.Name -match $proposedOnly })
+    $found = (@($proposed | ForEach-Object { ($_.Name -split '__')[0] } | Sort-Object) -join ',')
+    if ($found -ne 'V120,V121') {
+        throw "-IncludeProposed refused: expected exactly V120 and V121 in $proposedDir (found: '$found'). Nothing was written."
+    }
+    foreach ($p in $proposed) {
+        $version = ($p.Name -split '__')[0]
+        if (@(Get-ChildItem -LiteralPath $source -File | Where-Object { $_.Name -match "^${version}__" }).Count -gt 0) {
+            throw "-IncludeProposed refused: $version already exists in db/migration. Use the real one; nothing was written."
+        }
+    }
+}
+
 if (Test-Path $Out) {
-    # only ever clear a folder this script made itself
-    if (-not (Test-Path $marker)) { throw "Refusing to reuse '$Out': it exists and was not created by this script. Choose another -Out." }
-    Get-ChildItem -LiteralPath $Out -Force | Where-Object { $_.Name -ne '.nforce-filtered-migrations' } | Remove-Item -Force
+    # only ever clear a folder this script made itself (with the same -IncludeProposed setting)
+    if (-not (Test-Path $marker)) { throw "Refusing to reuse '$Out': it exists and was not created by this script with the same -IncludeProposed setting. Choose another -Out." }
+    Get-ChildItem -LiteralPath $Out -Force | Where-Object { $_.FullName -ne $marker } | Remove-Item -Force
 } else {
     New-Item -ItemType Directory -Path $Out | Out-Null
     New-Item -ItemType File -Path $marker | Out-Null
@@ -50,6 +80,9 @@ if (Test-Path $Out) {
 $copied = 0; $skipped = @()
 Get-ChildItem -LiteralPath $source -File | ForEach-Object {
     if ($_.Name -match $excluded) { $skipped += $_.Name } else { Copy-Item -LiteralPath $_.FullName -Destination $Out; $copied++ }
+}
+if ($IncludeProposed) {
+    foreach ($p in $proposed) { Copy-Item -LiteralPath $p.FullName -Destination $Out; $copied++ }
 }
 
 # ---- the guarded launcher --------------------------------------------------------------------------------------------
@@ -113,7 +146,10 @@ $launcher = $launcher.Replace('__BACKEND_DIR__', (Join-Path $repo 'backend'))
 Set-Content -LiteralPath $StartScript -Value $launcher -Encoding UTF8
 
 Write-Host "Filtered migrations written to: $Out"
-Write-Host "  copied $copied file(s) from db/migration (V119 included)"
+Write-Host "  copied $copied file(s) in total (db/migration, V119 included$(if ($IncludeProposed) { '; plus the PROPOSED V120 and V121 from db-proposed' }))"
+if ($IncludeProposed) {
+    Write-Host '  PROPOSED migrations included (local only): an existing nforce_dev at Flyway version 119 will migrate up to 121 on the next start of the backend.' -ForegroundColor Yellow
+}
 Write-Host "  left out (need pgvector): $($skipped -join ', ')"
 Write-Host "Guarded launcher written to: $StartScript"
 Write-Host ''
