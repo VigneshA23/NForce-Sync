@@ -1,0 +1,395 @@
+import { Plus, Trash2 } from 'lucide-react';
+import {
+  BLOCKER_STATUSES, MAX_BLOCKER_ROWS, MAX_ITEM, MAX_LONG, MAX_PLAN_ITEMS, MAX_SHORT, MAX_TEST_ROWS, STATUSES,
+  S_BLOCKERS, S_DEFECTS, S_DETAILS, S_PLAN, S_SUMMARY, S_TESTS,
+} from '../../lib/statusReport/dailyValidator';
+import { btnNeutral, btnSm, fieldLabelStyle, fieldStyle, selectStyle, textareaStyle } from '../../lib/uiStyles';
+import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
+import {
+  canAddBlocker, canAddPlanItem, canAddTestRow, emptyBlocker, emptyTestRow, executedSummary, fieldId, testTotals,
+  type BlockerValues, type DefectValues, type FormValues, type TestRowValues,
+} from './reportForm';
+
+const sectionDomId = (section: string) => `section-${section.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')}`;
+
+export interface FieldsProps {
+  values: FormValues;
+  onChange: (next: FormValues) => void;
+  /** The message to show under the field at this validator path, if any. */
+  errorFor: (path: string) => string | undefined;
+  /** Called when a field is left (so its error may show). */
+  onTouch: (path: string) => void;
+  /** Called when a field is edited (so a server error on it can be dropped). */
+  onEdit: (path: string) => void;
+  disabled: boolean;
+  /** The projects the person may file for (a new report); for a saved report the project is fixed. */
+  projects: { projectId: number; projectName: string }[];
+  projectLocked: boolean;
+  projectName: string;
+}
+
+const errStyle: React.CSSProperties = { marginTop: 4, fontSize: 12, color: 'var(--risk)' };
+const cardStyle: React.CSSProperties = { background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: '16px 18px' };
+const h2Style: React.CSSProperties = { margin: '0 0 14px', fontSize: 15, fontWeight: 600, color: 'var(--txt)' };
+const gridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 };
+const invalidBorder = (bad: boolean): React.CSSProperties => (bad ? { borderColor: 'var(--risk)' } : {});
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  const id = sectionDomId(title);
+  return (
+    <section id={id} aria-labelledby={`${id}-h`} style={cardStyle}>
+      <h2 id={`${id}-h`} tabIndex={-1} style={h2Style}>{title}</h2>
+      {hint && <p style={{ margin: '-8px 0 12px', fontSize: 12.5, color: 'var(--txt-mut)' }}>{hint}</p>}
+      {children}
+    </section>
+  );
+}
+
+function Labelled({ path, label, hint, error, children }: { path: string; label: string; hint?: string; error?: string; children: React.ReactNode }) {
+  const id = fieldId(path);
+  return (
+    <div>
+      <label htmlFor={id} style={fieldLabelStyle}>{label}{hint ? <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}> ({hint})</span> : null}</label>
+      {children}
+      {error && <div id={`${id}-err`} style={errStyle}>{error}</div>}
+    </div>
+  );
+}
+
+export function DailyReportFields(p: FieldsProps) {
+  const { values: v, errorFor, onTouch, onEdit, disabled } = p;
+  const set = (patch: Partial<FormValues>, path: string) => { onEdit(path); p.onChange({ ...v, ...patch }); };
+
+  const text = (path: string, key: keyof FormValues, label: string, opts: { hint?: string; type?: string; multiline?: boolean } = {}) => {
+    const error = errorFor(path);
+    const id = fieldId(path);
+    const common = {
+      id, value: v[key] as string, disabled,
+      'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `${id}-err` : undefined,
+      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set({ [key]: e.target.value } as Partial<FormValues>, path),
+      onBlur: () => onTouch(path),
+    };
+    return (
+      <Labelled path={path} label={label} hint={opts.hint} error={error}>
+        {opts.multiline
+          ? <textarea {...common} rows={4} className="nf-field" style={{ ...textareaStyle, ...invalidBorder(!!error) }} />
+          : <input {...common} type={opts.type ?? 'text'} className="nf-field" style={{ ...fieldStyle, ...invalidBorder(!!error) }} />}
+      </Labelled>
+    );
+  };
+
+  const projectError = errorFor('details.project');
+  const statusError = errorFor('details.status');
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <Section title={S_DETAILS}>
+        <div style={gridStyle}>
+          <Labelled path="details.project" label="Project" error={projectError}>
+            {p.projectLocked ? (
+              <input id={fieldId('details.project')} value={p.projectName} disabled readOnly className="nf-field" style={fieldStyle} />
+            ) : (
+              <select
+                id={fieldId('details.project')} value={v.projectId} disabled={disabled} className="nf-field"
+                aria-invalid={projectError ? true : undefined} aria-describedby={projectError ? `${fieldId('details.project')}-err` : undefined}
+                onChange={e => set({ projectId: e.target.value }, 'details.project')} onBlur={() => onTouch('details.project')}
+                style={{ ...selectStyle, ...invalidBorder(!!projectError) }}
+              >
+                <option value="">Select a project</option>
+                {p.projects.map(pr => <option key={pr.projectId} value={pr.projectId}>{pr.projectName}</option>)}
+              </select>
+            )}
+          </Labelled>
+          {text('details.sprint', 'sprint', 'Sprint number', { hint: 'such as 3' })}
+          {text('details.sprintStart', 'sprintStart', 'Sprint start', { type: 'date' })}
+          {text('details.sprintEnd', 'sprintEnd', 'Sprint end', { type: 'date' })}
+          {text('details.date', 'date', 'Date', { type: 'date' })}
+          {text('details.preparedBy', 'preparedBy', 'Prepared by', { hint: `max ${MAX_SHORT}` })}
+          {text('details.reviewedBy', 'reviewedBy', 'Reviewed by', { hint: `max ${MAX_SHORT}` })}
+          <Labelled path="details.status" label="Today's status" error={statusError}>
+            <select
+              id={fieldId('details.status')} value={v.status} disabled={disabled} className="nf-field"
+              aria-invalid={statusError ? true : undefined} aria-describedby={statusError ? `${fieldId('details.status')}-err` : undefined}
+              onChange={e => set({ status: e.target.value }, 'details.status')} onBlur={() => onTouch('details.status')}
+              style={{ ...selectStyle, ...invalidBorder(!!statusError) }}
+            >
+              <option value="">Select</option>
+              {STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </Labelled>
+        </div>
+      </Section>
+
+      <Section title={S_SUMMARY}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {text('summaryBlock.summary', 'summary', 'Summary', { multiline: true, hint: `max ${MAX_LONG}` })}
+          {text('summaryBlock.scope', 'scope', 'Scope', { multiline: true, hint: `max ${MAX_LONG}` })}
+          {text('summaryBlock.devSummary', 'devSummary', 'Dev Summary', { multiline: true, hint: `max ${MAX_LONG}` })}
+          {text('summaryBlock.qaSummary', 'qaSummary', 'QA Summary', { multiline: true, hint: `max ${MAX_LONG}` })}
+        </div>
+      </Section>
+
+      <Section title={S_TESTS} hint={`Up to ${MAX_TEST_ROWS} rows. Whole numbers only.`}>
+        <TestTable {...p} />
+      </Section>
+
+      <Section title={S_DEFECTS}>
+        <DefectFields {...p} />
+      </Section>
+
+      <Section title={S_BLOCKERS} hint={`Optional, up to ${MAX_BLOCKER_ROWS} rows. A row you add must be complete.`}>
+        <BlockerTable {...p} />
+      </Section>
+
+      <Section title={S_PLAN} hint={`At least one item, up to ${MAX_PLAN_ITEMS}, each up to ${MAX_ITEM} characters.`}>
+        <PlanList {...p} />
+      </Section>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------------- test table */
+
+const cellInput = (bad: boolean): React.CSSProperties => ({ ...fieldStyle, height: 36, padding: '0 10px', minWidth: 70, ...invalidBorder(bad) });
+const removeBtn: React.CSSProperties = { ...btnNeutral, ...btnSm, padding: '4px 8px' };
+
+function RowErrors({ messages }: { messages: string[] }) {
+  if (messages.length === 0) return null;
+  return <ul style={{ margin: '10px 0 0', paddingLeft: 18, fontSize: 12, color: 'var(--risk)' }}>{messages.map((m, i) => <li key={i}>{m}</li>)}</ul>;
+}
+
+function TestTable(p: FieldsProps) {
+  const { values: v, disabled } = p;
+  const totals = testTotals(v.tests);
+  const setRow = (i: number, key: keyof TestRowValues, value: string) => {
+    p.onEdit(`tests[${i}].${key}`);
+    p.onChange({ ...v, tests: v.tests.map((r, j) => (j === i ? { ...r, [key]: value } : r)) });
+  };
+  const cols: { key: keyof TestRowValues; label: string; numeric: boolean }[] = [
+    { key: 'module', label: 'Module', numeric: false }, { key: 'planned', label: 'Planned', numeric: true },
+    { key: 'executed', label: 'Executed', numeric: true }, { key: 'passed', label: 'Passed', numeric: true },
+    { key: 'failed', label: 'Failed', numeric: true }, { key: 'blocked', label: 'Blocked', numeric: true },
+    { key: 'remarks', label: 'Remarks', numeric: false },
+  ];
+  const messages = v.tests.flatMap((_, i) => cols.map(c => p.errorFor(`tests[${i}].${c.key}`))).filter((m): m is string => !!m);
+  const listLevel = p.errorFor('tests');
+  return (
+    <div id={fieldId('tests')}>
+      <div style={tableCardStyle}>
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr>
+                {cols.map(c => <th key={c.key} scope="col" style={tableThStyle}>{c.label}</th>)}
+                <th scope="col" style={tableThStyle}><span className="sr-only">Remove row</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {v.tests.map((r, i) => (
+                <tr key={i}>
+                  {cols.map(c => {
+                    const path = `tests[${i}].${c.key}`;
+                    const err = p.errorFor(path);
+                    return (
+                      <td key={c.key} style={{ ...tableTdStyle, padding: '8px 8px' }}>
+                        <input
+                          id={fieldId(path)} aria-label={`${c.label}, row ${i + 1}`} value={r[c.key]} disabled={disabled}
+                          inputMode={c.numeric ? 'numeric' : undefined} aria-invalid={err ? true : undefined}
+                          className="nf-field" style={cellInput(!!err)}
+                          onChange={e => setRow(i, c.key, e.target.value)} onBlur={() => p.onTouch(path)}
+                        />
+                      </td>
+                    );
+                  })}
+                  <td style={{ ...tableTdStyle, padding: '8px 8px' }}>
+                    <button
+                      type="button" className="nf-btn nf-btn--neutral" style={removeBtn}
+                      disabled={disabled || v.tests.length <= 1} aria-label={`Remove test row ${i + 1}`}
+                      onClick={() => { p.onEdit('tests'); p.onChange({ ...v, tests: v.tests.filter((_, j) => j !== i) }); }}
+                    ><Trash2 size={13} aria-hidden="true" /></button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" style={{ ...tableTdStyle, fontWeight: 700, color: 'var(--txt)' }}>Total</th>
+                {(['planned', 'executed', 'passed', 'failed', 'blocked'] as const).map(k => (
+                  <td key={k} data-total={k} style={{ ...tableTdStyle, fontWeight: 700, color: 'var(--txt)', fontVariantNumeric: 'tabular-nums' }}>{totals[k]}</td>
+                ))}
+                <td colSpan={2} data-testid="executed-percent" style={{ ...tableTdStyle, fontWeight: 600, color: 'var(--brand-bright)' }}>{executedSummary(totals)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+      <div style={{ marginTop: 10 }}>
+        <button
+          type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }}
+          disabled={disabled || !canAddTestRow(v)} onClick={() => p.onChange({ ...v, tests: [...v.tests, emptyTestRow()] })}
+        ><Plus size={13} aria-hidden="true" /> Add row</button>
+      </div>
+      {listLevel && <div style={errStyle}>{listLevel}</div>}
+      <RowErrors messages={messages} />
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------------------------------------------------- defects */
+
+function DefectFields(p: FieldsProps) {
+  const { values: v, disabled } = p;
+  const set = (key: keyof DefectValues, value: string) => {
+    p.onEdit(`defects[0].${key}`);
+    p.onChange({ ...v, defects: { ...v.defects, [key]: value } });
+  };
+  const one = (key: keyof DefectValues, label: string, numeric: boolean) => {
+    const path = `defects[0].${key}`;
+    const err = p.errorFor(path);
+    const id = fieldId(path);
+    return (
+      <Labelled path={path} label={label} error={err}>
+        <input
+          id={id} value={v.defects[key]} disabled={disabled} inputMode={numeric ? 'numeric' : undefined} className="nf-field"
+          aria-invalid={err ? true : undefined} aria-describedby={err ? `${id}-err` : undefined}
+          style={{ ...fieldStyle, ...invalidBorder(!!err) }}
+          onChange={e => set(key, e.target.value)} onBlur={() => p.onTouch(path)}
+        />
+      </Labelled>
+    );
+  };
+  return (
+    <div style={gridStyle}>
+      {one('raised', 'Raised today', true)}
+      {one('closed', 'Closed today', true)}
+      {one('open', 'Open now', true)}
+      {one('critHigh', 'Critical / High open', true)}
+      {one('comments', 'Comments', false)}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------------------------------------------- blockers */
+
+function BlockerTable(p: FieldsProps) {
+  const { values: v, disabled } = p;
+  const setRow = (i: number, key: keyof BlockerValues, value: string) => {
+    p.onEdit(`blockers[${i}].${key}`);
+    p.onChange({ ...v, blockers: v.blockers.map((r, j) => (j === i ? { ...r, [key]: value } : r)) });
+  };
+  const cols: { key: keyof BlockerValues; label: string }[] = [
+    { key: 'blocker', label: 'Blocker' }, { key: 'owner', label: 'Owner' }, { key: 'raisedOn', label: 'Raised on' },
+    { key: 'status', label: 'Status' }, { key: 'notes', label: 'Notes' },
+  ];
+  const messages = v.blockers.flatMap((_, i) => cols.map(c => p.errorFor(`blockers[${i}].${c.key}`))).filter((m): m is string => !!m);
+  const listLevel = p.errorFor('blockers');
+  return (
+    <div id={fieldId('blockers')}>
+      {v.blockers.length === 0 ? (
+        <div style={{ fontSize: 13, color: 'var(--txt-mut)' }}>No blockers.</div>
+      ) : (
+        <div style={tableCardStyle}>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  {cols.map(c => <th key={c.key} scope="col" style={tableThStyle}>{c.label}</th>)}
+                  <th scope="col" style={tableThStyle}><span className="sr-only">Remove row</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.blockers.map((r, i) => (
+                  <tr key={i}>
+                    {cols.map(c => {
+                      const path = `blockers[${i}].${c.key}`;
+                      const err = p.errorFor(path);
+                      return (
+                        <td key={c.key} style={{ ...tableTdStyle, padding: '8px 8px' }}>
+                          {c.key === 'status' ? (
+                            <select
+                              id={fieldId(path)} aria-label={`${c.label}, row ${i + 1}`} value={r.status} disabled={disabled}
+                              aria-invalid={err ? true : undefined} className="nf-field" style={{ ...selectStyle, height: 36, minWidth: 120, ...invalidBorder(!!err) }}
+                              onChange={e => setRow(i, 'status', e.target.value)} onBlur={() => p.onTouch(path)}
+                            >
+                              <option value="">Select</option>
+                              {BLOCKER_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                            </select>
+                          ) : (
+                            <input
+                              id={fieldId(path)} aria-label={`${c.label}, row ${i + 1}`} value={r[c.key]} disabled={disabled}
+                              type={c.key === 'raisedOn' ? 'date' : 'text'} aria-invalid={err ? true : undefined}
+                              className="nf-field" style={cellInput(!!err)}
+                              onChange={e => setRow(i, c.key, e.target.value)} onBlur={() => p.onTouch(path)}
+                            />
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td style={{ ...tableTdStyle, padding: '8px 8px' }}>
+                      <button
+                        type="button" className="nf-btn nf-btn--neutral" style={removeBtn} disabled={disabled} aria-label={`Remove blocker row ${i + 1}`}
+                        onClick={() => { p.onEdit('blockers'); p.onChange({ ...v, blockers: v.blockers.filter((_, j) => j !== i) }); }}
+                      ><Trash2 size={13} aria-hidden="true" /></button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      <div style={{ marginTop: 10 }}>
+        <button
+          type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }}
+          disabled={disabled || !canAddBlocker(v)} onClick={() => p.onChange({ ...v, blockers: [...v.blockers, emptyBlocker()] })}
+        ><Plus size={13} aria-hidden="true" /> Add blocker</button>
+      </div>
+      {listLevel && <div style={errStyle}>{listLevel}</div>}
+      <RowErrors messages={messages} />
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------------------------------------- plan */
+
+function PlanList(p: FieldsProps) {
+  const { values: v, disabled } = p;
+  const listLevel = p.errorFor('plan');
+  // The validator numbers items after dropping blank ones, so an item's path index is its position among the non-blank ones.
+  let nonBlank = -1;
+  const pathOf = v.plan.map(item => (item.trim() === '' ? null : `plan[${++nonBlank}]`));
+  return (
+    <div id={fieldId('plan')}>
+      <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {v.plan.map((item, i) => {
+          const err = pathOf[i] ? p.errorFor(pathOf[i] as string) : undefined;
+          return (
+            <li key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+              <div style={{ flex: 1 }}>
+                <input
+                  id={pathOf[i] ? fieldId(pathOf[i] as string) : `f-plan-blank-${i}`} aria-label={`Plan item ${i + 1}`} value={item} disabled={disabled} className="nf-field"
+                  aria-invalid={err ? true : undefined} style={{ ...fieldStyle, ...invalidBorder(!!err) }}
+                  onChange={e => { p.onEdit('plan'); p.onChange({ ...v, plan: v.plan.map((x, j) => (j === i ? e.target.value : x)) }); }}
+                  onBlur={() => p.onTouch('plan')}
+                />
+                {err && <div style={errStyle}>{err}</div>}
+              </div>
+              <button
+                type="button" className="nf-btn nf-btn--neutral" style={{ ...removeBtn, height: 42 }}
+                disabled={disabled || v.plan.length <= 1} aria-label={`Remove plan item ${i + 1}`}
+                onClick={() => { p.onEdit('plan'); p.onChange({ ...v, plan: v.plan.filter((_, j) => j !== i) }); }}
+              ><Trash2 size={13} aria-hidden="true" /></button>
+            </li>
+          );
+        })}
+      </ol>
+      <div style={{ marginTop: 10 }}>
+        <button
+          type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }}
+          disabled={disabled || !canAddPlanItem(v)} onClick={() => p.onChange({ ...v, plan: [...v.plan, ''] })}
+        ><Plus size={13} aria-hidden="true" /> Add item</button>
+      </div>
+      {listLevel && <div style={errStyle}>{listLevel}</div>}
+    </div>
+  );
+}

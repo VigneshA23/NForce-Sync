@@ -58,6 +58,10 @@ export const PM_OPENABLE_LINK_TYPES: readonly string[] = [
   'STATUS_REPORT_POC_AUTO_CLEARED',   // the POC of your project was cleared automatically
   'PROJECT_PM_ASSIGNED',              // you are now the Project Manager of a project
   'STATUS_REPORT_POC_REMOVED',        // you were the POC and the PM too (the one notice such a person gets)
+  'STATUS_REPORT_POC_NUDGE',          // an Admin asks you to assign a Status Report POC for your project ("Remind PMs")
+  'STATUS_REPORT_SUBMITTED',          // a report on your project awaits your approval (link /report-review?report=ID)
+  'STATUS_REPORT_APPROVED',           // a report you filed was approved (link /status-report?report=ID; a PM can be the POC)
+  'STATUS_REPORT_SENT_BACK',          // a report you filed was sent back with a comment (same link)
 ];
 
 export function canOpenNotificationLink(role: string | undefined, type: string): boolean {

@@ -27,6 +27,12 @@ const ExecutiveDashboard  = lazy(() => import('./pages/admin/ExecutiveDashboard'
 const UnallocatedResources = lazy(() => import('./pages/admin/UnallocatedResources'));
 const UserManagement      = lazy(() => import('./pages/admin/UserManagement'));
 const AuditLog            = lazy(() => import('./pages/admin/AuditLog'));
+const StatusReportPocCoverage = lazy(() => import('./pages/admin/StatusReportPocCoverage'));
+const StatusReport        = lazy(() => import('./pages/statusReport/StatusReportPage'));
+const DailyReport          = lazy(() => import('./pages/statusReport/DailyReportPage'));
+const ReportReview        = lazy(() => import('./pages/statusReport/ReportReviewPage'));
+const StatusReportExcuses = lazy(() => import('./pages/admin/StatusReportExcuses'));
+const ProjectWorkspace    = lazy(() => import('./pages/ProjectStatus').then(m => ({ default: m.ProjectWorkspacePage })));
 const RolesAccess         = lazy(() => import('./pages/admin/RolesAccess'));
 const AiAssistantAdmin    = lazy(() => import('./pages/admin/AiAssistantAdmin'));
 const OrganizationMasters = lazy(() => import('./pages/admin/OrganizationMasters'));
@@ -258,6 +264,8 @@ function AppRoutes() {
             <Route path="/admin/projects"     element={<ProjectsAllocation />} />
             <Route path="/admin/roles"        element={<RolesAccess />} />
             <Route path="/admin/audit"        element={<AuditLog />} />
+            <Route path="/admin/status-report-poc" element={<StatusReportPocCoverage />} />
+            <Route path="/admin/status-report-excuses" element={<StatusReportExcuses />} />
 
             {/* ── Super Admin (executive oversight) ──── */}
             <Route path="/admin/executive-dashboard" element={<ExecutiveDashboard />} />
@@ -282,6 +290,14 @@ function AppRoutes() {
             <Route path="/my-reports/blockers"    element={<MyReportsBlockers />} />
             <Route path="/my-reports/eod-inbox"   element={<MyReportsEodInbox />} />
             <Route path="/my-reports/reports"     element={<MyReportsReports />} />
+
+            {/* ── Project Status (NForce One), opened inside Sync. Reachable only when the "Project Status" menu item is
+                 offered to the user (the Shell guard, from the server's capabilities); the launch endpoint's 403 is the authority. ── */}
+            <Route path="/status-report"   element={<StatusReport />} />
+            <Route path="/status-report/new" element={<DailyReport />} />
+            <Route path="/status-report/:id" element={<DailyReport />} />
+            <Route path="/report-review"   element={<ReportReview />} />
+            <Route path="/project-workspace" element={<ProjectWorkspace />} />
 
             {/* ── Shared ─────────────────────────────── */}
             <Route path="/notifications"   element={<Notifications />} />

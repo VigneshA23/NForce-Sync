@@ -1,10 +1,11 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import type { Role } from './types';
 import { getMe, toRole } from '../api/auth';
 import type { ServerUser, ServerUserCapabilities } from '../api/auth';
 import { clearStoredDateFilter } from './teamDashboardDateFilter';
 import { getNavPaths } from './nav';
+import { sameSessionUser } from './sessionRefresh';
 
 const SESSION_KEY = 'nfsync_session';
 
@@ -59,6 +60,10 @@ const EMPTY_CAPABILITIES: ServerUserCapabilities = {
   hasDirectReports: false,
   eodForm: null,
   submitsEod: false,
+  pocProjectIds: [],
+  statusReportMenuVisible: false,
+  statusAppConfigured: false,
+  statusReviewVisible: false,
 };
 
 export function buildAuthUser(serverUser: ServerUser, mustChangePassword?: boolean): AuthUser {
@@ -84,6 +89,11 @@ interface AuthContextValue {
   loading: boolean;
   loginWithCredentials: (token: string, user: AuthUser) => void;
   logout: () => void;
+  /**
+   * Re-reads /api/auth/me quietly (no loading flag, no logout on failure) and replaces the user only if something changed, so
+   * the page the person is on keeps its state. Used by SessionRefresher; best effort.
+   */
+  refreshSession: () => Promise<void>;
 }
 
 export const ROLE_LANDING: Record<Role, string> = {
@@ -117,6 +127,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // A saved session's role/capabilities can be out of date (e.g. the account was promoted since
   // last login). Hold protected routes until getMe has confirmed or replaced them.
   const [loading, setLoading] = useState<boolean>(!!initSession.current?.token);
+  const tokenRef = useRef<string | null>(token);
+  tokenRef.current = token;
 
   useEffect(() => {
     const savedToken = initSession.current?.token;
@@ -148,6 +160,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(newUser);
   }
 
+  const refreshSession = useCallback(async () => {
+    const current = tokenRef.current;
+    if (!current) return;
+    try {
+      const fresh = buildAuthUser(await getMe(current));
+      setUser((prev) => {
+        if (prev && sameSessionUser(prev, fresh)) return prev;      // nothing changed: same object, nothing re-renders
+        saveSession({ token: current, user: fresh });
+        return fresh;
+      });
+    } catch {
+      // best effort: a 401/403/network error here is handled by the normal flows, never by a background refresh
+    }
+  }, []);
+
   function logout() {
     if (user) clearStoredDateFilter(user.id);
     saveSession(null);
@@ -156,7 +183,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, loginWithCredentials, logout }}>
+    <AuthContext.Provider value={{ user, token, loading, loginWithCredentials, logout, refreshSession }}>
       {children}
     </AuthContext.Provider>
   );

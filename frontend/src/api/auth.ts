@@ -23,6 +23,14 @@ export interface ServerUserCapabilities {
   benchMode?: boolean;
   /** The bench Working-day total before any time adjustment — the server's one constant (BenchModePolicy). */
   benchDailyHours?: number;
+  /** Status Report POC: projects this user is POC of and may file for today (project ACTIVE), recomputed by the server on every read. Optional for older servers. */
+  pocProjectIds?: number[];
+  /** Whether the Status Report (filing) item is shown: today's per-role rule while enforcement is off, else "pocProjectIds is not empty". A pure POC rule. */
+  statusReportMenuVisible?: boolean;
+  /** Whether the Project Status connection is set up on the server (address and secret). The Project Status menu section is hidden while false. Optional for older servers. */
+  statusAppConfigured?: boolean;
+  /** Whether the native Report Review is shown: Admin / Super Admin, a PM with a project of any status, or a Team Lead (read-only). The server computes it with the review queue's own scope. Optional for older servers. */
+  statusReviewVisible?: boolean;
 }
 
 export interface ServerUser {
