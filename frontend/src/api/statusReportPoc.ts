@@ -35,6 +35,22 @@ export interface PocCandidateDto {
   fullName: string;
 }
 
+/** Why a project is on the Admin coverage list. */
+export type MissingPocReason = 'NO_POC' | 'POC_NO_LONGER_VALID';
+
+/** One row of the Admin list (GET /admin/status-report-poc/missing): an Active or On Hold project with no usable POC. */
+export interface MissingPocProjectDto {
+  projectId: number;
+  code: string;
+  name: string;
+  status: PocProjectStatus;
+  pmId: number | null;
+  pmName: string | null;
+  reason: MissingPocReason;
+  /** The stored POC's name when it no longer qualifies; null when none is set. */
+  pocName: string | null;
+}
+
 /** Longest search text the server accepts (it answers 400 beyond this). */
 export const MAX_POC_SEARCH_LENGTH = 100;
 
@@ -66,6 +82,23 @@ export async function saveStatusReportPoc(
   return res.data;
 }
 
+/** What one press of "Remind PMs" did (POST /admin/status-report-poc/remind-pms). */
+export interface RemindPmsResult {
+  sent: number;
+  skippedAlreadyNudged: number;
+  skippedPmInactive: number;
+}
+
+export async function remindPms(): Promise<RemindPmsResult> {
+  const res = await api.post<RemindPmsResult>('/admin/status-report-poc/remind-pms');
+  return res.data;
+}
+
+export async function listProjectsMissingPoc(): Promise<MissingPocProjectDto[]> {
+  const res = await api.get<MissingPocProjectDto[]>('/admin/status-report-poc/missing');
+  return res.data;
+}
+
 /** HTTP status of a failed request, if it reached the server. */
 export function httpStatusOf(err: unknown): number | undefined {
   return (err as { response?: { status?: number } })?.response?.status;
@@ -90,6 +123,22 @@ export function useMyPocProjects() {
     // a 403 is an answer (not a Project Manager), not a glitch
     retry: (count, err) => httpStatusOf(err) !== 403 && count < 1,
   });
+}
+
+export const MISSING_POC_KEY = ['status-report-poc', 'admin-missing'] as const;
+
+/** The Admin / Super Admin coverage list. A 403 is an answer (not an admin), not a glitch. */
+export function useProjectsMissingPoc() {
+  return useQuery({
+    queryKey: MISSING_POC_KEY,
+    queryFn: listProjectsMissingPoc,
+    retry: (count, err) => httpStatusOf(err) !== 403 && count < 1,
+  });
+}
+
+/** The Admin's "Remind PMs" action. Changes nothing the list shows, so it refreshes nothing. */
+export function useRemindPms() {
+  return useMutation({ mutationFn: remindPms });
 }
 
 export function useStatusReportPoc(projectId: number | undefined) {

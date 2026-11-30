@@ -36,6 +36,15 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long>, JpaSpec
     @Query(value = "SELECT COALESCE(MAX(CAST(SUBSTRING(employee_code FROM 4) AS INTEGER)), 0) "
             + "FROM app_user WHERE employee_code ~ '^NF-[0-9]{5}$'", nativeQuery = true)
     long maxPlaceholderCodeNumber();
+    // Identity lookups for the Status Report POC eligibility check (a machine caller names a person by employee code or
+    // email). The live row wins; the deleted-inclusive lists are only the fallback. A soft-deleted user's EMAIL can be reused by
+    // someone else (V23 partial unique index), so the email lookup must not be an Optional. The employee code is still
+    // table-wide UNIQUE (V2; no migration relaxed it), so there is at most one row per code and the list is only defensive.
+    Optional<AppUser> findByEmployeeCodeAndDeletedAtIsNull(String employeeCode);
+
+    java.util.List<AppUser> findAllByEmployeeCode(String employeeCode);
+
+    java.util.List<AppUser> findAllByEmail(String email);
 
     // Fix 3: JOIN FETCH manager + createdBy to avoid N+1 lazy-load round trips to Neon
     // Also excludes soft-deleted users (deleted_at IS NULL)

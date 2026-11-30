@@ -73,6 +73,15 @@ public class PocValidity {
         return allocationRepository.existsEndedBefore(projectId, userId, day);
     }
 
+    /**
+     * FILING validity: may this person file status reports for this project today? The retention rule above PLUS the project
+     * must be ACTIVE — an ON_HOLD project keeps its POC but nobody files for it. Used by pocProjectIds, the menu flag and the
+     * status-app endpoint; the sweep and the hooks keep using {@link #failure}.
+     */
+    public boolean isFilingValid(Project project, AppUser user, LocalDate day) {
+        return project.getStatus() == Project.Status.ACTIVE && failure(project, user, day).isEmpty();
+    }
+
     public static boolean isClosed(Project project) {
         return project.getStatus() == Project.Status.COMPLETED || project.getStatus() == Project.Status.INACTIVE;
     }

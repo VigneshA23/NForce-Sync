@@ -45,6 +45,8 @@ public class AuthController {
     private final com.nforceone.sync.reporting.ReportingScopeService reportingScopeService;
     private final PasswordResetPolicy resetPolicy;
     private final ResetRequestRateLimiter resetRateLimiter;
+    private final com.nforceone.sync.statusreport.PocCapabilityService pocCapabilityService;
+    private final com.nforceone.sync.integration.StatusAppSettings statusAppSettings;
 
     public AuthController(AuthenticationManager authenticationManager,
                           JwtService jwtService,
@@ -59,7 +61,11 @@ public class AuthController {
                           com.nforceone.sync.reporting.ReportingScopeService reportingScopeService,
                           com.nforceone.sync.eod.BenchModePolicy benchModePolicy,
                           PasswordResetPolicy resetPolicy,
-                          ResetRequestRateLimiter resetRateLimiter) {
+                          ResetRequestRateLimiter resetRateLimiter,
+                          com.nforceone.sync.statusreport.PocCapabilityService pocCapabilityService,
+                          com.nforceone.sync.integration.StatusAppSettings statusAppSettings) {
+        this.pocCapabilityService = pocCapabilityService;
+        this.statusAppSettings = statusAppSettings;
         this.resetPolicy = resetPolicy;
         this.resetRateLimiter = resetRateLimiter;
         this.benchModePolicy = benchModePolicy;
@@ -252,17 +258,36 @@ public class AuthController {
                 "email", user.getEmail()));
     }
 
+    /**
+     * Whether the native Report Review is offered: the SAME scope the review queue uses (StatusReportReviewService.scope) - an Admin /
+     * Super Admin, the PM role with a project of any status, or someone who leads a project of any status (read-only). The sidebar
+     * lists above hold ACTIVE projects only, so they cannot be used for this: a PM whose projects are all On Hold still has a queue.
+     */
+    static boolean reviewVisible(AppUser user, List<Project> ledAll, List<Project> managedAll) {
+        if (user.getDeletedAt() != null || user.getStatus() != AppUser.Status.ACTIVE) return false;   // the same "live user" test as StatusReportPolicy.isActive
+        if (user.getRole() == AppUser.Role.ADMIN || user.getRole() == AppUser.Role.SUPERADMIN) return true;
+        if (user.getRole() == AppUser.Role.PM && !managedAll.isEmpty()) return true;
+        return !ledAll.isEmpty();
+    }
+
     private UserDto buildUserDto(AppUser user) {
-        List<Project> led = projectRepository.findByLeadIdOrderByNameAsc(user.getId())
+        List<Project> ledAll = projectRepository.findByLeadIdOrderByNameAsc(user.getId());
+        List<Project> led = ledAll
                 .stream().filter(p -> p.getStatus() == Project.Status.ACTIVE).toList();
-        List<Project> managed = pmScopeService.managedProjects(user.getId())
+        List<Project> managedAll = pmScopeService.managedProjects(user.getId());
+        List<Project> managed = managedAll
                 .stream().filter(p -> p.getStatus() == Project.Status.ACTIVE).toList();
         // The sidebar flag uses the one shared ACTIVE-only definition (ReportingScopeService), the same as the
         // reporting team lists: only ACTIVE people count towards having a My Reporting Team section.
         boolean hasDirectReports = reportingScopeService.hasDirectReports(user.getId());
         String eodForm = computeEodForm(user);
         boolean benchMode = benchModePolicy.isBenchMode(user, java.time.LocalDate.now());
-        return UserDto.from(user, led, managed, hasDirectReports, eodForm, benchMode);
+        // Status Report POC: computed fresh on every read (login, /me and change-password all come through here), so a POC who
+        // stopped qualifying loses the project, and the menu, on their next read.
+        com.nforceone.sync.statusreport.PocCapabilityService.PocCapability poc = pocCapabilityService.forUser(user);
+        return UserDto.from(user, led, managed, hasDirectReports, eodForm, benchMode,
+                poc.pocProjectIds(), poc.statusReportMenuVisible(), statusAppSettings.configured(),
+                reviewVisible(user, ledAll, managedAll));
     }
 
     private static String firstNameOf(AppUser user) {

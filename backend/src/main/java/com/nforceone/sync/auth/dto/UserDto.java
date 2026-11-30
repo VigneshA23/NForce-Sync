@@ -45,15 +45,31 @@ public record UserDto(
             boolean      benchMode,
             // The bench Working-day total before any time adjustment (BenchModePolicy.BENCH_WORKING_DAY_HOURS) —
             // sent so the form never keeps its own copy of the number.
-            java.math.BigDecimal benchDailyHours
+            java.math.BigDecimal benchDailyHours,
+            // Status Report POC (Story 4), computed on every read with the FILING rule (PocCapabilityService): the projects this
+            // user is POC of AND may file for today (project ACTIVE; an ON_HOLD POC is kept but not listed), ascending.
+            List<Long>   pocProjectIds,
+            // Whether the Status Report menu is shown: today's per-role rule while STATUS_REPORT_POC_ENFORCED is off, else
+            // "pocProjectIds is not empty". Nothing consumes it until the bring-over.
+            boolean      statusReportMenuVisible,
+            // Whether the Project Status connection is switched on in this process (an address and a secret are configured:
+            // StatusAppSettings). Deliberately separate from statusReportMenuVisible, which stays a pure POC rule: the
+            // left menu shows its Project Status section only when this is true AND the item's own rule holds.
+            boolean      statusAppConfigured,
+            // Whether the native Report Review is shown: an active Admin / Super Admin, the PM role with at least one project of ANY status
+            // (not just the active ones listed above: the queue covers them all), or anyone who leads a project of any status (read-only).
+            // Computed with the same scope as the review queue (StatusReportReviewService), so the menu and the server agree.
+            boolean      statusReviewVisible
     ) {
         static Capabilities empty() {
             return new Capabilities(List.of(), List.of(), List.of(), List.of(), false, null, false, false,
-                    com.nforceone.sync.eod.BenchModePolicy.BENCH_WORKING_DAY_HOURS);
+                    com.nforceone.sync.eod.BenchModePolicy.BENCH_WORKING_DAY_HOURS, List.of(), false, false, false);
         }
 
         static Capabilities from(List<Project> led, List<Project> managed,
-                                  boolean hasDirectReports, String eodForm, boolean benchMode) {
+                                  boolean hasDirectReports, String eodForm, boolean benchMode,
+                                  List<Long> pocProjectIds, boolean statusReportMenuVisible, boolean statusAppConfigured,
+                                  boolean statusReviewVisible) {
             return new Capabilities(
                     led.stream().map(Project::getId).toList(),
                     led.stream().map(Project::getName).toList(),
@@ -63,7 +79,11 @@ public record UserDto(
                     eodForm,
                     eodForm != null,
                     benchMode,
-                    com.nforceone.sync.eod.BenchModePolicy.BENCH_WORKING_DAY_HOURS
+                    com.nforceone.sync.eod.BenchModePolicy.BENCH_WORKING_DAY_HOURS,
+                    pocProjectIds,
+                    statusReportMenuVisible,
+                    statusAppConfigured,
+                    statusReviewVisible
             );
         }
     }
@@ -72,8 +92,28 @@ public record UserDto(
         return from(user, List.of(), List.of(), false, null, false);
     }
 
+    /** For lists and audit snapshots, where the Status Report fields are not meant: no POC projects, menu false. */
     public static UserDto from(AppUser user, List<Project> led, List<Project> managed,
                                 boolean hasDirectReports, String eodForm, boolean benchMode) {
+        return from(user, led, managed, hasDirectReports, eodForm, benchMode, List.of(), false);
+    }
+
+    public static UserDto from(AppUser user, List<Project> led, List<Project> managed,
+                                boolean hasDirectReports, String eodForm, boolean benchMode,
+                                List<Long> pocProjectIds, boolean statusReportMenuVisible) {
+        return from(user, led, managed, hasDirectReports, eodForm, benchMode, pocProjectIds, statusReportMenuVisible, false);
+    }
+
+    public static UserDto from(AppUser user, List<Project> led, List<Project> managed,
+                                boolean hasDirectReports, String eodForm, boolean benchMode,
+                                List<Long> pocProjectIds, boolean statusReportMenuVisible, boolean statusAppConfigured) {
+        return from(user, led, managed, hasDirectReports, eodForm, benchMode, pocProjectIds, statusReportMenuVisible, statusAppConfigured, false);
+    }
+
+    public static UserDto from(AppUser user, List<Project> led, List<Project> managed,
+                                boolean hasDirectReports, String eodForm, boolean benchMode,
+                                List<Long> pocProjectIds, boolean statusReportMenuVisible, boolean statusAppConfigured,
+                                  boolean statusReviewVisible) {
         return new UserDto(
                 user.getId(),
                 user.getFullName(),
@@ -90,7 +130,8 @@ public record UserDto(
                 user.getWorkMode(),
                 user.getJoiningDate(),
                 user.isMustChangePassword(),
-                Capabilities.from(led, managed, hasDirectReports, eodForm, benchMode)
+                Capabilities.from(led, managed, hasDirectReports, eodForm, benchMode, pocProjectIds, statusReportMenuVisible, statusAppConfigured,
+                        statusReviewVisible)
         );
     }
 }
