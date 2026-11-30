@@ -1,0 +1,93 @@
+package com.nforceone.sync.statusreport.daily;
+
+import com.nforceone.sync.config.GlobalExceptionHandler;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** The HTTP shapes of the review and excuse endpoints. The services are mocks; their rules are tested elsewhere. */
+class StatusReportReviewControllerTest {
+
+    StatusReportReviewService review = mock(StatusReportReviewService.class);
+    StatusReportExcuseService excuses = mock(StatusReportExcuseService.class);
+    MockMvc mvc = MockMvcBuilders.standaloneSetup(new StatusReportReviewController(review), new StatusReportExcuseController(excuses))
+            .setControllerAdvice(new GlobalExceptionHandler()).build();
+
+    @BeforeEach
+    void signIn() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("pm1@example.test", null, List.of()));
+    }
+
+    @AfterEach
+    void signOut() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void theQueuePassesItsFiltersAndAnswersTheRows() throws Exception {
+        when(review.queue(eq("pm1@example.test"), eq("SUBMITTED"), eq(10L), eq("emp"))).thenReturn(List.of(
+                new DailyReportDtos.ReviewRow(5, 10, "P1", 1, "Emp A", "SUBMITTED", LocalDate.of(2026, 11, 23), "Daily - P1 - 2026-11-23", null, true)));
+        mvc.perform(get("/api/status-reports/review").param("state", "SUBMITTED").param("projectId", "10").param("q", "emp"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].canDecide").value(true)).andExpect(jsonPath("$[0].projectName").value("P1"));
+    }
+
+    @Test
+    void approveAndSendBackPassTheVersionAndTheComment() throws Exception {
+        mvc.perform(post("/api/status-reports/5/approve").contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":3}")).andExpect(status().isOk());
+        verify(review).approve("pm1@example.test", 5L, 3L);
+        mvc.perform(post("/api/status-reports/5/send-back").contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":3,\"comment\":\"Fix plan\"}")).andExpect(status().isOk());
+        verify(review).sendBack("pm1@example.test", 5L, 3L, "Fix plan");
+        mvc.perform(post("/api/status-reports/6/approve")).andExpect(status().isOk()); // no body: the service answers 422 VERSION_REQUIRED
+        verify(review).approve("pm1@example.test", 6L, null);
+    }
+
+    @Test
+    void forbiddenConflictAndValidationKeepTheirShapes() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_DECIDE)).when(review).approve(any(), anyLong(), any());
+        mvc.perform(post("/api/status-reports/5/approve")).andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value(StatusReportPolicy.CANNOT_DECIDE));
+        doThrow(StatusReportRejection.conflict("STALE_VERSION", "changed")).when(review).sendBack(any(), anyLong(), any(), any());
+        mvc.perform(post("/api/status-reports/5/send-back").contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":1,\"comment\":\"c\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("STALE_VERSION"));
+        doThrow(StatusReportRejection.unprocessable("COMMENT_REQUIRED", "comment")).when(review).sendBack(any(), anyLong(), any(), isNull());
+        mvc.perform(post("/api/status-reports/5/send-back").contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":1}"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("COMMENT_REQUIRED"));
+    }
+
+    @Test
+    void theExcuseEndpointsListCreateAndDelete() throws Exception {
+        when(excuses.excuse(eq("pm1@example.test"), any())).thenReturn(new DailyReportDtos.Excuse(LocalDate.of(2026, 11, 23), "On Hold", 7, "Admin One", null));
+        mvc.perform(post("/api/admin/status-report-excuses").contentType(MediaType.APPLICATION_JSON).content("{\"projectId\":10,\"date\":\"2026-11-23\",\"reason\":\"On Hold\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.reason").value("On Hold"));
+        mvc.perform(delete("/api/admin/status-report-excuses").param("projectId", "10").param("date", "2026-11-23")).andExpect(status().isOk());
+        verify(excuses).unexcuse("pm1@example.test", 10L, "2026-11-23");
+        when(excuses.list("pm1@example.test", 10L, null, null)).thenReturn(List.of());
+        mvc.perform(get("/api/admin/status-report-excuses").param("projectId", "10")).andExpect(status().isOk());
+        doThrow(StatusReportRejection.unprocessable("REASON_REQUIRED", "A reason is required")).when(excuses).excuse(any(), any());
+        mvc.perform(post("/api/admin/status-report-excuses").contentType(MediaType.APPLICATION_JSON).content("{\"projectId\":10,\"date\":\"2026-11-23\"}"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("REASON_REQUIRED"));
+    }
+}

@@ -182,6 +182,26 @@ final class PocItDatabase {
                     }
                 }
             }
+            // V120 (the Remind PMs table) is still only proposed: add it from db-proposed, but only while db/migration has no V120
+            // of its own, so promoting it later cannot produce a duplicate version.
+            boolean promoted;
+            try (Stream<Path> files = Files.list(dir)) {
+                promoted = files.anyMatch(f -> f.getFileName().toString().startsWith("V120__"));
+            }
+            Path proposed = Path.of("db-proposed", "V120__status_report_poc_nudge.sql");
+            if (!promoted && Files.isRegularFile(proposed)) {
+                Files.copy(proposed, dir.resolve(proposed.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+            }
+            // V121 (the native Status Report tables) is also only proposed: added AFTER V119 and V120 from db-proposed, again only
+            // while db/migration has no V121 of its own. Flyway orders by version, so it always runs after V119 and V120.
+            boolean promoted121;
+            try (Stream<Path> files = Files.list(dir)) {
+                promoted121 = files.anyMatch(f -> f.getFileName().toString().startsWith("V121__"));
+            }
+            Path proposed121 = Path.of("db-proposed", "V121__status_report_daily.sql");
+            if (!promoted121 && Files.isRegularFile(proposed121)) {
+                Files.copy(proposed121, dir.resolve(proposed121.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+            }
             return dir;
         } catch (IOException e) {
             throw new IllegalStateException("Could not assemble the filtered migrations: " + e.getMessage(), e);
