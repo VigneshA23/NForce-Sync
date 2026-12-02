@@ -61,3 +61,6 @@ yarn-error.log*
 .vercel
 .env*
 !.env.example
+
+# status-app local Postgres data + dev outbox (never commit)
+status-app/data/
