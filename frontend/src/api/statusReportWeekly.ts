@@ -12,7 +12,7 @@ import type { DailyBody } from '../lib/statusReport/dailyValidator';
 
 export type WeekStatus =
   | 'approved' | 'submitted' | 'draft' | 'sent_back' | 'previous_poc'
-  | 'holiday' | 'excused' | 'not_open' | 'due' | 'late' | 'missed';
+  | 'holiday' | 'excused' | 'not_open' | 'due' | 'late';
 
 export interface WeekDto {
   weekStart: string;       // Monday, yyyy-MM-dd
@@ -32,9 +32,8 @@ export interface MissingWeekDto { weekStart: string; status: WeekStatus; reportI
 export interface WeeklyStripDto {
   projectId: number;
   projectName: string;
+  /** True for the project's filing POC only: Admin and Super Admin are read-only on reports. */
   canFile: boolean;
-  /** An Admin / Super Admin filing for a project they are not the POC of. */
-  adminOverride: boolean;
   firstOwedWeek: string;
   weeks: WeekDto[];
   missing: MissingWeekDto[];
@@ -44,8 +43,6 @@ export interface WeeklyStripDto {
 export interface WeeklyBoardDto {
   today: string;
   thisWeekStart: string;
-  /** How many weeks back the POC may still file a missed week. */
-  backWeeks: number;
   projects: WeeklyStripDto[];
   counts: Partial<Record<ReportState, number>>;
 }

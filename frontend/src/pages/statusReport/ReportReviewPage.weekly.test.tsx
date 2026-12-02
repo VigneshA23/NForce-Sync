@@ -138,7 +138,7 @@ describe('a weekly report in the review pane', () => {
     expect(post.mock.calls[0][1]).toEqual({ expectedVersion: 4, comment: 'Add the risks' });
   });
 
-  it('a Team Lead (cannot decide) can read it but gets no buttons', async () => {
+  it('an Admin, Super Admin or Team Lead who is not the project PM (cannot decide) can read it but gets no buttons', async () => {
     get.mockImplementation((url: string, config?: unknown) => {
       if (url === '/status-reports/review') return respond((config as { params?: Params })?.params?.type === 'weekly' ? [{ ...WEEKLY_ROW, canDecide: false }] : []);
       if (url === '/status-reports/weekly/31') return respond(weeklyReport);
@@ -147,7 +147,7 @@ describe('a weekly report in the review pane', () => {
     renderAt('/report-review?report=31&type=weekly');
     await screen.findByRole('heading', { name: 'Weekly - Alpha Platform - 2026-11-23 to 2026-11-27' });
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
-    expect(screen.getByText(/You can read this report/)).toBeTruthy();
+    expect(screen.getByText(/Read-only: you can read this report, but only the project's Project Manager can approve it or send it back/)).toBeTruthy();
   });
 
   it('a superseded weekly report says "week" and cannot be decided', async () => {

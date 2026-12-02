@@ -264,7 +264,7 @@ describe('counters', () => {
 
 describe('tabs', () => {
   it('Daily is selected and Weekly is a real tab; Release and QBR still say they are coming soon', async () => {
-    serve({ board: BOARD, list: [], weeklyBoard: { today: '2026-11-27', thisWeekStart: '2026-11-23', backWeeks: 4, counts: {}, projects: [] }, weeklyList: [] });
+    serve({ board: BOARD, list: [], weeklyBoard: { today: '2026-11-27', thisWeekStart: '2026-11-23', counts: {}, projects: [] }, weeklyList: [] });
     renderPage();
     await screen.findByRole('group', { name: 'Your reports by state' });
     expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Daily', 'Weekly', 'ReleaseSoon', 'QBRSoon']);

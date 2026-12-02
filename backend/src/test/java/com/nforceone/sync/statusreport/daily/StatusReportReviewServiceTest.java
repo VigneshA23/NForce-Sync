@@ -46,7 +46,7 @@ class StatusReportReviewServiceTest {
     /* ------------------------------------------------------------------------------------------------ happy path */
 
     @Test
-    void theProjectsPmApprovesAndAnAdminSendsBackAndEachWritesAnEventWithItsCapacityAndANotice() {
+    void theProjectsPmApprovesAndSendsBackAndEachWritesAnEventWithItsCapacityAndANotice() {
         long first = submitted("2026-11-23");
         long second = submitted("2026-11-24");
         w.published.clear();
@@ -57,10 +57,10 @@ class StatusReportReviewServiceTest {
         assertEquals(1 + 1, version(first));
         assertTrue(w.store.events.contains("APPROVE:10:" + first + ":" + w.pm1.getId() + ":pm:Daily - P1 - 2026-11-23"));
 
-        w.review.sendBack(w.admin.getEmail(), second, (long) version(second), "  Add the failed test ids.  ");
+        w.review.sendBack(w.pm1.getEmail(), second, (long) version(second), "  Add the failed test ids.  ");
         assertEquals("SENT_BACK", state(second));
         assertEquals("Add the failed test ids.", w.store.recs.get(second).reviewComment);
-        assertTrue(w.store.events.contains("SEND_BACK:10:" + second + ":" + w.admin.getId() + ":admin_override:Add the failed test ids."));
+        assertTrue(w.store.events.contains("SEND_BACK:10:" + second + ":" + w.pm1.getId() + ":pm:Add the failed test ids."));
 
         List<StatusReportNotice> n = notices();
         assertEquals(2, n.size());
@@ -115,20 +115,44 @@ class StatusReportReviewServiceTest {
         assertEquals("Add the failed test ids.", sentBack.reviewComment());
     }
     @Test
-    void onlyTheProjectsPmAndAdminsDecideAndATeamLeadOnlyReads() {
+    void onlyTheProjectsPmDecidesAdminsSuperAdminsAndTeamLeadsOnlyRead() {
         long id = submitted("2026-11-23");
-        for (AppUser no : new AppUser[]{w.b, w.pm2, w.lead1, w.lead2, w.a}) {
+        // Admin and Super Admin are read-only; a PM of ANOTHER project, a Team Lead and employees are refused too
+        for (AppUser no : new AppUser[]{w.admin, w.superAdmin, w.b, w.pm2, w.lead1, w.lead2, w.a}) {
             assertStatus(403, () -> w.review.approve(no.getEmail(), id, (long) version(id)));
             assertStatus(403, () -> w.review.sendBack(no.getEmail(), id, (long) version(id), "x"));
         }
-        // a Team Lead can read the report (LeadAccessService) but never decide it
+        // they can still READ it
         assertEquals("Daily - P1 - 2026-11-23", w.service.get(w.lead1.getEmail(), id).title());
+        assertEquals("Daily - P1 - 2026-11-23", w.service.get(w.admin.getEmail(), id).title());
+        assertEquals("Daily - P1 - 2026-11-23", w.service.get(w.superAdmin.getEmail(), id).title());
         w.pm1.setStatus(AppUser.Status.INACTIVE);
         assertStatus(403, () -> w.review.approve(w.pm1.getEmail(), id, (long) version(id)));
         w.pm1.setStatus(AppUser.Status.ACTIVE);
-        assertEquals("SUBMITTED", state(id));
-        w.review.approve(w.superAdmin.getEmail(), id, (long) version(id)); // an Admin / Super Admin may
+        assertEquals("SUBMITTED", state(id));                                    // every refusal left it untouched
+        assertEquals(0, w.store.events.stream().filter(e -> e.startsWith("APPROVE") || e.startsWith("SEND_BACK")).count());
+        w.review.approve(w.pm1.getEmail(), id, (long) version(id));              // the project's PM may
         assertEquals("APPROVED", state(id));
+    }
+
+    @Test
+    void anAdminOrSuperAdminWhoIsThatProjectsPmDecidesForThatProjectOnly() {
+        w.p1.setPm(w.admin);                      // Admin is P1's PM (ProjectService accepts any active user as PM)
+        w.p2.setPm(w.superAdmin);                 // Super Admin is P2's PM
+        long id = submitted("2026-11-23");
+        assertStatus(403, () -> w.review.approve(w.superAdmin.getEmail(), id, (long) version(id)));   // PM of P2, not of P1
+        w.review.approve(w.admin.getEmail(), id, (long) version(id));
+        assertEquals("APPROVED", state(id));
+        assertTrue(w.store.events.contains("APPROVE:10:" + id + ":" + w.admin.getId() + ":pm:Daily - P1 - 2026-11-23"));
+        // and the same Admin is refused on a project they do not manage
+        w.setPoc(w.p2, w.b);
+        w.allocate(w.p2, w.b);
+        long other = w.service.create(w.b.getEmail(), DailyFixtures.valid(20L, "2026-11-23")).id();
+        w.service.submit(w.b.getEmail(), other);
+        assertStatus(403, () -> w.review.approve(w.admin.getEmail(), other, (long) version(other)));
+        assertStatus(404, () -> w.review.approve(w.admin.getEmail(), 424242, 0L));                    // a missing id is still 404
+        w.review.sendBack(w.superAdmin.getEmail(), other, (long) version(other), "Needs work");
+        assertEquals("SENT_BACK", state(other));
     }
 
     @Test
@@ -200,8 +224,8 @@ class StatusReportReviewServiceTest {
             assertEquals("COMMENT_TOO_LONG", r.getCode());
             assertEquals("The comment is too long (max 1000 characters).", r.getReason());
         }
-        // an Admin gets the same answers, and the report is untouched by every refusal
-        assertEquals("COMMENT_REQUIRED", rejection(() -> w.review.sendBack(w.admin.getEmail(), id, v, " ")).getCode());
+        // an Admin who is not the project's PM is refused (403) before the comment is even looked at; the report is untouched by every refusal
+        assertStatus(403, () -> w.review.sendBack(w.admin.getEmail(), id, v, " "));
         assertEquals("SUBMITTED", state(id));
         assertEquals(v, version(id));
         assertEquals(0, notices().stream().filter(n -> n.kind() == StatusReportNotice.Kind.SENT_BACK).count());
@@ -267,12 +291,21 @@ class StatusReportReviewServiceTest {
     }
 
     @Test
-    void canDecideIsTrueForReviewersFalseForATeamLeadAndForOwnReports() {
+    void canDecideIsTrueOnlyForTheProjectsPmAndFalseForAdminsTeamLeadsAndOwnReports() {
         seedTwoProjects();
         ReviewRow p1 = w.review.queue(w.pm1.getEmail(), null, null, null).get(0);
         assertTrue(p1.canDecide());
         assertFalse(w.review.queue(w.lead1.getEmail(), null, null, null).get(0).canDecide());
-        assertTrue(w.review.queue(w.admin.getEmail(), null, null, null).stream().allMatch(ReviewRow::canDecide));
+        // Admin and Super Admin see every row, read-only: none is decidable
+        assertEquals(2, w.review.queue(w.admin.getEmail(), null, null, null).size());
+        assertTrue(w.review.queue(w.admin.getEmail(), null, null, null).stream().noneMatch(ReviewRow::canDecide));
+        assertTrue(w.review.queue(w.superAdmin.getEmail(), null, null, null).stream().noneMatch(ReviewRow::canDecide));
+        // unless they are that project's PM: then only that project's rows are decidable
+        w.p1.setPm(w.admin);
+        var rows = w.review.queue(w.admin.getEmail(), null, null, null);
+        assertTrue(rows.stream().filter(r -> r.projectId() == 10).allMatch(ReviewRow::canDecide));
+        assertTrue(rows.stream().filter(r -> r.projectId() == 20).noneMatch(ReviewRow::canDecide));
+        w.p1.setPm(w.pm1);
         // an Admin who owns a report sees it but cannot decide it
         long mine = w.store.insert(10, w.admin.getId(), "Daily - P1 - admin's", DailyFixtures.valid(10L, "2026-11-25"), "hx");
         w.store.force(mine, "SUBMITTED");

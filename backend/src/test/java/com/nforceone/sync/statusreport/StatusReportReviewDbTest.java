@@ -242,7 +242,7 @@ class StatusReportReviewDbTest {
     }
 
     @Test
-    void anAdminSendsAPendingReportBackAfterARealReplaceAndTheNewPocFilesTheDayAgain() {
+    void theProjectsPmSendsAPendingReportBackAfterARealReplaceAndTheNewPocFilesTheDayAgain_andAnAdminCannot() {
         long pm = user("PM"), admin = user("ADMIN"), e1 = user("EMPLOYEE"), e2 = user("EMPLOYEE"), p = project(pm);
         allocate(p, e1);
         allocate(p, e2);
@@ -251,10 +251,14 @@ class StatusReportReviewDbTest {
         writer.change(p, 1, e2, load(pm), PocChangeReason.MANUAL);
 
         long version = jdbc.queryForObject("SELECT version FROM status_report WHERE id = ?", Long.class, pending);
-        review.sendBack(email(admin), pending, version, "Add the failed test ids");
+        // an Admin who is not the project's PM is read-only: 403, and nothing changes
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> review.sendBack(email(admin), pending, version, "Add the failed test ids"));
+        assertEquals("SUBMITTED", jdbc.queryForObject("SELECT state FROM status_report WHERE id = ?", String.class, pending));
+        review.sendBack(email(pm), pending, version, "Add the failed test ids");
         assertEquals("SENT_BACK", jdbc.queryForObject("SELECT state FROM status_report WHERE id = ?", String.class, pending));
         assertEquals("Add the failed test ids", jdbc.queryForObject("SELECT review_comment FROM status_report WHERE id = ?", String.class, pending));
-        assertEquals(1, count("SELECT count(*) FROM status_report_event WHERE report_id = ? AND action = 'SEND_BACK' AND capacity = 'admin_override'", pending));
+        assertEquals(1, count("SELECT count(*) FROM status_report_event WHERE report_id = ? AND action = 'SEND_BACK' AND capacity = 'pm'", pending));
         assertEquals(1, count("SELECT count(*) FROM notification WHERE user_id = ? AND type = 'STATUS_REPORT_SENT_BACK' AND message LIKE '%Add the failed test ids%'", e1));
 
         // the sent-back day belongs to a previous POC now: the calendar says so, the new POC files it again, and it is superseded

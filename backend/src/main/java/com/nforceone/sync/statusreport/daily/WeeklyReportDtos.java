@@ -10,12 +10,12 @@ public final class WeeklyReportDtos {
 
     private WeeklyReportDtos() {}
 
-    /** One project's weekly strip and the unfiled weeks. {@code firstOwedWeek} is the first week anyone owes; {@code canFile} is true for the filing POC and for an Admin / Super Admin. */
-    public record ProjectStrip(long projectId, String projectName, boolean canFile, boolean adminOverride, LocalDate firstOwedWeek,
+    /** One project's weekly strip and the unfiled weeks. {@code firstOwedWeek} is the first week anyone owes; {@code canFile} is true for the project's filing POC only. */
+    public record ProjectStrip(long projectId, String projectName, boolean canFile, LocalDate firstOwedWeek,
                                List<WeeklyReportCalendar.Week> weeks, List<WeeklyReportCalendar.MissingWeek> missing, LocalDate nextRequired) {}
 
-    /** GET /weekly/board: today, this week's Monday, a strip per project, the caller's own counters, and how far back the POC may still file. */
-    public record Board(LocalDate today, LocalDate thisWeekStart, int backWeeks, List<ProjectStrip> projects, Map<String, Integer> counts) {}
+    /** GET /weekly/board: today, this week's Monday, a strip per project, the caller's own counters. */
+    public record Board(LocalDate today, LocalDate thisWeekStart, List<ProjectStrip> projects, Map<String, Integer> counts) {}
 
     public record Row(long id, long projectId, String projectName, long ownerId, String ownerName, boolean ownedByMe, String state,
                       LocalDate weekStart, LocalDate weekEnd, String title, Instant updatedAt, boolean editable) {}

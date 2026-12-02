@@ -324,10 +324,10 @@ launch endpoint and V120's table stay in the code but DORMANT (see EPIC-NOTES.md
   `period_start`; the Admin page (`statusreport/admin`) takes `?type=daily|weekly` and `AdminStatusReportRepository.base(type)` scopes every query. **Weekly submission is
   BUILT (2026-12-01, uncommitted)**: `Weekly*` classes in `statusreport/daily` (`/api/status-reports/weekly`), decided rules and settings in
   `docs/follow-ups/status-report-weekly-submission-plan.md` ("What was built"). Keys: `app.status-reports.weekly.owed-from` (default 2026-12-07: set it to the real go-live
-  Monday), `.back-weeks` (4), `.reminders.enabled` (false), `.reminders.friday-at` / `.monday-at`. A Daily id is "not found" through the weekly service and the reverse
+  Monday; the old `.back-weeks` limit is REMOVED, no limit now), `.reminders.enabled` (false), `.reminders.friday-at` / `.monday-at`. A Daily id is "not found" through the weekly service and the reverse
   (`StoredReport.reportType`). `owner_id` never changes. A draft may be half-filled; the full required-field list lives in the Java validator.
 - `status_report_test_row`, `status_report_blocker`, `status_report_plan_item` (child rows, ON DELETE CASCADE), `status_report_event` (audit: SUPERSEDE, APPROVE,
-  SEND_BACK, EXCUSE ...; `capacity` = `pm` or `admin_override`), `status_report_excuse` (PK project + day; Admin / Super Admin only; reason required).
+  SEND_BACK, EXCUSE ...; `capacity` = `pm`, or `admin_override` on EXCUSE and on rows written before the read-only story), `status_report_excuse` (PK project + day; Admin / Super Admin only; reason required).
 - Without V121 every Status Report endpoint answers a clear 503 (`StatusReportStore.requireSchema`); nothing else breaks. Apply V121 BEFORE the backend that uses it.
 
 **Endpoints**
@@ -344,13 +344,13 @@ launch endpoint and V120's table stay in the code but DORMANT (see EPIC-NOTES.md
 **Policy (`StatusReportPolicy`; one place, never re-implement)**
 - Create / edit / save / copy / submit / delete: only the project's VALID FILING POC (`isFilingPoc`: stored POC AND `PocValidity.isFilingValid` today). Edit and submit ALSO need the caller to
   be the report's OWNER, so after a POC change the old POC's draft is read-only (`NOT_POC` / `NOT_OWNER`) and the new POC files the day again.
-- Read (`canRead`): owner, the filing POC, the project's PM, Admin / Super Admin, the project's Team Lead.
-- Decide (`canDecide`): the project's active PM (role PM and `project.pm_id`) or an active Admin / Super Admin; NEVER the owner; a Team Lead reads only. A decision does NOT depend on POC
+- Read (`canRead`): owner, the filing POC, the project's PM (`pm_id`), Admin / Super Admin (read-only), the project's Team Lead.
+- Decide (`canDecide(user, project)`, THE one rule; read-only story 2026-12-02): ONLY the project's active PM (`project.pm_id`, ANY system role, that project only); Admin and Super Admin are read-only unless they are that PM (403 otherwise, 404 for an unknown id); NEVER the owner; a Team Lead reads only (change `canDecide` when a TL review flow exists). Weekly filing has NO Admin override and NO back-weeks limit. A decision does NOT depend on POC
   validity, so a pending report survives a POC change and is still approvable. Review scope (`StatusReportReviewService.scope`): null = all (Admin / SA); a PM's projects plus a lead's
   projects; an empty scope is 403. Queue rows carry `canDecide`.
 - Orphan superseding: a Draft / Sent-back report left by a previous POC does not hold its day. When the current POC saves that day, the orphan is SUPERSEDED (`superseded_at`, event
   `SUPERSEDE`), never deleted, keeps its original owner and stays readable; a superseded report cannot be edited, submitted or decided (409 `SUPERSEDED`).
-- Notices (`StatusReportNotifier`, in-app only, AFTER_COMMIT, failures swallowed): SUBMITTED goes to the project's active PM (role PM, not the actor) else to every active Admin / Super Admin,
+- Notices (`StatusReportNotifier`, in-app only, AFTER_COMMIT, failures swallowed): SUBMITTED goes to the project's active PM (`pm_id`, any role, not the actor); with none (no PM, inactive, or the PM submitted it) every active Admin / Super Admin gets the INFORMATIONAL `STATUS_REPORT_NO_PM` notice (assign a PM, link `/admin/projects`, no decide link; the report stays Pending),
   never to a Team Lead, link `/report-review?report=ID`; APPROVED / SENT_BACK go to the owner (comment included), link `/status-report?report=ID`.
 
 **Rules of the day (`DailyReportRules`, `DailyReportCalendar`, `ReportingWindow`)** — all dates from `BusinessClock`, never the JVM or database clock. Codes: `future`, `outside_window`, `weekend`,

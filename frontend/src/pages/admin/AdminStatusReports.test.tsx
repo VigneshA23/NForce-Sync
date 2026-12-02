@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { api } from '../../api/client';
 import type { AdminReportList, AdminReportRow } from '../../api/adminStatusReports';
 import AdminStatusReports from './AdminStatusReports';
@@ -37,7 +38,7 @@ let answers: { daily: AdminReportList | Error; weekly: AdminReportList | Error }
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
-  return render(<QueryClientProvider client={client}><AdminStatusReports /></QueryClientProvider>);
+  return render(<MemoryRouter><QueryClientProvider client={client}><AdminStatusReports /></QueryClientProvider></MemoryRouter>);
 }
 
 beforeEach(() => {
@@ -164,6 +165,34 @@ describe('the Weekly tab', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /Weekly/ }));
     expect(await screen.findByText('23-11-2026 to 27-11-2026')).toBeTruthy();
     expect(screen.getByLabelText('Week ending from')).toBeTruthy();
+  });
+});
+
+describe('read-only access (Admin and Super Admin cannot change a report)', () => {
+  it('has no Approve, Reject, Edit, Delete or Send back control anywhere, on either tab', async () => {
+    answers.weekly = list('weekly', [row(9, { periodStart: '2026-11-23', periodDate: '2026-11-27' })]);
+    renderPage();
+    await screen.findByText('Add ticket numbers');
+    // an ACTION word on its own ("Approve", not the "Approved" filter chip)
+    const action = /^(approve|reject|send back|edit|delete|remove|submit)\b/i;
+    expect(screen.queryAllByRole('button', { name: action })).toHaveLength(0);
+    expect(screen.queryAllByRole('link', { name: action })).toHaveLength(0);
+    fireEvent.click(screen.getByRole('tab', { name: /Weekly/ }));
+    await screen.findByText('23-11-2026 to 27-11-2026');
+    expect(screen.queryAllByRole('button', { name: action })).toHaveLength(0);
+    expect(screen.queryAllByRole('link', { name: action })).toHaveLength(0);
+  });
+
+  it('"View" opens the report in the read-only Report Review page (daily, and weekly with its type), and the downloads are still there', async () => {
+    answers.weekly = list('weekly', [row(9, { periodStart: '2026-11-23', periodDate: '2026-11-27' })]);
+    renderPage();
+    const view = await screen.findByRole('link', { name: 'View Alpha Platform 24-11-2026' });
+    expect(view.getAttribute('href')).toBe('/report-review?report=1');
+    expect(screen.getByRole('button', { name: 'Download Alpha Platform 24-11-2026 as PDF' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download Alpha Platform 24-11-2026 as Excel' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: /Weekly/ }));
+    const weeklyView = await screen.findByRole('link', { name: /^View Alpha Platform / });
+    expect(weeklyView.getAttribute('href')).toBe('/report-review?report=9&type=weekly');
   });
 });
 

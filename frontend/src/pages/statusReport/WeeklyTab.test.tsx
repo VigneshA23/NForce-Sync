@@ -29,18 +29,18 @@ const week = (start: string, status: WeekStatus, reportId: number | null = null)
   return { weekStart: start, weekEnd: end, status, reportId, orphaned: status === 'previous_poc', note: status === 'previous_poc' ? 'Filed by a previous POC, file again' : null, opensOn: end, dueBy: start };
 };
 
-const STATUSES: WeekStatus[] = ['approved', 'submitted', 'draft', 'sent_back', 'previous_poc', 'holiday', 'excused', 'missed', 'late', 'due', 'not_open'];
+const STATUSES: WeekStatus[] = ['approved', 'submitted', 'draft', 'sent_back', 'previous_poc', 'holiday', 'excused', 'late', 'late', 'due', 'not_open'];
 const STARTS = ['2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07', '2026-12-14'];
 
 const BOARD: WeeklyBoardDto = {
-  today: '2026-12-08', thisWeekStart: '2026-12-07', backWeeks: 4,
+  today: '2026-12-08', thisWeekStart: '2026-12-07',
   counts: { DRAFT: 1, SUBMITTED: 2, APPROVED: 3, SENT_BACK: 0 },
   projects: [{
-    projectId: 91, projectName: 'Alpha Platform', canFile: true, adminOverride: false, firstOwedWeek: '2026-10-05',
+    projectId: 91, projectName: 'Alpha Platform', canFile: true, firstOwedWeek: '2026-10-05',
     weeks: STATUSES.map((s, i) => week(STARTS[i], s, ['approved', 'submitted', 'draft', 'sent_back', 'previous_poc'].includes(s) ? 200 + i : null)),
     missing: [
       { weekStart: '2026-11-30', status: 'late', reportId: null, orphaned: false },
-      { weekStart: '2026-11-23', status: 'missed', reportId: null, orphaned: false },
+      { weekStart: '2026-11-23', status: 'late', reportId: null, orphaned: false },
     ],
     nextRequired: '2026-11-23',
   }],
@@ -116,30 +116,34 @@ describe('the week calendar', () => {
     expect(within(cell('2026-12-07')).getByRole('link').getAttribute('href')).toBe('/status-report/weekly/new?projectId=91&week=2026-12-07');   // due
     expect(within(cell('2026-11-30')).getByRole('link').getAttribute('href')).toBe('/status-report/weekly/new?projectId=91&week=2026-11-30');   // late: still fileable
     expect(within(cell('2026-12-14')).getByRole('link').getAttribute('href')).toBe('/status-report/weekly/new?projectId=91&week=2026-12-14');   // not open yet: a draft may be started
-    // holiday, excused and missed (past the limit) have no link for the POC
-    for (const start of ['2026-11-09', '2026-11-16', '2026-11-23']) expect(within(cell(start)).queryByRole('link')).toBeNull();
+    // there is no age limit: an older unfiled week is "late" and still starts a report
+    expect(within(cell('2026-11-23')).getByRole('link').getAttribute('href')).toBe('/status-report/weekly/new?projectId=91&week=2026-11-23');
+    // holiday and excused weeks have no link: nothing is owed
+    for (const start of ['2026-11-09', '2026-11-16']) expect(within(cell(start)).queryByRole('link')).toBeNull();
     // every cell carries its status in words (a colour is never the only signal)
     expect(cell('2026-11-30').textContent).toContain('Late');
-    expect(cell('2026-11-23').textContent).toContain('Missed');
+    expect(cell('2026-11-23').textContent).toContain('Late');
+    expect(cell('2026-11-23').textContent).not.toContain('Missed');
     expect(cell('2026-11-09').textContent).toContain('Holiday');
     expect(cell('2026-12-07').getAttribute('data-status')).toBe('due');
   });
 
-  it('lists the weeks still to file with the back-limit rule, linking the ones the POC may still file', async () => {
+  it('lists every week still to file, however old, each linking to a new report for it, with no back limit', async () => {
     renderWeekly();
     const note = (await screen.findByText('Still to file')).parentElement!;
     expect(within(note).getByRole('link', { name: 'Week of 30-11-2026 (Late)' }).getAttribute('href')).toBe('/status-report/weekly/new?projectId=91&week=2026-11-30');
-    expect(within(note).getByText('Week of 23-11-2026 (Missed)')).toBeTruthy();                      // past the limit: text, no link
-    expect(within(note).queryByRole('link', { name: /23-11-2026/ })).toBeNull();
-    expect(within(note).getByText(/up to 4 weeks back\. Older weeks need an Admin or Super Admin\./)).toBeTruthy();
+    expect(within(note).getByRole('link', { name: 'Week of 23-11-2026 (Late)' }).getAttribute('href')).toBe('/status-report/weekly/new?projectId=91&week=2026-11-23');
+    expect(within(note).getByText(/You can file any of these weeks, however long ago it was\./)).toBeTruthy();
+    expect(within(note).queryByText(/Admin or Super Admin/)).toBeNull();
   });
 
   it('the legend names every status', async () => {
     renderWeekly();
     const legend = await screen.findByRole('list', { name: 'What the colours mean' });
-    for (const s of ['Approved', 'Due now', 'Late (can still be filed)', 'Missed (only an Admin can file it)', 'Not open yet', 'Excused', 'Holiday week']) {
+    for (const s of ['Approved', 'Due now', 'Late (can still be filed)', 'Not open yet', 'Excused', 'Holiday week']) {
       expect(within(legend).getByText(s)).toBeTruthy();
     }
+    expect(within(legend).queryByText(/Missed/)).toBeNull();            // the "missed, Admin only" status no longer exists
   });
 
   it('a project that does not owe weeks yet says when weekly reporting starts', async () => {
@@ -148,12 +152,6 @@ describe('the week calendar', () => {
     expect(await screen.findByText('Weekly reporting for this project starts with the week of 14-12-2026.')).toBeTruthy();
   });
 
-  it('an Admin filing as an override may open a missed week', async () => {
-    weeklyBoard = { ...BOARD, projects: [{ ...BOARD.projects[0], adminOverride: true }] };
-    renderWeekly();
-    await screen.findByRole('list', { name: 'Weeks' });
-    expect(within(cell('2026-11-23')).getByRole('link').getAttribute('href')).toBe('/status-report/weekly/new?projectId=91&week=2026-11-23');
-  });
 });
 
 describe('the weekly list', () => {

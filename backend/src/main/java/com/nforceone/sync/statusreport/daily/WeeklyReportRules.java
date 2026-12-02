@@ -15,11 +15,12 @@ import java.util.Set;
  *   <li>{@code future}: no future weeks;</li>
  *   <li>{@code outside_window}: before the project's first owed week ({@link WeeklySettings});</li>
  *   <li>{@code not_owed}: every Monday-Friday day is a holiday or excused (see {@link WeeklyReportCalendar});</li>
- *   <li>{@code too_old}: more than {@code backWeeks} weeks back, which only an Admin / Super Admin may still file (audited override);</li>
  *   <li>{@code duplicate}: another live report already holds the week (an orphan Draft / Sent-back of a previous POC does not);</li>
  *   <li>{@code not_open} (SUBMIT only): the week is submitted from its last working day. A draft may be saved earlier in the week.</li>
  * </ul>
- * There is NO "earlier weeks first" rule: weeks are independent. "Late" is not a refusal; it is a label on the submission side only.
+ * There is NO "earlier weeks first" rule and NO "too old" limit: weeks are independent and the POC may file any owed week from the
+ * first owed week onward, however far back (the 4-week limit and the Admin override were removed with the read-only-for-Admin story).
+ * "Late" is not a refusal; it is a label on the submission side only.
  */
 public final class WeeklyReportRules {
 
@@ -32,14 +33,10 @@ public final class WeeklyReportRules {
      * @param excused       excused days inside the week
      * @param holder        the live report that already holds the week (other than the one being saved), or null
      * @param pocId         the project's current filing POC (-1 when none)
-     * @param adminOverride the caller is filing as Admin / Super Admin, not as the POC
-     * @param holderOwnerIsAdmin the holder's owner is an Admin / Super Admin: an override draft. The current POC may still replace it
-     *                      (the POC is the primary filer), but another Admin may not: that would silently discard the first Admin's work
      * @param forSubmit     also require that the filing window has opened
      */
     public static List<RuleIssue> check(LocalDate weekStart, LocalDate today, LocalDate firstOwed, Set<LocalDate> holidays, Set<LocalDate> excused,
-                                        DailyReportCalendar.Filed holder, long pocId, boolean adminOverride, boolean holderOwnerIsAdmin,
-                                        int backWeeks, boolean forSubmit) {
+                                        DailyReportCalendar.Filed holder, long pocId, boolean forSubmit) {
         List<RuleIssue> issues = new ArrayList<>();
         if (weekStart.getDayOfWeek() != DayOfWeek.MONDAY) {
             issues.add(RuleIssue.of("not_monday", DailyReportRules.describe(weekStart) + " is not a Monday. A weekly report starts on a Monday."));
@@ -59,13 +56,7 @@ public final class WeeklyReportRules {
                     + ": every working day in it is a holiday or excused."));
             return issues;
         }
-        long back = WeeklyReportCalendar.weeksBack(weekStart, today);
-        if (back > backWeeks && !adminOverride) {
-            issues.add(RuleIssue.of("too_old", describe(weekStart) + " is more than " + backWeeks
-                    + " weeks back. Only an Admin or Super Admin can still file it."));
-            return issues;
-        }
-        boolean supersedable = holder != null && WeeklyReportCalendar.isOrphan(holder, pocId) && !(adminOverride && holderOwnerIsAdmin);
+        boolean supersedable = holder != null && WeeklyReportCalendar.isOrphan(holder, pocId);
         if (holder != null && !supersedable) {
             issues.add(new RuleIssue("duplicate", "A weekly report for " + describe(weekStart)
                     + " already exists. Open that report instead of creating another.", null, holder.id()));

@@ -84,6 +84,13 @@ export default function ReportReviewPage() {
         ))}
       </div>
 
+      {all.length > 0 && !all.some(r => r.canDecide) && (
+        // Admin, Super Admin and Team Lead read every report in their queue but decide none (only a project's PM does): say so once, up front.
+        <div role="note" style={{ ...noticeStyle('var(--info)'), marginTop: 18 }}>
+          Read-only access: you can view these reports, but only each project&apos;s Project Manager can approve them or send them back.
+        </div>
+      )}
+
       {capped && (
         <div role="note" style={{ ...noticeStyle('var(--warn)'), marginTop: 18 }}>
           Showing the first {REVIEW_QUEUE_LIMIT} reports; counts and the project list may be incomplete.
@@ -316,7 +323,7 @@ function Detail({ id, canDecide, type }: { id: number; canDecide: boolean; type:
         </div>
       ) : (
         <div role="note" style={noticeStyle('var(--info)')}>
-          You can read this report. Only the project&apos;s Project Manager or an Admin can approve it or send it back.
+          Read-only: you can read this report, but only the project&apos;s Project Manager can approve it or send it back.
         </div>
       ))}
 

@@ -68,11 +68,11 @@ const BASE_PRIORITY_BY_TYPE: Record<string, NotificationPriority> = {
   STATUS_REPORT_POC_AUTO_CLEARED: 'Medium',  // emitted today (PocNotifier) — to a Project Manager: their project's POC was cleared automatically
   PROJECT_PM_ASSIGNED: 'Medium',   // emitted today (PocNotifier) — you are now a project's Project Manager
   STATUS_REPORT_POC_NUDGE: 'Medium',  // emitted today (StatusReportPocNudgeService) — an Admin asks a PM to assign a Status Report POC
-  STATUS_REPORT_SUBMITTED: 'Medium',  // emitted today (StatusReportNotifier) — to the project's PM / Admins: a report awaits approval
+  STATUS_REPORT_SUBMITTED: 'Medium',  // emitted today (StatusReportNotifier) — to the project's PM: a report awaits approval
+  STATUS_REPORT_NO_PM: 'Medium',      // emitted today (StatusReportNotifier) — to Admins: a submitted report has no PM who can decide it ("assign a PM"; no decide link)
 
   // ── Low — informational ─────────────────────────────────────────────────
-  EOD_CLARIFICATION_RESOLVED: 'Low',    // emitted today (EodClarificationService.setStatus)
-  STATUS_REPORT_APPROVED: 'Low',   // emitted today (StatusReportNotifier) — your report was approved: informational
+  EOD_CLARIFICATION_RESOLVED: 'Low',    // emitted today (EodClarificationService.setStatus)  STATUS_REPORT_APPROVED: 'Low',   // emitted today (StatusReportNotifier) — your report was approved: informational
   EOD_APPROVED: 'Low',             // emitted today (ApprovalService.approveEntry)
   EOD_SUBMITTED: 'Low',            // emitted today (EodService.submit, to the employee's manager)
   HOLIDAY_ANNOUNCEMENT: 'Low',     // not yet emitted

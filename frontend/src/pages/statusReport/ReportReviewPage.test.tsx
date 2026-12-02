@@ -248,14 +248,36 @@ describe('opening a report', () => {
   });
 });
 
-describe('a Team Lead reads only', () => {
+describe('a person who cannot decide reads only (Admin, Super Admin and Team Lead unless they are that project\'s PM)', () => {
   it('sees the report and the explanation but no Approve or Send back', async () => {
     rows = ROWS.map(r => ({ ...r, canDecide: false }));
     renderAt('/report-review?report=7');
     expect(await screen.findByRole('heading', { name: 'Details' })).toBeTruthy();
-    expect(screen.getByText(/You can read this report/)).toBeTruthy();
+    expect(screen.getByText(/Read-only: you can read this report, but only the project's Project Manager can approve it or send it back/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
+    // and nothing here edits or deletes a report either
+    expect(screen.queryAllByRole('button', { name: /^(edit|delete|reject|submit)\b/i })).toHaveLength(0);
+  });
+
+  it('says once, at the top of the page, that the queue is read-only when none of its reports can be decided', async () => {
+    rows = ROWS.map(r => ({ ...r, canDecide: false }));
+    renderAt('/report-review');
+    expect(await screen.findByText(/Read-only access: you can view these reports, but only each project's Project Manager can approve them or send them back/)).toBeTruthy();
+  });
+
+  it('shows no such banner to the project\'s PM, who can decide', async () => {
+    renderAt('/report-review');
+    await screen.findByRole('heading', { name: 'Report Review' });
+    await screen.findAllByRole('button', { name: /Waiting for approval/ });
+    expect(screen.queryByText(/Read-only access/)).toBeNull();
+  });
+
+  it('an Admin who is the PM of only some projects still sees Approve and Send back on those rows only', async () => {
+    rows = ROWS.map((r, i) => ({ ...r, canDecide: i === 0 }));
+    renderAt('/report-review?report=' + ROWS[0].id);
+    expect(await screen.findByRole('button', { name: 'Approve' })).toBeTruthy();
+    expect(screen.queryByText(/Read-only access/)).toBeNull();                     // some rows are decidable: no page-wide banner
   });
 });
 

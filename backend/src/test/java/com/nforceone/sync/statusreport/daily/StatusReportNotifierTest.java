@@ -45,6 +45,7 @@ class StatusReportNotifierTest {
 
     StatusReportNotifierTest() {
         project.setId(10L);
+        project.setName("P1");
         project.setPm(pm);
         when(projects.findById(10L)).thenReturn(Optional.of(project));
         when(users.findByRoleInAndStatusAndDeletedAtIsNullOrderByFullNameAsc(any(), eq(AppUser.Status.ACTIVE))).thenReturn(List.of(admin1, admin2, root));
@@ -96,32 +97,42 @@ class StatusReportNotifierTest {
     }
 
     @Test
-    void withoutAnActivePmItGoesToTheAdminAndSuperAdminPoolMinusTheActor() {
+    void withoutAnActivePmTheAdminAndSuperAdminPoolMinusTheActorGetsAnInformationalNoticeWithNoDecideLink() {
         pm.setStatus(AppUser.Status.INACTIVE);
         notifier.deliver(submitted(7)); // admin1 happens to be the actor
         assertEquals(Set.of(8L, 9L), sentTo());
+        for (long id : new long[]{8L, 9L}) {
+            verify(notifications).send(eq(id), eq("STATUS_REPORT_NO_PM"), eq("Report cannot be decided: Daily - P1 - 2026-11-23"),
+                    eq("\"Daily - P1 - 2026-11-23\" is Pending and cannot be decided: project P1 has no active PM. Assign a PM for P1."), eq("/admin/projects"));
+        }
+        // nobody is ever sent the "awaiting approval" notice or a /report-review link: Admins cannot decide it
+        verify(notifications, never()).send(anyLong(), eq("STATUS_REPORT_SUBMITTED"), anyString(), anyString(), anyString());
     }
 
     @Test
-    void aDeletedPmOrAPmWhoIsTheActorOrWithoutThePmRoleFallsBackToThePool() {
+    void aDeletedPmOrAPmWhoIsTheSubmitterMeansAnInformationalNoticeToThePoolAndAPmOfAnySystemRoleStillDecides() {
         pm.setDeletedAt(OffsetDateTime.now());
         notifier.deliver(submitted(1));
         assertEquals(Set.of(7L, 8L, 9L), sentTo());
 
         pm.setDeletedAt(null);
         org.mockito.Mockito.clearInvocations(notifications);
-        notifier.deliver(submitted(3)); // the PM filed it themselves: they cannot approve it, so the pool decides
+        notifier.deliver(submitted(3)); // the PM filed it themselves: they cannot approve it and Admins cannot either: Pending, told informationally
         assertEquals(Set.of(7L, 8L, 9L), sentTo());
+        verify(notifications).send(eq(7L), eq("STATUS_REPORT_NO_PM"), eq("Report cannot be decided: Daily - P1 - 2026-11-23"),
+                eq("\"Daily - P1 - 2026-11-23\" is Pending and cannot be decided: its PM submitted it, and nobody else can decide it. Assign a PM for P1."), eq("/admin/projects"));
+        verify(notifications, never()).send(anyLong(), eq("STATUS_REPORT_SUBMITTED"), anyString(), anyString(), anyString());
 
         org.mockito.Mockito.clearInvocations(notifications);
-        pm.setRole(AppUser.Role.EMPLOYEE); // named as PM but without the PM role: cannot decide
+        pm.setRole(AppUser.Role.ADMIN); // named as PM on this project: the PM is per project, not the PM system role, so they are the decider
         notifier.deliver(submitted(1));
-        assertEquals(Set.of(7L, 8L, 9L), sentTo());
+        assertEquals(Set.of(3L), sentTo());
+        verify(notifications).send(eq(3L), eq("STATUS_REPORT_SUBMITTED"), anyString(), anyString(), eq("/report-review?report=55"));
     }
 
     @Test
     void aTeamLeadIsNeverToldAboutASubmit_soTheyAreNeverGivenALinkTheyMayNotBeAbleToUse() {
-        // A Team Lead holds the employee role (they only read the review queue): recipients are the project's PM or the Admin pool, nobody else.
+        // A Team Lead holds the employee role (they only read the review queue): recipients are the project's PM, or (no PM) the Admin pool, nobody else.
         AppUser teamLead = user(20, "Lead A", AppUser.Role.EMPLOYEE);
         when(users.findById(20L)).thenReturn(Optional.of(teamLead));
         notifier.deliver(submitted(1));
@@ -129,7 +140,7 @@ class StatusReportNotifierTest {
         pm.setStatus(AppUser.Status.INACTIVE);
         org.mockito.Mockito.clearInvocations(notifications);
         notifier.deliver(submitted(1));
-        assertEquals(Set.of(7L, 8L, 9L), sentTo());   // the pool fallback does not include them either
+        assertEquals(Set.of(7L, 8L, 9L), sentTo());   // the informational pool does not include them either
     }
 
     @Test

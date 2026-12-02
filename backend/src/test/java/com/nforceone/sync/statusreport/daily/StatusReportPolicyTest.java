@@ -50,21 +50,31 @@ class StatusReportPolicyTest {
     }
 
     @Test
-    void decidingIsTheProjectsActivePmOrAnAdminAndNeverTheOwner() {
+    void decidingIsOnlyTheProjectsActivePmAndNeverTheOwner() {
         long owner = w.a.getId();
+        assertTrue(w.policy.canDecide(w.pm1, w.p1));
         assertTrue(w.policy.canDecide(w.pm1, w.p1, owner));
-        assertTrue(w.policy.canDecide(w.admin, w.p1, owner));
-        assertTrue(w.policy.canDecide(w.superAdmin, w.p1, owner));
-        for (AppUser no : new AppUser[]{w.pm2, w.lead1, w.lead2, w.b, w.a}) assertFalse(w.policy.canDecide(no, w.p1, owner), no.getFullName());
-        // never the owner, even an Admin or the project's own PM
-        assertFalse(w.policy.canDecide(w.admin, w.p1, w.admin.getId()));
+        // Admin and Super Admin are read-only: no deciding rights from the system role alone
+        for (AppUser no : new AppUser[]{w.admin, w.superAdmin, w.pm2, w.lead1, w.lead2, w.b, w.a}) {
+            assertFalse(w.policy.canDecide(no, w.p1), no.getFullName());
+            assertFalse(w.policy.canDecide(no, w.p1, owner), no.getFullName());
+        }
+        // never the owner, even the project's own PM
         assertFalse(w.policy.canDecide(w.pm1, w.p1, w.pm1.getId()));
-        // "role PM AND pm_id": an employee who is merely named as the project's PM does not qualify
+        // the PM is a PROJECT role (pm_id), whatever the system role: an Admin / Super Admin / employee named as a project's PM decides there only
+        w.p1.setPm(w.admin);
+        w.p2.setPm(w.superAdmin);
         w.p3.setPm(w.lead1);
-        assertFalse(w.policy.canDecide(w.lead1, w.p3, owner));
-        // an inactive PM / Admin cannot decide
-        w.pm1.setStatus(AppUser.Status.INACTIVE);
-        assertFalse(w.policy.canDecide(w.pm1, w.p1, owner));
+        assertTrue(w.policy.canDecide(w.admin, w.p1, owner));
+        assertTrue(w.policy.canDecide(w.superAdmin, w.p2, owner));
+        assertTrue(w.policy.canDecide(w.lead1, w.p3, owner));
+        assertFalse(w.policy.canDecide(w.admin, w.p2, owner));        // a different project
+        assertFalse(w.policy.canDecide(w.superAdmin, w.p1, owner));
+        assertFalse(w.policy.canDecide(w.admin, w.p1, w.admin.getId())); // still never their own report
+        // an inactive or deleted PM cannot decide
+        w.admin.setStatus(AppUser.Status.INACTIVE);
+        assertFalse(w.policy.canDecide(w.admin, w.p1, owner));
+        w.admin.setStatus(AppUser.Status.ACTIVE);
         w.admin.setDeletedAt(OffsetDateTime.now());
         assertFalse(w.policy.canDecide(w.admin, w.p1, owner));
     }
@@ -75,7 +85,7 @@ class StatusReportPolicyTest {
         w.setPoc(w.p1, w.b); // the POC changed; a's report is still pending
         w.deallocate(w.p1, w.a);
         assertTrue(w.policy.canDecide(w.pm1, w.p1, owner));
-        assertTrue(w.policy.canDecide(w.admin, w.p1, owner));
+        assertFalse(w.policy.canDecide(w.admin, w.p1, owner));   // an Admin who is not the PM never decides
         w.setPoc(w.p1, null); // POC cleared altogether
         assertTrue(w.policy.canDecide(w.pm1, w.p1, owner));
     }

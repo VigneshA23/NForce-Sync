@@ -22,15 +22,17 @@ import java.util.Set;
 /**
  * The reviewers' side of the Daily Report (Phase 2): the queue, approve, send back.
  *
- * <p><b>Who</b> ({@link StatusReportPolicy}): the project's active PM (role PM and {@code project.pm_id}) and every active Admin /
- * Super Admin decide; nobody ever decides their own report. A Team Lead reads the projects they lead and decides nothing. A decision
- * does not look at POC validity, so a report that is pending when the POC changes is still approved or sent back normally.
+ * <p><b>Who</b> ({@link StatusReportPolicy#canDecide(AppUser, Project)}): only the project's PM ({@code project.pm_id}, any system
+ * role), for that project only; nobody ever decides their own report. Admin and Super Admin READ every queue and report but are 403
+ * on a decision unless they are that project's PM. A Team Lead reads the projects they lead and decides nothing. The check is here in
+ * the service, so no controller path can skip it. A decision does not look at POC validity, so a report that is pending when the POC
+ * changes is still approved or sent back normally.
  *
  * <p><b>State machine</b>: {@code SUBMITTED -> APPROVED} or {@code SUBMITTED -> SENT_BACK} only, one guarded UPDATE
  * (state, version, not superseded); anything else is 409. {@code expectedVersion} is required, so a reviewer decides the report they
  * looked at: if it changed in between, 409 {@code STALE_VERSION}. A send-back needs a non-blank comment (at most 1000 characters).
  *
- * <p>Every decision writes an event row with its capacity ({@code pm} / {@code admin_override}) and publishes a
+ * <p>Every decision writes an event row with its capacity ({@code pm}; older rows may say {@code admin_override}) and publishes a
  * {@link StatusReportNotice}, delivered to the owner only after commit.
  */
 @Service
@@ -98,7 +100,7 @@ public class StatusReportReviewService {
     private Set<Long> scope(AppUser actor) {
         if (StatusReportPolicy.isAdminGroup(actor)) return null;
         Set<Long> ids = new HashSet<>();
-        if (actor.getRole() == AppUser.Role.PM) projects.findByPmIdOrderByNameAsc(actor.getId()).forEach(p -> ids.add(p.getId()));
+        projects.findByPmIdOrderByNameAsc(actor.getId()).forEach(p -> ids.add(p.getId())); // the PM is per project, not the PM system role
         Set<Long> led = leads.ledProjectIds(actor.getId());
         if (led != null) ids.addAll(led);
         return ids;
@@ -135,8 +137,7 @@ public class StatusReportReviewService {
         if (!store.decide(id, expectedVersion.intValue(), newState, actor.getId(), text)) {
             throw StatusReportRejection.conflict("STALE_VERSION", "This report was changed since you opened it. Reload it.");
         }
-        String capacity = policy.capacity(actor, project);
-        store.addEvent(project.getId(), id, actor.getId(), "APPROVED".equals(newState) ? "APPROVE" : "SEND_BACK", capacity, "APPROVED".equals(newState) ? r.title() : text);
+        store.addEvent(project.getId(), id, actor.getId(), "APPROVED".equals(newState) ? "APPROVE" : "SEND_BACK", "pm","APPROVED".equals(newState) ? r.title() : text);
         events.publishEvent(new StatusReportNotice("APPROVED".equals(newState) ? StatusReportNotice.Kind.APPROVED : StatusReportNotice.Kind.SENT_BACK,
                 id, project.getId(), actor.getId(), actor.getFullName(), r.ownerId(), r.ownerName(), r.title(), text, "WEEKLY".equals(r.reportType())));
     }
