@@ -6,12 +6,12 @@
  */
 
 /**
- * The empty first entry is the default, so status is a deliberate choice rather than a silent "Completed".
+ * The real choices only. "Status" is the dropdown's placeholder (an unset status is ''), not an option, so it
+ * is deliberately not in this list — status stays a deliberate choice rather than a silent "Completed".
  * Kept as one list so the dropdown, the read-only view and the validators resolve labels from one place.
  */
 export const TASK_STATUSES = [
-  { value: '',            label: 'Status' },
-  { value: 'COMPLETED',   label: 'Completed' },
+  { value: 'COMPLETED',  label: 'Completed' },
   { value: 'IN_PROGRESS', label: 'In Progress' },
   { value: 'BLOCKED',     label: 'Blocked' },
   { value: 'NOT_STARTED', label: 'Not Started' },

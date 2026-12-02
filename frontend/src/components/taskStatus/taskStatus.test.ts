@@ -5,8 +5,8 @@ import {
 
 describe('shared task / line status', () => {
   it('offers the placeholder and exactly the four Submit EOD options, in order', () => {
-    expect(TASK_STATUSES.map(s => s.value)).toEqual(['', 'COMPLETED', 'IN_PROGRESS', 'BLOCKED', 'NOT_STARTED']);
-    expect(TASK_STATUSES.map(s => s.label)).toEqual(['Status', 'Completed', 'In Progress', 'Blocked', 'Not Started']);
+    expect(TASK_STATUSES.map(s => s.value)).toEqual(['COMPLETED', 'IN_PROGRESS', 'BLOCKED', 'NOT_STARTED']);
+    expect(TASK_STATUSES.map(s => s.label)).toEqual(['Completed', 'In Progress', 'Blocked', 'Not Started']);
     for (const v of ['COMPLETED', 'IN_PROGRESS', 'BLOCKED', 'NOT_STARTED']) expect(TASK_STATUS_COLOR[v]).toBeTruthy();
   });
   it('labels a value, and shows nothing for an unset one', () => {
