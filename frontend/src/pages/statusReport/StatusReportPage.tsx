@@ -5,6 +5,8 @@ import { EmptyState } from '../../components/EmptyState';
 import { PageHeader } from '../../components/PageHeader';
 import { NotAuthorized } from '../NotAuthorized';
 import { ReportMonthCalendar } from './ReportMonthCalendar';
+import { NewWeeklyButton, WeeklyTab } from './WeeklyTab';
+import { useWeeklyBoard } from '../../api/statusReportWeekly';
 import {
   MAX_REPORT_SEARCH_LENGTH, httpStatusOf, useCopyReport, useStatusReportBoard, useStatusReportList,
   type BoardDto, type ProjectStripDto, type ReportRowDto,
@@ -22,7 +24,7 @@ import {
 type TabKey = 'daily' | 'weekly' | 'release' | 'qbr';
 const TABS: { key: TabKey; label: string; soon: boolean }[] = [
   { key: 'daily', label: 'Daily', soon: false },
-  { key: 'weekly', label: 'Weekly', soon: true },
+  { key: 'weekly', label: 'Weekly', soon: false },
   { key: 'release', label: 'Release', soon: true },
   { key: 'qbr', label: 'QBR', soon: true },
 ];
@@ -37,9 +39,12 @@ const SEARCH_DELAY_MS = 300;
  */
 export default function StatusReportPage() {
   const board = useStatusReportBoard();
-  const [tab, setTab] = useState<TabKey>('daily');
   // A notice about your own report links to /status-report?report=ID: open that report (only a plain positive whole number counts).
   const [params] = useSearchParams();
+  // ?tab=weekly opens the Weekly tab (the weekly form's "Back" link uses it); anything else is Daily.
+  const [tab, setTab] = useState<TabKey>(params.get('tab') === 'weekly' ? 'weekly' : 'daily');
+  // The weekly board is only asked for while the Weekly tab is open (it feeds the header button and the tab's own content).
+  const weeklyBoard = useWeeklyBoard(tab === 'weekly');
   const linked = params.get('report');
   if (linked !== null && /^[1-9]\d{0,17}$/.test(linked)) return <Navigate to={reportPath(Number(linked))} replace />;
 
@@ -53,7 +58,7 @@ export default function StatusReportPage() {
         title="Status Report"
         subtitle="File and follow your project's status reports."
         icon={ClipboardList}
-        actions={board.data ? (
+        actions={tab === 'weekly' ? <NewWeeklyButton board={weeklyBoard.data} /> : board.data ? (
           <Link to={newReportPath(only)} className="nf-btn nf-btn--primary" style={{ ...btnPrimary, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Plus size={14} aria-hidden="true" /> New daily report
           </Link>
@@ -80,7 +85,9 @@ export default function StatusReportPage() {
       <div role="tabpanel" id="sr-panel" aria-labelledby={`sr-tab-${tab}`} style={{ marginTop: 18 }}>
         {tab === 'daily'
           ? <DailyTab board={board} />
-          : <EmptyState title={`${TABS.find(t => t.key === tab)!.label} reports are coming soon`} hint="Only Daily reports can be filed for now." />}
+          : tab === 'weekly'
+            ? <WeeklyTab />
+            : <EmptyState title={`${TABS.find(t => t.key === tab)!.label} reports are coming soon`} hint="Only Daily and Weekly reports can be filed for now." />}
       </div>
     </div>
   );

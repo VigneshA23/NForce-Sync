@@ -65,18 +65,28 @@ public class StatusReportNotifier {
     }
 
     void deliver(StatusReportNotice n) {
+        // A Weekly report says so ("Weekly report ..."; its title already names the week) and links to the weekly pages.
+        String what = n.weekly() ? "Weekly report" : "Report";
         switch (n.kind()) {
             case SUBMITTED -> {
                 for (Long id : submitRecipients(n)) {
-                    notifications.send(id, TYPE_SUBMITTED, clip("Report awaiting approval: " + n.title(), 200),
-                            n.ownerName() + " submitted \"" + n.title() + "\" for approval.", "/report-review?report=" + n.reportId());
+                    notifications.send(id, TYPE_SUBMITTED, clip(what + " awaiting approval: " + n.title(), 200),
+                            n.ownerName() + " submitted \"" + n.title() + "\" for approval.", reviewLink(n));
                 }
             }
-            case APPROVED -> toOwner(n, TYPE_APPROVED, "Report approved: " + n.title(),
+            case APPROVED -> toOwner(n, TYPE_APPROVED, what + " approved: " + n.title(),
                     n.actorName() + " approved \"" + n.title() + "\".");
-            case SENT_BACK -> toOwner(n, TYPE_SENT_BACK, "Report sent back: " + n.title(),
+            case SENT_BACK -> toOwner(n, TYPE_SENT_BACK, what + " sent back: " + n.title(),
                     n.actorName() + " sent \"" + n.title() + "\" back: " + n.comment());
         }
+    }
+
+    private static String reviewLink(StatusReportNotice n) {
+        return "/report-review?report=" + n.reportId() + (n.weekly() ? "&type=weekly" : "");
+    }
+
+    private static String ownerLink(StatusReportNotice n) {
+        return n.weekly() ? "/status-report/weekly/" + n.reportId() : "/status-report?report=" + n.reportId();
     }
 
     /** The project's PM when they can actually decide it, else the Admin and Super Admin pool; never the actor, never a non-live user. */
@@ -97,7 +107,7 @@ public class StatusReportNotifier {
         if (n.ownerId() == n.actorId()) return;
         AppUser owner = users.findById(n.ownerId()).orElse(null);
         if (!live(owner)) return;
-        notifications.send(owner.getId(), type, clip(title, 200), message, "/status-report?report=" + n.reportId());
+        notifications.send(owner.getId(), type, clip(title, 200), message, ownerLink(n));
     }
 
     private static boolean live(AppUser u) {

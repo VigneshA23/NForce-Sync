@@ -60,6 +60,13 @@ public class StatusReportReviewService {
 
     @Transactional(readOnly = true)
     public List<ReviewRow> queue(String email, String state, Long projectId, String query) {
+        return queue(email, "daily", state, projectId, query);
+    }
+
+    /** {@code type} is "daily" (the default) or "weekly"; anything else is a 422. Same scope and same rules for both. */
+    @Transactional(readOnly = true)
+    public List<ReviewRow> queue(String email, String type, String state, Long projectId, String query) {
+        String reportType = reportType(type);
         store.requireSchema();
         AppUser actor = actor(email);
         if (state != null && !Set.of("SUBMITTED", "APPROVED", "SENT_BACK").contains(state)) {
@@ -71,11 +78,20 @@ public class StatusReportReviewService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE);
         }
         Map<Long, Project> cache = new HashMap<>();
-        return store.reviewQueue(scope, state, projectId, query).stream().map(r -> {
+        boolean weekly = "WEEKLY".equals(reportType);
+        return store.reviewQueue(reportType, scope, state, projectId, query).stream().map(r -> {
             Project p = cache.computeIfAbsent(r.projectId(), id -> projects.findById(id).orElse(null));
             boolean can = p != null && policy.canDecide(actor, p, r.ownerId());
-            return new ReviewRow(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), r.state(), r.periodDate(), r.title(), r.updatedAt(), can);
+            // a Weekly row's periodDate is its Friday; its Monday is four days earlier
+            return new ReviewRow(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), r.state(), r.periodDate(), r.title(), r.updatedAt(), can,
+                    reportType, weekly && r.periodDate() != null ? r.periodDate().minusDays(4) : r.periodDate());
         }).toList();
+    }
+
+    private static String reportType(String type) {
+        if (type == null || type.isBlank() || type.equalsIgnoreCase("daily")) return "DAILY";
+        if (type.equalsIgnoreCase("weekly")) return "WEEKLY";
+        throw StatusReportRejection.unprocessable("BAD_TYPE", "type must be daily or weekly.");
     }
 
     /** The projects whose reports this person may see in the queue: null = all (Admin / Super Admin); a PM's managed projects plus a Team Lead's led ones. */
@@ -122,7 +138,7 @@ public class StatusReportReviewService {
         String capacity = policy.capacity(actor, project);
         store.addEvent(project.getId(), id, actor.getId(), "APPROVED".equals(newState) ? "APPROVE" : "SEND_BACK", capacity, "APPROVED".equals(newState) ? r.title() : text);
         events.publishEvent(new StatusReportNotice("APPROVED".equals(newState) ? StatusReportNotice.Kind.APPROVED : StatusReportNotice.Kind.SENT_BACK,
-                id, project.getId(), actor.getId(), actor.getFullName(), r.ownerId(), r.ownerName(), r.title(), text));
+                id, project.getId(), actor.getId(), actor.getFullName(), r.ownerId(), r.ownerName(), r.title(), text, "WEEKLY".equals(r.reportType())));
     }
 
     private AppUser actor(String email) {

@@ -45,9 +45,17 @@ class StatusReportDbTest {
     static JdbcStatusReportStore store;
     static final AtomicInteger SEQ = new AtomicInteger(5000);
 
+    /**
+     * Every table this class, JdbcStatusReportStore and AdminStatusReportRepository read or write (FROM / JOIN / INTO / UPDATE /
+     * DELETE FROM). None of them is created by an excluded migration (V92, V93, V94, V95, V107 create only the ai_* tables).
+     */
+    static final String[] TOUCHED_TABLES = {"app_user", "project", "project_type", "status_report", "status_report_test_row",
+            "status_report_blocker", "status_report_plan_item", "status_report_event", "status_report_excuse", "flyway_schema_history"};
+
     @BeforeAll
     static void build() {
         db = PocItDatabase.prepare();
+        db.requireTables(TOUCHED_TABLES); // a table missing from the throwaway schema stops the run before any test
         jdbc = new JdbcTemplate(new DriverManagerDataSource(db.jdbcUrl(), db.user(), db.password()));
         store = new JdbcStatusReportStore(jdbc);
     }
@@ -286,6 +294,157 @@ class StatusReportDbTest {
         assertEquals(Set.of(LocalDate.of(2026, 11, 23)), store.excusedDates(p, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 26)));
         assertEquals(Set.of(), store.excusedDates(p, LocalDate.of(2026, 11, 24), LocalDate.of(2026, 11, 26)));
         assertEquals(Set.of(), store.excusedDates(foreign, LocalDate.of(2026, 11, 20), LocalDate.of(2026, 11, 26)));
+    }
+
+    /* ------------------------------------------------------------------------------- V122: weekly beside daily */
+
+    /** A WEEKLY row written straight through SQL (the weekly submission flow is Phase B and does not exist yet). */
+    long weekly(long project, long owner, String state, String monday, String hash) {
+        return jdbc.queryForObject("INSERT INTO status_report (project_id, owner_id, report_type, state, period_start, period_date, title, content_hash, submitted_at) "
+                + "VALUES (?, ?, 'WEEKLY', ?, ?::date, ?::date + 4, 'Weekly', ?, CASE WHEN ? = 'DRAFT' THEN NULL ELSE NOW() END) RETURNING id",
+                Long.class, project, owner, state, monday, monday, hash, state);
+    }
+
+    @Test
+    void v122IsAppliedAndEveryExistingAndNewDailyRowCarriesItsPeriodStart() {
+        assertEquals(1, count("SELECT count(*) FROM flyway_schema_history WHERE version = '122' AND success"));
+        long owner = user("EMPLOYEE"), p = project(user("PM"));
+        long id = insert(p, owner, "2026-11-23", "ps");
+        assertEquals(LocalDate.of(2026, 11, 23), jdbc.queryForObject("SELECT period_start FROM status_report WHERE id = ?", LocalDate.class, id));
+        store.update(id, 0, "t", body(p, "2026-11-24", "ps2"), "h");
+        assertEquals(LocalDate.of(2026, 11, 24), jdbc.queryForObject("SELECT period_start FROM status_report WHERE id = ?", LocalDate.class, id)); // update keeps it in step
+        assertEquals(0, count("SELECT count(*) FROM status_report WHERE period_date IS NOT NULL AND period_start IS NULL"));
+    }
+
+    @Test
+    void aWeeklyAndADailyReportMayShareTheFridayButTwoLiveWeeklyReportsOfOneWeekMayNot() {
+        long owner = user("EMPLOYEE"), p = project(user("PM"));
+        insert(p, owner, "2026-11-27", "friday daily");                 // Friday of the week below
+        weekly(p, owner, "DRAFT", "2026-11-23", null);                  // same period_date (Fri 27th), different type: allowed
+        assertThrows(DuplicateKeyException.class, () -> weekly(p, owner, "DRAFT", "2026-11-23", null));
+        weekly(p, owner, "DRAFT", "2026-11-30", null);                  // the next week is free
+        jdbc.update("UPDATE status_report SET superseded_at = NOW() WHERE project_id = ? AND report_type = 'WEEKLY' AND period_start = DATE '2026-11-23'", p);
+        weekly(p, owner, "DRAFT", "2026-11-23", null);                  // a superseded week frees the slot
+    }
+
+    @Test
+    void theWeeklyShapeAndTypeRulesHoldInTheDatabase() {
+        long owner = user("EMPLOYEE"), p = project(user("PM"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(      // not a known type
+                "INSERT INTO status_report (project_id, owner_id, report_type) VALUES (?, ?, 'MONTHLY')", p, owner));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(      // weekly must end on a Friday
+                "INSERT INTO status_report (project_id, owner_id, report_type, period_start, period_date) VALUES (?, ?, 'WEEKLY', DATE '2026-11-24', DATE '2026-11-28')", p, owner));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(      // ...and start on the Monday four days before
+                "INSERT INTO status_report (project_id, owner_id, report_type, period_start, period_date) VALUES (?, ?, 'WEEKLY', DATE '2026-11-24', DATE '2026-11-27')", p, owner));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(      // a daily period is one day
+                "INSERT INTO status_report (project_id, owner_id, report_type, period_start, period_date) VALUES (?, ?, 'DAILY', DATE '2026-11-23', DATE '2026-11-24')", p, owner));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(      // a submitted report needs its period_start
+                "INSERT INTO status_report (project_id, owner_id, state, period_date) VALUES (?, ?, 'SUBMITTED', DATE '2026-11-24')", p, owner));
+    }
+
+    @Test
+    void weeklyRowsNeverLeakIntoTheDailyCalendarTheDuplicateContentCheckOrTheDailyLists() {
+        long owner = user("EMPLOYEE"), p = project(user("PM"));
+        long daily = insert(p, owner, "2026-11-24", "same");
+        String hash = DailyReportContent.hash(body(p, "2026-11-24", "same"));
+        jdbc.update("UPDATE status_report SET state = 'SUBMITTED' WHERE id = ?", daily);
+        long wk = weekly(p, owner, "APPROVED", "2026-11-23", hash);     // same project, same content hash, Approved
+
+        // calendar: the week's Friday must show no filed daily report, and the holder lookup must not find the weekly row
+        assertTrue(store.liveStates(p, LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 29)).keySet().stream().noneMatch(d -> d.equals(LocalDate.of(2026, 11, 27))));
+        assertEquals(1, store.liveStates(p, LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 29)).size());
+        assertTrue(store.liveHolder(p, LocalDate.of(2026, 11, 27), null).isEmpty());
+        assertEquals(daily, store.liveHolder(p, LocalDate.of(2026, 11, 24), null).orElseThrow().id());
+
+        // duplicate-content: the Approved weekly row with the identical hash must not be reported as "same as"
+        assertTrue(store.sameContent(p, hash, daily + 1_000_000L).stream().noneMatch(s -> s.id() == wk));
+        long other = insert(p, owner, "2026-11-25", "same");
+        assertEquals(daily, store.sameContent(p, hash, other).orElseThrow().id());
+
+        // daily list, counts and the PM review queue
+        assertTrue(store.list(owner, Set.of(), null, null).stream().noneMatch(r -> r.id() == wk));
+        assertEquals(0, store.counts(owner, p).get("APPROVED"));
+        assertTrue(store.reviewQueue(null, null, p, null).stream().noneMatch(r -> r.id() == wk));
+    }
+
+    /** A weekly body: only the Monday and a summary, as the decided validator needs. */
+    static DailyReportBody weekBody(long projectId, String monday, String summary) {
+        return new DailyReportBody(projectId, null, null, null, monday, null, null, null, summary, null, null, null, null, null, null, null, null);
+    }
+
+    @Test
+    void theWeeklyStoreMethodsRoundTripWriteMondayAndFridayAndNeverTouchADailyRow() {
+        long owner = user("EMPLOYEE"), p = project(user("PM"));
+        long daily = insert(p, owner, "2026-11-27", "daily on the Friday");                       // same period_date as the week's Friday
+        long wk = store.insertWeekly(p, owner, "Weekly - P", weekBody(p, "2026-11-23", "w1"), DailyReportContent.hash(weekBody(p, "2026-11-23", "w1")));
+
+        var r = store.find(wk).orElseThrow();
+        assertEquals("WEEKLY", r.reportType());
+        assertEquals(LocalDate.of(2026, 11, 27), r.periodDate());                                // Friday
+        assertEquals("2026-11-23", r.body().date());                                             // the body carries the Monday
+        assertEquals(LocalDate.of(2026, 11, 23), jdbc.queryForObject("SELECT period_start FROM status_report WHERE id = ?", LocalDate.class, wk));
+        assertEquals("DAILY", store.find(daily).orElseThrow().reportType());
+
+        // the weekly twins see only weekly rows, the daily methods only daily ones
+        assertEquals(wk, store.weeklyHolder(p, LocalDate.of(2026, 11, 23), null).orElseThrow().id());
+        assertTrue(store.weeklyHolder(p, LocalDate.of(2026, 11, 23), wk).isEmpty());
+        assertEquals(Set.of(LocalDate.of(2026, 11, 23)), store.weeklyStates(p, LocalDate.of(2026, 11, 1), LocalDate.of(2026, 12, 31)).keySet());
+        assertEquals(daily, store.liveHolder(p, LocalDate.of(2026, 11, 27), null).orElseThrow().id());
+        assertEquals(1, store.weeklyList(owner, Set.of(), null, null).size());
+        assertEquals(1, store.list(owner, Set.of(), null, null).size());
+        assertEquals(1, store.weeklyCounts(owner, p).get("DRAFT"));
+
+        // an update is guarded by type: a Daily id cannot be saved as weekly and a weekly id cannot be saved as daily
+        assertFalse(store.updateWeekly(daily, 0, "t", weekBody(p, "2026-11-23", "x"), "h"));
+        assertFalse(store.update(wk, 0, "t", body(p, "2026-11-27", "x"), "h"));
+        assertTrue(store.updateWeekly(wk, 0, "Weekly - P", weekBody(p, "2026-11-30", "moved"), "h2"));
+        var moved = store.find(wk).orElseThrow();
+        assertEquals(LocalDate.of(2026, 12, 4), moved.periodDate());                             // Friday of the new week
+        assertEquals("2026-11-30", moved.body().date());
+
+        // one live weekly report per project and week
+        assertThrows(DuplicateKeyException.class, () -> store.insertWeekly(p, owner, "dup", weekBody(p, "2026-11-30", "again"), "h3"));
+    }
+
+    @Test
+    void theReviewQueueIsPerTypeAndAWeeklySameContentCheckNeverMatchesADailyReport() {
+        long owner = user("EMPLOYEE"), p = project(user("PM"));
+        long d = insert(p, owner, "2026-11-24", "same");
+        jdbc.update("UPDATE status_report SET state = 'SUBMITTED', submitted_at = NOW() WHERE id = ?", d);
+        String hash = DailyReportContent.hash(weekBody(p, "2026-11-23", "same"));
+        long w = store.insertWeekly(p, owner, "Weekly - P", weekBody(p, "2026-11-23", "same"), hash);
+        jdbc.update("UPDATE status_report SET state = 'SUBMITTED', submitted_at = NOW() WHERE id = ?", w);
+
+        assertEquals(List.of(d), store.reviewQueue("DAILY", null, null, p, null).stream().map(x -> x.id()).toList());
+        assertEquals(List.of(w), store.reviewQueue("WEEKLY", null, null, p, null).stream().map(x -> x.id()).toList());
+        assertEquals(List.of(d), store.reviewQueue(null, null, p, null).stream().map(x -> x.id()).toList());   // the old 4-argument form is daily
+        assertTrue(store.weeklySameContent(p, hash, w + 1_000_000L).stream().anyMatch(s -> s.id() == w));
+        assertTrue(store.sameContent(p, hash, d + 1_000_000L).stream().noneMatch(s -> s.id() == w));            // a weekly row is never a daily duplicate
+        assertThrows(IllegalArgumentException.class, () -> store.reviewQueue("MONTHLY", null, null, p, null));
+    }
+
+    @Test
+    void theAdminQueriesKeepTheTwoTypesApartAndNeverShowADraft() {
+        long owner = user("EMPLOYEE"), p = project(user("PM"));
+        long d1 = insert(p, owner, "2026-11-24", "a");
+        jdbc.update("UPDATE status_report SET state = 'SUBMITTED', submitted_at = NOW() WHERE id = ?", d1);
+        insert(p, owner, "2026-11-25", "draft stays out");
+        long w1 = weekly(p, owner, "SUBMITTED", "2026-11-23", null);
+        weekly(p, owner, "DRAFT", "2026-11-30", null);
+
+        var repo = new com.nforceone.sync.statusreport.admin.AdminStatusReportRepository(jdbc);
+        var onlyThisProject = new com.nforceone.sync.statusreport.admin.AdminStatusReportDtos.Filters(p, null, null, null, null, null, null, null);
+        var daily = repo.list("DAILY", onlyThisProject, 100);
+        var weeklyRows = repo.list("WEEKLY", onlyThisProject, 100);
+        assertEquals(List.of(d1), daily.stream().map(r -> r.id()).toList());
+        assertEquals(List.of(w1), weeklyRows.stream().map(r -> r.id()).toList());
+        assertEquals(LocalDate.of(2026, 11, 23), weeklyRows.get(0).periodStart());
+        assertEquals(LocalDate.of(2026, 11, 27), weeklyRows.get(0).periodDate());
+        assertEquals(1, repo.counts("WEEKLY", onlyThisProject).get("PENDING"));
+        assertEquals(1, repo.counts("DAILY", onlyThisProject).get("PENDING"));
+        assertTrue(repo.byIds("DAILY", List.of(w1)).isEmpty());          // a weekly id is not found through the daily tab
+        assertEquals(1, repo.byIds("WEEKLY", List.of(w1)).size());
+        assertEquals(1, repo.options("WEEKLY").projects().stream().filter(o -> o.id() == p).count());
     }
 
     @Test

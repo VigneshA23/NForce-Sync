@@ -12,6 +12,7 @@ import { MAX_REPORT_SEARCH_LENGTH, httpStatusOf, readRefusal, useReport, type Re
 import {
   MAX_SEND_BACK_COMMENT, REVIEW_QUEUE_LIMIT, approveReport, sendBackReport, useReviewQueue, type ReviewRowDto, type ReviewState,
 } from '../../api/statusReportReview';
+import { useWeeklyReport } from '../../api/statusReportWeekly';
 import { ReportPreview } from './ReportPreview';
 import { valuesFromBody } from './reportForm';
 import { STATE_COLOR, STATE_LABEL, formatDayInZone } from './statusReportUi';
@@ -24,6 +25,8 @@ const FILTERS: { key: ReviewState | ''; label: string }[] = [
 ];
 
 const SEARCH_DELAY_MS = 300;
+
+type ReportType = 'daily' | 'weekly';
 
 const noticeStyle = (color: string): React.CSSProperties => ({
   background: `color-mix(in srgb, ${color} 10%, var(--panel))`, border: `1px solid color-mix(in srgb, ${color} 50%, var(--line))`,
@@ -43,6 +46,8 @@ export default function ReportReviewPage() {
 
   // A report opened from a link (a notification) may be in any state, so the list then starts on All rather than on the waiting ones.
   const [state, setState] = useState<ReviewState | ''>(selected === null ? 'SUBMITTED' : '');
+  // Which queue: a notification about a weekly report links to /report-review?report=ID&type=weekly. Daily is the default.
+  const type: ReportType = params.get('type') === 'weekly' ? 'weekly' : 'daily';
   const [projectId, setProjectId] = useState<number | null>(null);
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
@@ -52,8 +57,8 @@ export default function ReportReviewPage() {
   }, [text]);
 
   // everything the person may see (project choices, the counts, and whether each report may be decided) and the filtered list
-  const base = useReviewQueue({ state: '', projectId: null, q: '' });
-  const list = useReviewQueue({ state, projectId, q });
+  const base = useReviewQueue({ state: '', projectId: null, q: '', type });
+  const list = useReviewQueue({ state, projectId, q, type });
 
   if ((base.isError && httpStatusOf(base.error) === 403) || (list.isError && httpStatusOf(list.error) === 403)) return <NotAuthorized />;
 
@@ -64,11 +69,20 @@ export default function ReportReviewPage() {
   const projects = Array.from(new Map(all.map(r => [r.projectId, r.projectName])).entries()).map(([id, name]) => ({ id, name }));
   const count = (s: ReviewState | '') => (s === '' ? all.length : all.filter(r => r.state === s).length);
   const canDecide = selected !== null && all.some(r => r.id === selected && r.canDecide);
-  const open = (id: number) => setParams({ report: String(id) });
+  const open = (id: number) => setParams(type === 'weekly' ? { report: String(id), type: 'weekly' } : { report: String(id) });
+  // switching the queue clears the open report: an id belongs to one type
+  const switchType = (next: ReportType) => { if (next !== type) { setParams(next === 'weekly' ? { type: 'weekly' } : {}); setProjectId(null); } };
 
   return (
     <div>
-      <PageHeader title="Report Review" subtitle="Approve a daily report or send it back with a comment." icon={ClipboardCheck} />
+      <PageHeader title="Report Review" subtitle={`Approve a ${type} report or send it back with a comment.`} icon={ClipboardCheck} />
+      <div role="group" aria-label="Report type" style={{ display: 'flex', gap: 8, marginTop: 18 }}>
+        {(['daily', 'weekly'] as const).map(t => (
+          <button key={t} type="button" className="nf-chip" style={chipStyle(type === t)} aria-pressed={type === t} onClick={() => switchType(t)}>
+            {t === 'daily' ? 'Daily' : 'Weekly'}
+          </button>
+        ))}
+      </div>
 
       {capped && (
         <div role="note" style={{ ...noticeStyle('var(--warn)'), marginTop: 18 }}>
@@ -104,20 +118,23 @@ export default function ReportReviewPage() {
               </label>
             )}
           </div>
-          <Queue list={list} selected={selected} onOpen={open} searching={q !== '' || projectId !== null} />
+          <Queue list={list} selected={selected} onOpen={open} searching={q !== '' || projectId !== null} type={type} />
         </div>
 
         <div style={{ flex: '2 1 520px', minWidth: 0 }}>
           {selected === null
             ? <EmptyState title="Select a report" hint="Open one from the list to read it." />
-            : <Detail key={selected} id={selected} canDecide={canDecide} />}
+            : <Detail key={`${type}:${selected}`} id={selected} canDecide={canDecide} type={type} />}
         </div>
       </div>
     </div>
   );
 }
 
-function Queue({ list, selected, onOpen, searching }: { list: ReturnType<typeof useReviewQueue>; selected: number | null; onOpen: (id: number) => void; searching: boolean }) {
+/** "23-11-2026" from "2026-11-23", without going through Date (no timezone shift). */
+const dmy = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : iso);
+
+function Queue({ list, selected, onOpen, searching, type }: { list: ReturnType<typeof useReviewQueue>; selected: number | null; onOpen: (id: number) => void; searching: boolean; type: ReportType }) {
   if (list.isLoading) {
     return (
       <div role="status" aria-label="Loading reports">
@@ -156,7 +173,8 @@ function Queue({ list, selected, onOpen, searching }: { list: ReturnType<typeof 
               <span style={statusPillStyle(STATE_COLOR[r.state])}>{STATE_LABEL[r.state]}</span>
             </div>
             <div style={{ marginTop: 4, fontSize: 12, color: 'var(--txt-mut)' }}>
-              {r.projectName} · {r.ownerName}{r.periodDate ? ` · ${r.periodDate}` : ''}
+              {r.projectName} · {r.ownerName}
+              {type === 'weekly' && r.periodStart && r.periodDate ? ` · week ${dmy(r.periodStart)} to ${dmy(r.periodDate)}` : r.periodDate ? ` · ${r.periodDate}` : ''}
             </div>
           </button>
         </li>
@@ -168,9 +186,12 @@ function Queue({ list, selected, onOpen, searching }: { list: ReturnType<typeof 
 type Dialog = 'approve' | 'sendBack' | null;
 type Banner = { kind: 'error' | 'ok'; text: string } | null;
 
-function Detail({ id, canDecide }: { id: number; canDecide: boolean }) {
+function Detail({ id, canDecide, type }: { id: number; canDecide: boolean; type: ReportType }) {
   const qc = useQueryClient();
-  const report = useReport(id);
+  // one of the two is asked for, by the open report's type; both answers have the same shape for what is shown here
+  const dailyReport = useReport(type === 'daily' ? id : null);
+  const weeklyReport = useWeeklyReport(type === 'weekly' ? id : null);
+  const report = type === 'weekly' ? weeklyReport : dailyReport;
   const [dialog, setDialog] = useState<Dialog>(null);
   const [comment, setComment] = useState('');
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -198,6 +219,8 @@ function Detail({ id, canDecide }: { id: number; canDecide: boolean }) {
     );
   }
   const r: ReportDto = report.data;
+  const weekly = type === 'weekly';
+  const weekText = weekly && 'weekStart' in r && r.weekStart && r.weekEnd ? ` · week ${dmy(r.weekStart as string)} to ${dmy(r.weekEnd as string)}` : '';
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['status-report'] });
 
@@ -270,7 +293,7 @@ function Detail({ id, canDecide }: { id: number; canDecide: boolean }) {
           <span style={statusPillStyle(STATE_COLOR[r.state])}>{STATE_LABEL[r.state]}</span>
         </div>
         <div style={{ marginTop: 6, fontSize: 12.5, color: 'var(--txt-mut)' }}>
-          {r.projectName} · Filed by {r.ownerName}{r.submittedAt ? ` · submitted ${formatDayInZone(r.submittedAt, r.businessZone)}` : ''}
+          {r.projectName}{weekText} · Filed by {r.ownerName}{r.submittedAt ? ` · submitted ${formatDayInZone(r.submittedAt, r.businessZone)}` : ''}
         </div>
         {r.state === 'APPROVED' && <div style={{ marginTop: 6, fontSize: 13, color: 'var(--ok)' }}>Approved by {decidedBy}{r.decidedAt ? ` on ${formatDayInZone(r.decidedAt, r.businessZone)}` : ''}.</div>}
         {r.state === 'SENT_BACK' && <div style={{ marginTop: 6, fontSize: 13, color: 'var(--warn)' }}>Sent back by {decidedBy}{r.decidedAt ? ` on ${formatDayInZone(r.decidedAt, r.businessZone)}` : ''}.</div>}
@@ -282,7 +305,7 @@ function Detail({ id, canDecide }: { id: number; canDecide: boolean }) {
           <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{comment1}</div>
         </div>
       )}
-      {r.superseded && <div role="note" style={noticeStyle('var(--info)')}>This report was replaced by a newer report for the same day and cannot be decided.</div>}
+      {r.superseded && <div role="note" style={noticeStyle('var(--info)')}>This report was replaced by a newer report for the same {weekly ? 'week' : 'day'} and cannot be decided.</div>}
       {banner && <div role={banner.kind === 'error' ? 'alert' : 'status'} style={noticeStyle(banner.kind === 'error' ? 'var(--risk)' : 'var(--ok)')}>{banner.text}</div>}
 
       {waiting && !forbidden && (canDecide ? (
@@ -296,7 +319,7 @@ function Detail({ id, canDecide }: { id: number; canDecide: boolean }) {
         </div>
       ))}
 
-      <ReportPreview values={valuesFromBody(r.body, r.projectId)} projectName={r.projectName} />
+      <ReportPreview values={valuesFromBody(r.body, r.projectId)} projectName={r.projectName} variant={type} />
 
       <ConfirmModal
         open={dialog === 'approve'} onClose={closeDialog} onConfirm={() => void approve()} isPending={busy}

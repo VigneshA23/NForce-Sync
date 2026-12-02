@@ -3,6 +3,7 @@ import {
   BLOCKER_STATUSES, MAX_BLOCKER_ROWS, MAX_ITEM, MAX_LONG, MAX_PLAN_ITEMS, MAX_SHORT, MAX_TEST_ROWS, STATUSES,
   S_BLOCKERS, S_DEFECTS, S_DETAILS, S_PLAN, S_SUMMARY, S_TESTS,
 } from '../../lib/statusReport/dailyValidator';
+import { W_DEFECTS, W_PLAN, W_STATUS } from '../../lib/statusReport/weeklyValidator';
 import { btnNeutral, btnSm, fieldLabelStyle, fieldStyle, selectStyle, textareaStyle } from '../../lib/uiStyles';
 import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
 import {
@@ -26,6 +27,8 @@ export interface FieldsProps {
   projects: { projectId: number; projectName: string }[];
   projectLocked: boolean;
   projectName: string;
+  /** 'weekly' words the form for a week ("Week starting", "Plan for next week") and marks what is optional; default 'daily'. */
+  variant?: 'daily' | 'weekly';
 }
 
 const errStyle: React.CSSProperties = { marginTop: 4, fontSize: 12, color: 'var(--risk)' };
@@ -78,6 +81,7 @@ export function DailyReportFields(p: FieldsProps) {
     );
   };
 
+  const weekly = p.variant === 'weekly';
   const projectError = errorFor('details.project');
   const statusError = errorFor('details.status');
 
@@ -103,10 +107,10 @@ export function DailyReportFields(p: FieldsProps) {
           {text('details.sprint', 'sprint', 'Sprint number', { hint: 'such as 3' })}
           {text('details.sprintStart', 'sprintStart', 'Sprint start', { type: 'date' })}
           {text('details.sprintEnd', 'sprintEnd', 'Sprint end', { type: 'date' })}
-          {text('details.date', 'date', 'Date', { type: 'date' })}
+          {text('details.date', 'date', weekly ? 'Week starting' : 'Date', { type: 'date', hint: weekly ? 'a Monday' : undefined })}
           {text('details.preparedBy', 'preparedBy', 'Prepared by', { hint: `max ${MAX_SHORT}` })}
           {text('details.reviewedBy', 'reviewedBy', 'Reviewed by', { hint: `max ${MAX_SHORT}` })}
-          <Labelled path="details.status" label="Today's status" error={statusError}>
+          <Labelled path="details.status" label={weekly ? W_STATUS : "Today's status"} hint={weekly ? 'optional' : undefined} error={statusError}>
             <select
               id={fieldId('details.status')} value={v.status} disabled={disabled} className="nf-field"
               aria-invalid={statusError ? true : undefined} aria-describedby={statusError ? `${fieldId('details.status')}-err` : undefined}
@@ -120,7 +124,7 @@ export function DailyReportFields(p: FieldsProps) {
         </div>
       </Section>
 
-      <Section title={S_SUMMARY}>
+      <Section title={S_SUMMARY} hint={weekly ? 'Only the summary is required; everything else is optional.' : undefined}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {text('summaryBlock.summary', 'summary', 'Summary', { multiline: true, hint: `max ${MAX_LONG}` })}
           {text('summaryBlock.scope', 'scope', 'Scope', { multiline: true, hint: `max ${MAX_LONG}` })}
@@ -129,11 +133,11 @@ export function DailyReportFields(p: FieldsProps) {
         </div>
       </Section>
 
-      <Section title={S_TESTS} hint={`Up to ${MAX_TEST_ROWS} rows. Whole numbers only.`}>
+      <Section title={S_TESTS} hint={`${weekly ? 'Optional, up to' : 'Up to'} ${MAX_TEST_ROWS} rows. Whole numbers only.`}>
         <TestTable {...p} />
       </Section>
 
-      <Section title={S_DEFECTS}>
+      <Section title={weekly ? W_DEFECTS : S_DEFECTS}>
         <DefectFields {...p} />
       </Section>
 
@@ -141,7 +145,10 @@ export function DailyReportFields(p: FieldsProps) {
         <BlockerTable {...p} />
       </Section>
 
-      <Section title={S_PLAN} hint={`At least one item, up to ${MAX_PLAN_ITEMS}, each up to ${MAX_ITEM} characters.`}>
+      <Section
+        title={weekly ? W_PLAN : S_PLAN}
+        hint={weekly ? `Optional, up to ${MAX_PLAN_ITEMS} items, each up to ${MAX_ITEM} characters.` : `At least one item, up to ${MAX_PLAN_ITEMS}, each up to ${MAX_ITEM} characters.`}
+      >
         <PlanList {...p} />
       </Section>
     </div>
@@ -260,8 +267,8 @@ function DefectFields(p: FieldsProps) {
   };
   return (
     <div style={gridStyle}>
-      {one('raised', 'Raised today', true)}
-      {one('closed', 'Closed today', true)}
+      {one('raised', p.variant === 'weekly' ? 'Raised this week' : 'Raised today', true)}
+      {one('closed', p.variant === 'weekly' ? 'Closed this week' : 'Closed today', true)}
       {one('open', 'Open now', true)}
       {one('critHigh', 'Critical / High open', true)}
       {one('comments', 'Comments', false)}

@@ -49,10 +49,22 @@ class StatusReportReviewControllerTest {
 
     @Test
     void theQueuePassesItsFiltersAndAnswersTheRows() throws Exception {
-        when(review.queue(eq("pm1@example.test"), eq("SUBMITTED"), eq(10L), eq("emp"))).thenReturn(List.of(
+        // no ?type: the controller passes null and the service treats that as daily
+        when(review.queue(eq("pm1@example.test"), org.mockito.ArgumentMatchers.isNull(), eq("SUBMITTED"), eq(10L), eq("emp"))).thenReturn(List.of(
                 new DailyReportDtos.ReviewRow(5, 10, "P1", 1, "Emp A", "SUBMITTED", LocalDate.of(2026, 11, 23), "Daily - P1 - 2026-11-23", null, true)));
         mvc.perform(get("/api/status-reports/review").param("state", "SUBMITTED").param("projectId", "10").param("q", "emp"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].canDecide").value(true)).andExpect(jsonPath("$[0].projectName").value("P1"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].canDecide").value(true)).andExpect(jsonPath("$[0].projectName").value("P1"))
+                .andExpect(jsonPath("$[0].reportType").value("DAILY"));
+    }
+
+    @Test
+    void theQueueTakesTheReportTypeAndAnswersWeeklyRowsWithTheirMonday() throws Exception {
+        when(review.queue(eq("pm1@example.test"), eq("weekly"), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull()))
+                .thenReturn(List.of(new DailyReportDtos.ReviewRow(9, 10, "P1", 1, "Emp A", "SUBMITTED", LocalDate.of(2026, 11, 27), "Weekly - P1 - 2026-11-23 to 2026-11-27",
+                        null, true, "WEEKLY", LocalDate.of(2026, 11, 23))));
+        mvc.perform(get("/api/status-reports/review").param("type", "weekly"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].reportType").value("WEEKLY"))
+                .andExpect(jsonPath("$[0].periodStart").value("2026-11-23")).andExpect(jsonPath("$[0].periodDate").value("2026-11-27"));
     }
 
     @Test

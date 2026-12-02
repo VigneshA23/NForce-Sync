@@ -24,14 +24,19 @@ export interface ReviewRowDto {
   ownerId: number;
   ownerName: string;
   state: ReviewState;
+  /** The day for a Daily report; the week-ending Friday for a Weekly one. */
   periodDate: string | null;
+  /** The day for a Daily report; the week's Monday for a Weekly one. */
+  periodStart?: string | null;
+  reportType?: 'DAILY' | 'WEEKLY';
   title: string;
   updatedAt: string;
   /** False for a Team Lead (read-only), for the owner and for anyone who may not decide. */
   canDecide: boolean;
 }
 
-export interface ReviewFilters { state: ReviewState | ''; projectId: number | null; q: string }
+/** {@code type}: which queue (the default is daily). */
+export interface ReviewFilters { state: ReviewState | ''; projectId: number | null; q: string; type?: 'daily' | 'weekly' }
 
 const retryUnlessForbidden = (count: number, err: unknown) => httpStatusOf(err) !== 403 && count < 1;
 
@@ -39,6 +44,7 @@ export const REVIEW_KEY = ['status-report', 'review'] as const;
 
 export async function fetchReviewQueue(f: ReviewFilters): Promise<ReviewRowDto[]> {
   const params: Record<string, string | number> = {};
+  if (f.type === 'weekly') params.type = 'weekly';   // daily stays the server's default: the daily request is unchanged
   if (f.state) params.state = f.state;
   if (f.projectId !== null) params.projectId = f.projectId;
   if (f.q) params.q = f.q;
@@ -47,7 +53,7 @@ export async function fetchReviewQueue(f: ReviewFilters): Promise<ReviewRowDto[]
 
 export function useReviewQueue(f: ReviewFilters) {
   return useQuery({
-    queryKey: [...REVIEW_KEY, f.state, f.projectId, f.q],
+    queryKey: [...REVIEW_KEY, f.type ?? 'daily', f.state, f.projectId, f.q],
     queryFn: () => fetchReviewQueue(f),
     retry: retryUnlessForbidden,
   });
