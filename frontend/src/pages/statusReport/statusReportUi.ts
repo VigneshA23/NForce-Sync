@@ -1,4 +1,5 @@
 import type { CounterKey, DayStatus, ReportState, Stage } from '../../api/statusReport';
+import type { WeekStatus } from '../../api/statusReportWeekly';
 import { formatDate } from '../../lib/date';
 
 /**
@@ -52,6 +53,50 @@ export const DAY_COLORS: Record<DayStatus, DayColors> = {
   holiday:      { background: 'var(--day-holiday-bg)',  color: 'var(--day-holiday-text)',  border: 'transparent' },
 };
 
+/* ---------------------------------------------------------------------------------------------- weekly calendar */
+
+/** A week's status in words. "Late" is shown on the submission side only (never in the Admin list). */
+export const WEEK_LABEL: Record<WeekStatus, string> = {
+  approved: 'Approved',
+  submitted: 'Waiting for approval',
+  draft: 'Draft',
+  sent_back: 'Sent back',
+  previous_poc: PREVIOUS_POC_TEXT,
+  holiday: 'Holiday week',
+  excused: 'Excused',
+  not_open: 'Not open yet',
+  due: 'Due now',
+  late: 'Late (can still be filed)',
+  missed: 'Missed (only an Admin can file it)',
+};
+
+export const WEEK_SHORT: Record<WeekStatus, string> = {
+  ...WEEK_LABEL,
+  submitted: 'Waiting',
+  previous_poc: 'Previous POC',
+  holiday: 'Holiday',
+  not_open: 'Not open',
+  late: 'Late',
+  missed: 'Missed',
+};
+
+/** The order the legend lists them in. */
+export const WEEK_ORDER: WeekStatus[] = ['approved', 'submitted', 'draft', 'sent_back', 'due', 'late', 'missed', 'not_open', 'excused', 'holiday', 'previous_poc'];
+
+export const WEEK_COLORS: Record<WeekStatus, DayColors> = {
+  approved:     DAY_COLORS.approved,
+  submitted:    DAY_COLORS.submitted,
+  draft:        DAY_COLORS.draft,
+  sent_back:    DAY_COLORS.sent_back,
+  previous_poc: DAY_COLORS.previous_poc,
+  due:          DAY_COLORS.due,
+  late:         { background: 'var(--day-missed-bg)', color: 'var(--day-missed-text)', border: 'var(--warn)' },
+  missed:       DAY_COLORS.missed,
+  not_open:     { background: 'var(--day-weekend-bg)', color: 'var(--day-weekend-text)', border: 'transparent' },
+  excused:      DAY_COLORS.excused,
+  holiday:      DAY_COLORS.holiday,
+};
+
 export const STATE_LABEL: Record<ReportState, string> = {
   DRAFT: 'Draft',
   SUBMITTED: 'Waiting for approval',
@@ -68,6 +113,7 @@ export const STATE_COLOR: Record<ReportState, string> = {
 
 /** The counters, in the order shown. SUBMITTED here means waiting for the Team Lead; an escalated report is counted as ESCALATED. */
 export const COUNTER_ORDER: CounterKey[] = ['DRAFT', 'SUBMITTED', 'ESCALATED', 'APPROVED', 'SENT_BACK'];
+/** The Weekly tab's four counters (a Weekly report is not escalated), in the order shown. */export const WEEKLY_COUNTER_ORDER: ReportState[] = ['DRAFT', 'SUBMITTED', 'APPROVED', 'SENT_BACK'];
 
 export const COUNTER_LABEL: Record<CounterKey, string> = {
   DRAFT: 'Draft',

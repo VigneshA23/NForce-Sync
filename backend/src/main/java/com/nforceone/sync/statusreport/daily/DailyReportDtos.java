@@ -38,7 +38,14 @@ public final class DailyReportDtos {
 
     /** A row of the reviewers' queue. {@code canDecide} is false for a Team Lead (read-only), for the owner and for anyone not allowed to decide. */
     public record ReviewRow(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
-                            String title, Instant updatedAt, boolean canDecide) {}
+                            String title, Instant updatedAt, boolean canDecide, String reportType, LocalDate periodStart) {
+
+        /** A Daily row (the original shape): the type is DAILY and the period starts on its day. */
+        public ReviewRow(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
+                         String title, Instant updatedAt, boolean canDecide) {
+            this(id, projectId, projectName, ownerId, ownerName, state, periodDate, title, updatedAt, canDecide, "DAILY", periodDate);
+        }
+    }
 
     /** The reviewer's body for approve / send back: the version they read, and (send back only) the required comment. */
     public record DecisionRequest(Long expectedVersion, String comment) {}

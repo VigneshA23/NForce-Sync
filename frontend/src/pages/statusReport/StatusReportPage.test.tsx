@@ -45,9 +45,12 @@ const ROWS: ReportRowDto[] = [
 ];
 
 /** Routes the mocked GETs by URL; a value that is an Error is rejected. */
-function serve(routes: { board?: unknown; list?: unknown }) {
+function serve(routes: { board?: unknown; list?: unknown; weeklyBoard?: unknown; weeklyList?: unknown }) {
   get.mockImplementation((url: string) => {
-    const v = url === '/status-reports/board' ? routes.board : routes.list;
+    const v = url === '/status-reports/board' ? routes.board
+      : url === '/status-reports/weekly/board' ? routes.weeklyBoard
+        : url === '/status-reports/weekly' ? routes.weeklyList
+          : routes.list;
     return (v instanceof Error ? Promise.reject(v) : Promise.resolve({ data: v })) as never;
   });
 }
@@ -261,17 +264,21 @@ describe('counters', () => {
 });
 
 describe('tabs', () => {
-  it('Daily is selected; Weekly, Release and QBR say they are coming soon', async () => {
-    serve({ board: BOARD, list: [] });
+  it('Daily is selected and Weekly is a real tab; Release and QBR still say they are coming soon', async () => {
+    serve({ board: BOARD, list: [], weeklyBoard: { today: '2026-11-27', thisWeekStart: '2026-11-23', backWeeks: 4, counts: {}, projects: [] }, weeklyList: [] });
     renderPage();
     await screen.findByRole('group', { name: 'Your reports by state' });
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Daily', 'WeeklySoon', 'ReleaseSoon', 'QBRSoon']);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Daily', 'Weekly', 'ReleaseSoon', 'QBRSoon']);
     expect(screen.getByRole('tab', { name: 'Daily' }).getAttribute('aria-selected')).toBe('true');
-    for (const name of ['Weekly', 'Release', 'QBR']) {
+    for (const name of ['Release', 'QBR']) {
       fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^${name}`) }));
       expect(screen.getByText(`${name} reports are coming soon`)).toBeTruthy();
       expect(screen.queryByRole('group', { name: 'Your reports by state' })).toBeNull();
     }
+    fireEvent.click(screen.getByRole('tab', { name: 'Weekly' }));
+    expect(await screen.findByRole('group', { name: 'Your weekly reports by state' })).toBeTruthy();   // the weekly tab, not a placeholder
+    expect(screen.queryByText('Weekly reports are coming soon')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Your reports by state' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Daily' }));
     expect(screen.getByRole('group', { name: 'Your reports by state' })).toBeTruthy();
   });

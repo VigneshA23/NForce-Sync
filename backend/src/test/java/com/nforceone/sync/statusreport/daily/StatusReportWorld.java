@@ -60,6 +60,10 @@ final class StatusReportWorld {
     StatusReportPolicy policy;
     PocCapabilityService capability;
     StatusReportService service;
+    WeeklyReportService weekly;
+    /** First owed week for the next at(): the Monday on or after it. Default: the Monday of the week that holds the default clock (23 Nov 2026). */
+    String weeklyOwedFrom = "2026-11-23";
+    int weeklyBackWeeks = 4;
     StatusReportReviewService review;
     StatusReportExcuseService excuses;
     /** Everything the services published (notices), in order; delivery after commit is the notifier's own test. */
@@ -137,6 +141,8 @@ final class StatusReportWorld {
         capability = new PocCapabilityService(projects, validity, new StatusReportPocProperties());
         ReportingWindow window = new ReportingWindow(cutover);
         service = new StatusReportService(users, projects, holidays, clock, policy, capability, store, window, publisher);
+        weekly = new WeeklyReportService(users, projects, holidays, clock, policy, capability, store, window,
+                new WeeklySettings(weeklyOwedFrom, weeklyBackWeeks), publisher);
         review = new StatusReportReviewService(users, projects, store, policy, leads, publisher);
         excuses = new StatusReportExcuseService(users, projects, store, clock, window);
         return this;

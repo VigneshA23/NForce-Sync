@@ -2,7 +2,7 @@ import {
   LayoutDashboard, ClipboardList, BarChart3, Activity,
   ClipboardCheck, AlertOctagon, Inbox,
   FolderKanban, Users,
-  Lock, Settings, Bot, ScrollText, Building2, UserCheck, CalendarOff,
+  Lock, Settings, Bot, ScrollText, Building2, UserCheck, CalendarOff, FileText,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Role } from './types';
@@ -76,6 +76,8 @@ export const ADMIN_POC_COVERAGE_PATH = '/admin/status-report-poc';
 /** Admin / Super Admin: excuse a missed Status Report day (with a reason) and take the excuse back. */
 export const ADMIN_EXCUSES_PATH = '/admin/status-report-excuses';
 
+/** Admin / Super Admin: every submitted Status Report across all projects (Daily and Weekly tabs, filters, PDF / Excel downloads). */
+export const ADMIN_STATUS_REPORTS_PATH = '/admin/status-reports';
 /**
  * The "Project Status" section, gated here (what the menu shows) and on the server (the server's 403 is the authority):
  *  - "Status Report" (filing, NATIVE page): shown whenever `pocProjectIds` is not empty (a filing POC of any role, Super Admin
@@ -215,6 +217,7 @@ export const NAV: Record<Role, RoleNav> = {
         { key: 'audit',          label: 'Audit Log',            path: '/admin/audit',        icon: ScrollText },
         // Read-only: projects with no usable Status Report POC (Admin and Super Admin; the server enforces the same).
         { key: 'poc-coverage',   label: 'Status Report POC',    path: ADMIN_POC_COVERAGE_PATH, icon: UserCheck },
+        { key: 'sr-admin',       label: 'Status Reports',       path: ADMIN_STATUS_REPORTS_PATH, icon: FileText },
         { key: 'sr-excuses',     label: 'Report Excuses',       path: ADMIN_EXCUSES_PATH,      icon: CalendarOff },
       ],
     },
@@ -239,6 +242,7 @@ export const NAV: Record<Role, RoleNav> = {
         { key: 'business-rules', label: 'Business Rules',       path: '/admin/rules',        icon: Settings },
         { key: 'ai-settings',    label: 'AI & Automation',  path: '/admin/ai',           icon: Bot },
         { key: 'poc-coverage',   label: 'Status Report POC', path: ADMIN_POC_COVERAGE_PATH, icon: UserCheck },
+        { key: 'sr-admin',       label: 'Status Reports',    path: ADMIN_STATUS_REPORTS_PATH, icon: FileText },
         { key: 'sr-excuses',     label: 'Report Excuses',    path: ADMIN_EXCUSES_PATH,      icon: CalendarOff },
       ],
     },
@@ -494,6 +498,10 @@ const NAV_DETAIL_ROUTES: { pattern: RegExp; parent: string; /** a third breadcru
   // A report or a new report (placeholder until the editor exists): allowed exactly when the Status Report item is.
   { pattern: /^\/status-report\/\d+$/, parent: STATUS_REPORT_PATH, crumb: 'Report' },
   { pattern: /^\/status-report\/new$/, parent: STATUS_REPORT_PATH, crumb: 'New daily report' },
+  // The weekly report: governed by the same "Status Report" item (allowed exactly when it is), so a weekly page is never reachable
+  // by anyone who cannot see the Status Report item. The server's own project-scoped check stays the authority.
+  { pattern: /^\/status-report\/weekly\/\d+$/, parent: STATUS_REPORT_PATH, crumb: 'Weekly report' },
+  { pattern: /^\/status-report\/weekly\/new$/, parent: STATUS_REPORT_PATH, crumb: 'New weekly report' },
 ];
 
 /** The extra breadcrumb level for a registered detail route (e.g. "Project settings"), if it has one. */

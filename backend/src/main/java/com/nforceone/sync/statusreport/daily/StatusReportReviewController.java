@@ -30,11 +30,11 @@ public class StatusReportReviewController {
         this.service = service;
     }
 
-    /** {@code ?state=SUBMITTED|APPROVED|SENT_BACK} (default all three), {@code ?projectId=}, {@code ?q=}. */
+    /** {@code ?type=daily|weekly} (default daily), {@code ?state=SUBMITTED|APPROVED|SENT_BACK} (default all three), {@code ?projectId=}, {@code ?q=}. */
     @GetMapping("/review")
-    public List<ReviewRow> queue(@RequestParam(required = false) String state, @RequestParam(required = false) Long projectId,
-                                 @RequestParam(required = false) String q) {
-        return service.queue(email(), state, projectId, q);
+    public List<ReviewRow> queue(@RequestParam(required = false) String type, @RequestParam(required = false) String state,
+                                 @RequestParam(required = false) Long projectId, @RequestParam(required = false) String q) {
+        return service.queue(email(), type, state, projectId, q);
     }
 
     @PostMapping("/{id}/approve")

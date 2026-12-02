@@ -1,4 +1,5 @@
 import { S_BLOCKERS, S_DEFECTS, S_DETAILS, S_PLAN, S_SUMMARY, S_TESTS } from '../../lib/statusReport/dailyValidator';
+import { W_DEFECTS, W_PLAN, W_STATUS } from '../../lib/statusReport/weeklyValidator';
 import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
 import { executedSummary, testTotals, type FormValues } from './reportForm';
 
@@ -17,9 +18,12 @@ function Pair({ label, value }: { label: string; value: string }) {
 }
 
 /** The read-only view of a report (Review & preview, and a report the person may not edit). Plain text only. */
-export function ReportPreview({ values: v, projectName }: { values: FormValues; projectName: string }) {
+export function ReportPreview({ values: v, projectName, variant = 'daily' }: { values: FormValues; projectName: string; variant?: 'daily' | 'weekly' }) {
   const totals = testTotals(v.tests);
   const plan = v.plan.filter(p => p.trim() !== '');
+  const weekly = variant === 'weekly';
+  const defectsTitle = weekly ? W_DEFECTS : S_DEFECTS;
+  const planTitle = weekly ? W_PLAN : S_PLAN;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       <section aria-label={S_DETAILS} style={cardStyle}>
@@ -29,10 +33,10 @@ export function ReportPreview({ values: v, projectName }: { values: FormValues; 
           <Pair label="Sprint number" value={v.sprint} />
           <Pair label="Sprint start" value={v.sprintStart} />
           <Pair label="Sprint end" value={v.sprintEnd} />
-          <Pair label="Date" value={v.date} />
+          <Pair label={weekly ? 'Week starting' : 'Date'} value={v.date} />
           <Pair label="Prepared by" value={v.preparedBy} />
           <Pair label="Reviewed by" value={v.reviewedBy} />
-          <Pair label="Today's status" value={v.status} />
+          <Pair label={weekly ? W_STATUS : "Today's status"} value={v.status} />
         </dl>
       </section>
 
@@ -77,15 +81,15 @@ export function ReportPreview({ values: v, projectName }: { values: FormValues; 
         </div>
       </section>
 
-      <section aria-label={S_DEFECTS} style={cardStyle}>
-        <h2 style={h2Style}>{S_DEFECTS}</h2>
+      <section aria-label={defectsTitle} style={cardStyle}>
+        <h2 style={h2Style}>{defectsTitle}</h2>
         <div style={tableCardStyle}>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
                   <th scope="col" style={tableThStyle}><span className="sr-only">Row</span></th>
-                  {['Raised today', 'Closed today', 'Open now', 'Critical / High open', 'Comments'].map(h => <th key={h} scope="col" style={tableThStyle}>{h}</th>)}
+                  {[weekly ? 'Raised this week' : 'Raised today', weekly ? 'Closed this week' : 'Closed today', 'Open now', 'Critical / High open', 'Comments'].map(h => <th key={h} scope="col" style={tableThStyle}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -122,8 +126,8 @@ export function ReportPreview({ values: v, projectName }: { values: FormValues; 
         )}
       </section>
 
-      <section aria-label={S_PLAN} style={cardStyle}>
-        <h2 style={h2Style}>{S_PLAN}</h2>
+      <section aria-label={planTitle} style={cardStyle}>
+        <h2 style={h2Style}>{planTitle}</h2>
         {plan.length === 0 ? <div style={{ fontSize: 13, color: 'var(--txt-mut)' }}>—</div> : (
           <ol style={{ margin: 0, paddingLeft: 20 }}>{plan.map((p, i) => <li key={i} style={textStyle}>{p}</li>)}</ol>
         )}

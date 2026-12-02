@@ -76,6 +76,25 @@ class StatusReportNotifierTest {
         assertEquals(Set.of(3L), sentTo());
     }
 
+    private StatusReportNotice weekly(StatusReportNotice.Kind kind, long actor, String comment) {
+        return new StatusReportNotice(kind, 56, 10, actor, "PM One", 1, "Emp A", "Weekly - P1 - 2026-11-23 to 2026-11-27", comment, true);
+    }
+
+    @Test
+    void aWeeklyReportSaysWeeklyInItsWordsAndLinksToTheWeeklyPages() {
+        // submitted: to the PM, with the weekly wording and the review link carrying the type
+        notifier.deliver(weekly(StatusReportNotice.Kind.SUBMITTED, 1, null));
+        verify(notifications).send(eq(3L), eq("STATUS_REPORT_SUBMITTED"), eq("Weekly report awaiting approval: Weekly - P1 - 2026-11-23 to 2026-11-27"),
+                eq("Emp A submitted \"Weekly - P1 - 2026-11-23 to 2026-11-27\" for approval."), eq("/report-review?report=56&type=weekly"));
+        // approved / sent back: to the owner, linking to the weekly report
+        notifier.deliver(weekly(StatusReportNotice.Kind.APPROVED, 3, null));
+        verify(notifications).send(eq(1L), eq("STATUS_REPORT_APPROVED"), eq("Weekly report approved: Weekly - P1 - 2026-11-23 to 2026-11-27"),
+                eq("PM One approved \"Weekly - P1 - 2026-11-23 to 2026-11-27\"."), eq("/status-report/weekly/56"));
+        notifier.deliver(weekly(StatusReportNotice.Kind.SENT_BACK, 3, "Add the risks"));
+        verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), eq("Weekly report sent back: Weekly - P1 - 2026-11-23 to 2026-11-27"),
+                eq("PM One sent \"Weekly - P1 - 2026-11-23 to 2026-11-27\" back: Add the risks"), eq("/status-report/weekly/56"));
+    }
+
     private StatusReportNotice submittedTo(long actor, long approverId) {
         return new StatusReportNotice(StatusReportNotice.Kind.SUBMITTED, 55, 10, actor, "Emp A", 1, "Emp A", "Daily - P1 - 2026-11-23", null, approverId);
     }

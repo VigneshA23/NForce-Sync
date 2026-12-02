@@ -317,8 +317,15 @@ launch endpoint and V120's table stay in the code but DORMANT (see EPIC-NOTES.md
 
 **Tables (V121, `backend/db-proposed/V121__status_report_daily.sql`, PROPOSED, not applied; V120 also still proposed). Plain JDBC, no JPA entity.**
 - `status_report` (one row per report: project, owner, state DRAFT/SUBMITTED/APPROVED/SENT_BACK, `period_date`, the Details/Summary/Defects columns, `content_hash`,
-  `submitted_at`, `decided_at`, `decided_by`, `review_comment`, `superseded_at`, `version`). Partial unique index `uq_status_report_live_day` = ONE LIVE report per
-  project per day (`superseded_at IS NULL`). `owner_id` never changes. A draft may be half-filled; the full required-field list lives in the Java validator.
+  `submitted_at`, `decided_at`, `decided_by`, `review_comment`, `superseded_at`, `version`). V121 created `uq_status_report_live_day` (one live report per project per
+  day); **V122 (APPLIED to the shared Neon DB 2026-12-01 16:58 UTC via `mvn flyway:migrate`; file now in `db/migration`, do NOT edit it: Flyway checksums it, and its header still says "PROPOSED"; rollback = `db-proposed/ROLLBACK_V122__status_report_period_start.sql`, valid only before any WEEKLY row exists) replaces it** with `uq_status_report_live_period` on `(project_id, report_type, period_start)`
+  WHERE `superseded_at IS NULL AND period_start IS NOT NULL`, adds `period_start` (DAILY = the day; WEEKLY = Monday, with `period_date` = the Friday) and a CHECK on
+  `report_type` (DAILY | WEEKLY). Daily/weekly isolation is done in CODE: every Daily query in `JdbcStatusReportStore` filters `report_type = 'DAILY'` and both writes set
+  `period_start`; the Admin page (`statusreport/admin`) takes `?type=daily|weekly` and `AdminStatusReportRepository.base(type)` scopes every query. **Weekly submission is
+  BUILT (2026-12-01, uncommitted)**: `Weekly*` classes in `statusreport/daily` (`/api/status-reports/weekly`), decided rules and settings in
+  `docs/follow-ups/status-report-weekly-submission-plan.md` ("What was built"). Keys: `app.status-reports.weekly.owed-from` (default 2026-12-07: set it to the real go-live
+  Monday), `.back-weeks` (4), `.reminders.enabled` (false), `.reminders.friday-at` / `.monday-at`. A Daily id is "not found" through the weekly service and the reverse
+  (`StoredReport.reportType`). `owner_id` never changes. A draft may be half-filled; the full required-field list lives in the Java validator.
 - `status_report_test_row`, `status_report_blocker`, `status_report_plan_item` (child rows, ON DELETE CASCADE), `status_report_event` (audit: SUPERSEDE, APPROVE,
   SEND_BACK, EXCUSE ...; `capacity` = `pm` or `admin_override`), `status_report_excuse` (PK project + day; Admin / Super Admin only; reason required).
 - Without V121 every Status Report endpoint answers a clear 503 (`StatusReportStore.requireSchema`); nothing else breaks. Apply V121 BEFORE the backend that uses it.

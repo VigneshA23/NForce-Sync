@@ -65,19 +65,29 @@ public class StatusReportNotifier {
     }
 
     void deliver(StatusReportNotice n) {
+        // A Weekly report says so ("Weekly report ..."; its title already names the week) and links to the weekly pages.
+        String what = n.weekly() ? "Weekly report" : "Report";
         switch (n.kind()) {
             case SUBMITTED -> {
                 for (Long id : submitRecipients(n)) {
-                    notifications.send(id, TYPE_SUBMITTED, clip("Report awaiting approval: " + n.title(), 200),
-                            n.ownerName() + " submitted \"" + n.title() + "\" for approval.", "/report-review?report=" + n.reportId());
+                    notifications.send(id, TYPE_SUBMITTED, clip(what + " awaiting approval: " + n.title(), 200),
+                            n.ownerName() + " submitted \"" + n.title() + "\" for approval.", reviewLink(n));
                 }
             }
-            case APPROVED -> toOwner(n, TYPE_APPROVED, "Report approved: " + n.title(),
+            case APPROVED -> toOwner(n, TYPE_APPROVED, what + " approved: " + n.title(),
                     n.actorName() + " approved \"" + n.title() + "\".");
-            case SENT_BACK -> toOwner(n, TYPE_SENT_BACK, "Report sent back: " + n.title(),
+            case SENT_BACK -> toOwner(n, TYPE_SENT_BACK, what + " sent back: " + n.title(),
                     n.actorName() + " sent \"" + n.title() + "\" back: " + n.comment());
             case ESCALATED -> escalated(n);
         }
+    }
+
+    private static String reviewLink(StatusReportNotice n) {
+        return "/report-review?report=" + n.reportId() + (n.weekly() ? "&type=weekly" : "");
+    }
+
+    private static String ownerLink(StatusReportNotice n) {
+        return n.weekly() ? "/status-report/weekly/" + n.reportId() : "/status-report?report=" + n.reportId();
     }
 
     /** The PM (who may now decide) is asked to act; the Team Lead who did not decide in time is told it moved. Never the owner or an Admin. */
@@ -87,13 +97,13 @@ public class StatusReportNotifier {
         if (live(pm) && pm.getRole() == AppUser.Role.PM) {
             notifications.send(pm.getId(), TYPE_ESCALATED, clip("Report escalated to you: " + n.title(), 200),
                     "\"" + n.title() + "\" by " + n.ownerName() + " has had no decision from the Team Lead, so it now needs your decision.",
-                    "/report-review?report=" + n.reportId());
+                    reviewLink(n));
         }
         AppUser approver = n.approverId() == null ? null : users.findById(n.approverId()).orElse(null);
         if (live(approver) && (pm == null || approver.getId() != pm.getId())) {
             notifications.send(approver.getId(), TYPE_ESCALATED, clip("Report escalated to the PM: " + n.title(), 200),
                     "\"" + n.title() + "\" by " + n.ownerName() + " had no decision in time and has been escalated to the Project Manager. You can still decide it.",
-                    "/report-review?report=" + n.reportId());
+                    reviewLink(n));
         }
     }
 
@@ -117,7 +127,7 @@ public class StatusReportNotifier {
         if (n.ownerId() == n.actorId()) return;
         AppUser owner = users.findById(n.ownerId()).orElse(null);
         if (!live(owner)) return;
-        notifications.send(owner.getId(), type, clip(title, 200), message, "/status-report?report=" + n.reportId());
+        notifications.send(owner.getId(), type, clip(title, 200), message, ownerLink(n));
     }
 
     private static boolean live(AppUser u) {

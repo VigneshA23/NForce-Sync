@@ -139,7 +139,7 @@ public class StatusReportService {
     public Report get(String email, long id) {
         store.requireSchema();
         AppUser user = actor(email);
-        StoredReport r = store.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
+        StoredReport r = load(id);
         Project project = projects.findById(r.projectId()).orElseThrow(() -> forbidden(StatusReportPolicy.CANNOT_SEE));
         policy.requireCanRead(user, project, r.ownerId());   // outsiders: 403 whatever the state, so the state cannot be probed
         // A draft is private to its owner and the filing POC: to the Team Lead, PM and Admins it does not exist (404).
@@ -326,8 +326,10 @@ public class StatusReportService {
         return project;
     }
 
+    /** A DAILY report by id; a Weekly report's id is "not found" here (the Weekly service has its own endpoints), so the two never mix. */
     private StoredReport load(long id) {
-        return store.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
+        return store.find(id).filter(r -> "DAILY".equals(r.reportType()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
     }
 
     /** For a report that exists: the caller must be the project's valid filing POC AND the report's owner. */
