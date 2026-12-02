@@ -38,12 +38,12 @@ import java.util.stream.Collectors;
  * <p><b>Decided rules</b> (see docs/follow-ups/status-report-weekly-submission-plan.md): the validator copies the daily rules and
  * requires only the summary ({@link WeeklyReportValidator}); a week may be submitted from its last working day, "late" after the
  * following Monday; weeks are independent (nothing blocks a later week); a missed week is owed only when a working day in it is not
- * a holiday or excused; the POC may file up to {@code back-weeks} weeks back, older weeks only an Admin / Super Admin ({@link WeeklyReportRules}).
+ * a holiday or excused; the POC may file any owed week from the first owed week onward, however far back ({@link WeeklyReportRules}).
  *
- * <p><b>Who files</b>: the project's valid filing POC, or an active Admin / Super Admin acting as an audited override (event capacity
- * {@code admin_override}). Nobody else (403). Edit, save, delete and submit also need the caller to BE the report's owner, so an
- * Admin's report is the Admin's own and a POC's draft is not editable by an Admin; a Draft / Sent-back report left by someone who is
- * no longer the POC is an orphan that the next filer supersedes, exactly as for daily.
+ * <p><b>Who files</b>: the project's valid filing POC only, exactly as for daily. NO system role is exempt: Admin and Super Admin are
+ * read-only on reports, so an Admin who is not the POC gets 403 on create, save, copy, delete and submit (an Admin who IS the assigned
+ * POC files as any POC; POC is a project role). Edit, save, delete and submit also need the caller to BE the report's owner; a
+ * Draft / Sent-back report left by someone who is no longer the POC is an orphan that the next filer supersedes, exactly as for daily.
  *
  * <p><b>Time</b>: every date uses {@link BusinessClock}, never the JVM's. A Daily report's id is "not found" here and the other way round.
  */
@@ -90,13 +90,12 @@ public class WeeklyReportService {
         AppUser user = actor(email);
         LocalDate today = clock.today();
         List<Long> pocIds = capability.pocProjectIds(user, today);
-        boolean admin = StatusReportPolicy.isAdminGroup(user);
         List<Long> wanted;
         if (projectId != null) {
-            if (!pocIds.contains(projectId) && !admin) throw forbidden(StatusReportPolicy.NOT_POC);
+            if (!pocIds.contains(projectId)) throw forbidden(StatusReportPolicy.NOT_POC);
             wanted = List.of(projectId);
         } else {
-            if (pocIds.isEmpty()) throw forbidden(StatusReportPolicy.NOT_POC); // an Admin picks a project; there is no "all projects" strip
+            if (pocIds.isEmpty()) throw forbidden(StatusReportPolicy.NOT_POC); // only a filing POC has a board
             wanted = pocIds;
         }
         LocalDate thisWeek = WeeklySettings.mondayOf(today);
@@ -111,11 +110,11 @@ public class WeeklyReportService {
                 Set<LocalDate> hol = holidayDates(firstOwed, thisWeek.plusDays(4));
                 Set<LocalDate> excused = store.excusedDates(pid, firstOwed, thisWeek.plusDays(4));
                 Map<LocalDate, DailyReportCalendar.Filed> filed = store.weeklyStates(pid, firstOwed, thisWeek);
-                strip = WeeklyReportCalendar.build(today, firstOwed, hol, excused, filed, pocId(project), settings.backWeeks());
+                strip = WeeklyReportCalendar.build(today, firstOwed, hol, excused, filed, pocId(project));
             }
-            strips.add(new ProjectStrip(pid, project.getName(), true, adminOverride(user, project), firstOwed, strip.weeks(), strip.missing(), strip.nextRequired()));
+            strips.add(new ProjectStrip(pid, project.getName(), true, firstOwed, strip.weeks(), strip.missing(), strip.nextRequired()));
         }
-        return new Board(today, thisWeek, settings.backWeeks(), strips, store.weeklyCounts(user.getId(), projectId));
+        return new Board(today, thisWeek, strips, store.weeklyCounts(user.getId(), projectId));
     }
 
     @Transactional(readOnly = true)
@@ -129,10 +128,9 @@ public class WeeklyReportService {
             if (project == null || !policy.canRead(user, project, -1L)) throw forbidden(StatusReportPolicy.CANNOT_SEE);
         }
         Set<Long> pocSet = new HashSet<>(pocIds);
-        boolean admin = StatusReportPolicy.isAdminGroup(user);
         return store.weeklyList(user.getId(), pocIds, projectId, query).stream().map(r -> {
             boolean mine = r.ownerId() == user.getId();
-            boolean editable = mine && (pocSet.contains(r.projectId()) || admin) && ("DRAFT".equals(r.state()) || "SENT_BACK".equals(r.state()));
+            boolean editable = mine && pocSet.contains(r.projectId()) &&("DRAFT".equals(r.state()) || "SENT_BACK".equals(r.state()));
             return new Row(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), mine, r.state(),
                     r.periodDate() == null ? null : r.periodDate().minusDays(4), r.periodDate(), r.title(), r.updatedAt(), editable);
         }).toList();
@@ -175,7 +173,7 @@ public class WeeklyReportService {
         } catch (DuplicateKeyException e) {
             throw duplicateWeek(monday);
         }
-        store.addEvent(project.getId(), id, user.getId(), "CREATE", capacityOrNull(user, project), "weekly " + monday);
+        store.addEvent(project.getId(), id, user.getId(), "CREATE", null, "weekly " + monday);
         return new SaveResult(id, 0, WeeklyReportValidator.validate(body));
     }
 
@@ -212,7 +210,7 @@ public class WeeklyReportService {
         Project project = ownFilingProject(user, r);
         requireEditable(r);
         if (!store.delete(id)) throw StatusReportRejection.conflict("BAD_STATE", "Only a draft or a sent-back report can be deleted.");
-        store.addEvent(project.getId(), null, user.getId(), "DELETE", capacityOrNull(user, project), r.title());
+        store.addEvent(project.getId(), null, user.getId(), "DELETE", null, r.title());
     }
 
     /** "Use as new": a fresh Draft from a saved weekly report, with the week, status and the time-specific text cleared. The source is not touched. */
@@ -225,7 +223,7 @@ public class WeeklyReportService {
         policy.requireCanRead(user, project, source.ownerId());
         DailyReportBody copy = DailyReportContent.copyForReuse(withProject(source.body(), source.projectId()));
         long newId = store.insertWeekly(project.getId(), user.getId(), title(project.getName(), null), copy, DailyReportContent.hash(copy));
-        store.addEvent(project.getId(), newId, user.getId(), "COPY", capacityOrNull(user, project), "from report " + id);
+        store.addEvent(project.getId(), newId, user.getId(), "COPY", null, "from report " + id);
         return new SaveResult(newId, 0, WeeklyReportValidator.validate(copy));
     }
 
@@ -251,10 +249,7 @@ public class WeeklyReportService {
         if (!store.markSubmitted(id, r.version(), null)) {   // a Weekly report has no fixed approver: the Team Lead or the PM may decide
             throw StatusReportRejection.conflict("STALE_VERSION", "This report was changed or locked since you opened it. Reload it.");
         }
-        boolean override = adminOverride(user, project);
-        long back = WeeklyReportCalendar.weeksBack(monday, clock.today());
-        String detail = r.title() + (override && back > settings.backWeeks() ? " [admin override, " + back + " weeks back]" : "");
-        store.addEvent(project.getId(), id, user.getId(), "SUBMIT", capacityOrNull(user, project), detail);
+        store.addEvent(project.getId(), id, user.getId(), "SUBMIT", null, r.title());
         events.publishEvent(new StatusReportNotice(StatusReportNotice.Kind.SUBMITTED, id, project.getId(), user.getId(), user.getFullName(),
                 r.ownerId(), r.ownerName(), r.title(), null, true));
     }
@@ -269,28 +264,16 @@ public class WeeklyReportService {
         return new ResponseStatusException(HttpStatus.FORBIDDEN, message);
     }
 
-    private boolean canFile(AppUser user, Project project) {
-        return policy.isFilingPoc(user, project) || StatusReportPolicy.isAdminGroup(user);
-    }
-
+    /** Only the project's valid filing POC files; no system role is exempt (Admin and Super Admin are read-only). */
     private void requireCanFile(AppUser user, Project project) {
-        if (!canFile(user, project)) throw forbidden(StatusReportPolicy.NOT_POC);
-    }
-
-    /** An Admin / Super Admin filing for a project they are not the valid POC of. */
-    private boolean adminOverride(AppUser user, Project project) {
-        return !policy.isFilingPoc(user, project) && StatusReportPolicy.isAdminGroup(user);
-    }
-
-    private String capacityOrNull(AppUser user, Project project) {
-        return adminOverride(user, project) ? "admin_override" : null;
+        policy.requireFilingPoc(user, project);
     }
 
     private static long pocId(Project project) {
         return project.getStatusReportPocId() == null ? -1L : project.getStatusReportPocId();
     }
 
-    /** The project the body names, after the one gate that comes first: the caller must be its valid filing POC or an Admin / Super Admin (403). */
+    /** The project the body names, after the one gate that comes first: the caller must be its valid filing POC (403). */
     private Project filingProject(AppUser user, Long projectId) {
         Project project = projectId == null ? null : projects.findById(projectId).orElse(null);
         if (project == null) {
@@ -308,7 +291,7 @@ public class WeeklyReportService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
     }
 
-    /** For a report that exists: the caller must be allowed to file for its project AND be the report's owner. */
+    /** For a report that exists: the caller must be the project's valid filing POC AND the report's owner. */
     private Project ownFilingProject(AppUser user, StoredReport r) {
         Project project = projects.findById(r.projectId()).orElseThrow(() -> forbidden(StatusReportPolicy.NOT_POC));
         requireCanFile(user, project);
@@ -353,9 +336,7 @@ public class WeeklyReportService {
         Set<LocalDate> hol = holidayDates(monday, friday);
         Set<LocalDate> excused = store.excusedDates(project.getId(), monday, friday);
         DailyReportCalendar.Filed holder = store.weeklyHolder(project.getId(), monday, excludeId).orElse(null);
-        boolean holderIsAdmin = holder != null && users.findById(holder.ownerId()).map(StatusReportPolicy::isAdminGroup).orElse(false);
-        return WeeklyReportRules.check(monday, today, firstOwed, hol, excused, holder, pocId(project), adminOverride(user, project), holderIsAdmin,
-                settings.backWeeks(), forSubmit);
+        return WeeklyReportRules.check(monday, today, firstOwed, hol, excused, holder, pocId(project), forSubmit);
     }
 
     /** Runs the rules for a dated save; if the only thing holding the week is an orphan, supersedes it. */
@@ -365,7 +346,7 @@ public class WeeklyReportService {
         DailyReportCalendar.Filed holder = store.weeklyHolder(project.getId(), monday, selfId).orElse(null);
         if (holder != null) { // by the rules above it can only be an orphan (a previous POC's Draft / Sent back)
             store.supersede(holder.id());
-            store.addEvent(project.getId(), holder.id(), user.getId(), "SUPERSEDE", capacityOrNull(user, project), "replaced for week " + monday);
+            store.addEvent(project.getId(), holder.id(), user.getId(), "SUPERSEDE", null, "replaced for week " + monday);
         }
     }
 
@@ -383,7 +364,7 @@ public class WeeklyReportService {
 
     private Report toDto(StoredReport r, AppUser user, Project project) {
         boolean mine = r.ownerId() == user.getId();
-        boolean may = canFile(user, project);
+        boolean may = policy.isFilingPoc(user, project);
         String reason = null;
         if (r.superseded()) reason = "SUPERSEDED";
         else if (!"DRAFT".equals(r.state()) && !"SENT_BACK".equals(r.state())) reason = "LOCKED";

@@ -29,8 +29,8 @@ const httpError = (status: number, data: unknown = {}) => Object.assign(new Erro
 const respond = (v: unknown) => (v instanceof Error ? Promise.reject(v) : Promise.resolve({ data: v })) as never;
 
 const BOARD: WeeklyBoardDto = {
-  today: '2026-11-27', thisWeekStart: '2026-11-23', backWeeks: 4, counts: {},
-  projects: [{ projectId: 91, projectName: 'Alpha Platform', canFile: true, adminOverride: false, firstOwedWeek: '2026-11-23', weeks: [], missing: [], nextRequired: null }],
+  today: '2026-11-27', thisWeekStart: '2026-11-23', counts: {},
+  projects: [{ projectId: 91, projectName: 'Alpha Platform', canFile: true, firstOwedWeek: '2026-11-23', weeks: [], missing: [], nextRequired: null }],
 };
 
 const REPORT = (over: Partial<WeeklyReportDto> = {}): WeeklyReportDto => ({
@@ -140,7 +140,9 @@ describe('a new weekly report', () => {
     type(summary(), 'Draft summary');
     fireEvent.click(button('Save draft'));
     await screen.findByText('Draft saved.');
-    const call = lastPost('/status-reports/weekly')!;
+    // EXACTLY the create URL: a substring match also finds the advisory /weekly/rules-check, whose 400 ms debounce can fire after the
+    // save when the machine is slow (that was the one failure seen in a loaded full run; the page itself never waits for that check)
+    const call = [...post.mock.calls].reverse().find(c => c[0] === '/status-reports/weekly')!;
     expect(call[0]).toBe('/status-reports/weekly');
     expect(call[1]).toMatchObject({ projectId: 91, date: '2026-11-23', summary: 'Draft summary' });
     expect(post.mock.calls.some(c => c[0] === '/status-reports')).toBe(false);                     // never the daily endpoint

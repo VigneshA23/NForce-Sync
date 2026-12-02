@@ -31,7 +31,7 @@ import java.util.Set;
  * (state, version, not superseded); anything else is 409. {@code expectedVersion} is required, so a reviewer decides the report they
  * looked at: if it changed in between, 409 {@code STALE_VERSION}. A send-back needs a non-blank comment (at most 1000 characters).
  *
- * <p>Every decision writes an event row with its capacity ({@code pm} / {@code admin_override}) and publishes a
+ * <p>Every decision writes an event row with its capacity ({@code tl} for the Team Lead, {@code pm} for the PM; older rows may say {@code admin_override}) and publishes a
  * {@link StatusReportNotice}, delivered to the owner only after commit.
  */
 @Service
@@ -82,7 +82,7 @@ public class StatusReportReviewService {
         boolean weekly = "WEEKLY".equals(reportType);
         return store.reviewQueue(reportType, scope, state, projectId, query).stream().map(r -> {
             Project p = cache.computeIfAbsent(r.projectId(), id -> projects.findById(id).orElse(null));
-            boolean can = p != null && policy.canDecide(actor, p, r.ownerId(), r.approverId(), r.escalatedAt() != null);
+            boolean can = p != null && policy.canDecide(actor, p, r.ownerId(), r.approverId(), r.escalatedAt() != null, reportType);
             // a Weekly row's periodDate is its Friday; its Monday is four days earlier
             return new ReviewRow(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), r.state(), r.periodDate(), r.title(), r.updatedAt(), can,
                     reportType, weekly && r.periodDate() != null ? r.periodDate().minusDays(4) : r.periodDate());
@@ -99,7 +99,7 @@ public class StatusReportReviewService {
     private Set<Long> scope(AppUser actor) {
         if (StatusReportPolicy.isAdminGroup(actor)) return null;
         Set<Long> ids = new HashSet<>();
-        if (actor.getRole() == AppUser.Role.PM) projects.findByPmIdOrderByNameAsc(actor.getId()).forEach(p -> ids.add(p.getId()));
+        projects.findByPmIdOrderByNameAsc(actor.getId()).forEach(p -> ids.add(p.getId())); // the PM is per project, not the PM system role
         Set<Long> led = leads.ledProjectIds(actor.getId());
         if (led != null) ids.addAll(led);
         return ids;
@@ -120,7 +120,7 @@ public class StatusReportReviewService {
         AppUser actor = actor(email);
         StoredReport r = store.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
         Project project = projects.findById(r.projectId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_DECIDE));
-        policy.requireCanDecide(actor, project, r.ownerId(), r.approverId(), r.escalatedAt() != null);   // 403 first: nothing below says anything to a non-reviewer
+        policy.requireCanDecide(actor, project, r.ownerId(), r.approverId(), r.escalatedAt() != null, r.reportType());   // 403 first: nothing below says anything to a non-reviewer
 
         // A draft is the POC's private working copy: a reviewer is told it does not exist, not that it is the wrong state.
         if ("DRAFT".equals(r.state())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
@@ -138,8 +138,7 @@ public class StatusReportReviewService {
         if (!store.decide(id, expectedVersion.intValue(), newState, actor.getId(), text)) {
             throw StatusReportRejection.conflict("STALE_VERSION", "This report was changed since you opened it. Reload it.");
         }
-        String capacity = policy.capacity(actor, project);
-        store.addEvent(project.getId(), id, actor.getId(), "APPROVED".equals(newState) ? "APPROVE" : "SEND_BACK", capacity, "APPROVED".equals(newState) ? r.title() : text);
+        store.addEvent(project.getId(), id, actor.getId(), "APPROVED".equals(newState) ? "APPROVE" : "SEND_BACK", policy.capacity(actor, project), "APPROVED".equals(newState) ? r.title() : text);
         events.publishEvent(new StatusReportNotice("APPROVED".equals(newState) ? StatusReportNotice.Kind.APPROVED : StatusReportNotice.Kind.SENT_BACK,
                 id, project.getId(), actor.getId(), actor.getFullName(), r.ownerId(), r.ownerName(), r.title(), text, "WEEKLY".equals(r.reportType())));
     }

@@ -14,8 +14,10 @@ import org.springframework.web.server.ResponseStatusException;
  * <h3>Filing (create, edit, save, submit, copy, delete)</h3>
  * Only the project's stored Status Report POC, and only while {@link PocValidity#isFilingValid} still says they may file TODAY
  * (business day): not deleted, ACTIVE, project ACTIVE, allocated to it today. Checked on every call - never from a cached
- * capability - so the window between an allocation ending at midnight and the daily sweep is closed. NO role is exempt: a PM,
- * Admin or Super Admin who is not the POC gets 403. Anything else is 403 too.
+ * capability - so the window between an allocation ending at midnight and the daily sweep is closed. NO system role is exempt, for
+ * Daily and Weekly alike: a PM, Admin or Super Admin who is not the POC gets 403. (POC is a PROJECT role: an Admin or Super Admin
+ * who IS the assigned POC files for that project like any POC. Read literally, "Admin cannot file" would forbid that too; this is an
+ * open point in the plan.) Anything else is 403 too.
  *
  * <h3>Reading one report</h3>
  * A DRAFT is private: only its OWNER and the project's current valid filing POC may read it (a new POC can pick up what a previous POC
@@ -63,9 +65,9 @@ public class StatusReportPolicy {
         if (!isFilingPoc(user, project)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, NOT_POC);
     }
 
+    /** This user is the project's PM ({@code project.pm_id}), any system role: the PM is a per-project role, not the PM system role. */
     public boolean isProjectPm(AppUser user, Project project) {
-        return isActive(user) && user.getRole() == AppUser.Role.PM
-                && project.getPm() != null && project.getPm().getId().equals(user.getId());
+        return isActive(user) && project.getPm() != null && project.getPm().getId().equals(user.getId());
     }
 
     public static boolean isAdminGroup(AppUser user) {
@@ -136,5 +138,19 @@ public class StatusReportPolicy {
 
     public void requireCanDecide(AppUser actor, Project project, long ownerId, Long approverId, boolean escalated) {
         if (!canDecide(actor, project, ownerId, approverId, escalated)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, CANNOT_DECIDE);
+    }
+
+    /**
+     * {@link #canDecide(AppUser, Project, long, Long, boolean)} for a report of a known type. A WEEKLY report has no Team Lead step: only
+     * the project's active PM decides it (never its owner); Admins, Super Admins and Team Leads only read it. A DAILY report follows the
+     * approver / escalation rule.
+     */
+    public boolean canDecide(AppUser actor, Project project, long ownerId, Long approverId, boolean escalated, String reportType) {
+        if ("WEEKLY".equals(reportType)) return isProjectPm(actor, project) && !actor.getId().equals(ownerId);
+        return canDecide(actor, project, ownerId, approverId, escalated);
+    }
+
+    public void requireCanDecide(AppUser actor, Project project, long ownerId, Long approverId, boolean escalated, String reportType) {
+        if (!canDecide(actor, project, ownerId, approverId, escalated, reportType)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, CANNOT_DECIDE);
     }
 }

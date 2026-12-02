@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { FileText } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { PageHeader } from '../../components/PageHeader';
@@ -8,6 +9,7 @@ import {
   type AdminReportFilters, type AdminReportRow, type AdminReportState, type AdminReportType, type ExportFormat, type ExportScope,
 } from '../../api/adminStatusReports';
 import { httpStatusOf } from '../../api/statusReport';
+import { REPORT_REVIEW_PATH } from '../../lib/nav';
 import { exportErrorMessage } from '../../lib/exportError';
 import { extractError } from '../../lib/extractError';
 import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
@@ -222,7 +224,7 @@ export default function AdminStatusReports() {
                       <th scope="col" style={tableThStyle}>State</th>
                       <th scope="col" style={tableThStyle}>Decided by</th>
                       <th scope="col" style={tableThStyle}>Rejection comment</th>
-                      <th scope="col" style={tableThStyle}><span className="sr-only">Download</span></th>
+                      <th scope="col" style={tableThStyle}><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -245,6 +247,12 @@ export default function AdminStatusReports() {
                           </td>
                           <td style={{ ...tableTdStyle, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{r.state === 'REJECTED' ? r.rejectionComment ?? '' : ''}</td>
                           <td style={{ ...tableTdStyle, whiteSpace: 'nowrap', textAlign: 'right' }}>
+                            {/* Read-only: the Report Review page shows the report without Approve / Send back unless the viewer is the project's PM. */}
+                            <Link
+                              to={`${REPORT_REVIEW_PATH}?report=${r.id}${type === 'weekly' ? '&type=weekly' : ''}`}
+                              className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm, textDecoration: 'none', display: 'inline-block' }}
+                              aria-label={`View ${label}`}
+                            >View</Link>{' '}
                             <button
                               type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} disabled={busy}
                               aria-label={`Download ${label} as PDF`} onClick={() => void download('pdf', 'report', [r.id])}

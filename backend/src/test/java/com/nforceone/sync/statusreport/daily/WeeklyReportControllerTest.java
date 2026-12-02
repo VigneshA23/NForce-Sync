@@ -59,8 +59,8 @@ class WeeklyReportControllerTest {
         verify(weekly).list("a@example.test", null, null);
         verify(daily, never()).get(any(), org.mockito.ArgumentMatchers.anyLong());
 
-        when(weekly.board(eq("a@example.test"), isNull())).thenReturn(new WeeklyReportDtos.Board(LocalDate.of(2026, 11, 27), LocalDate.of(2026, 11, 23), 4, List.of(), Map.of()));
-        mvc.perform(get("/api/status-reports/weekly/board")).andExpect(status().isOk()).andExpect(jsonPath("$.thisWeekStart").value("2026-11-23")).andExpect(jsonPath("$.backWeeks").value(4));
+        when(weekly.board(eq("a@example.test"), isNull())).thenReturn(new WeeklyReportDtos.Board(LocalDate.of(2026, 11, 27), LocalDate.of(2026, 11, 23), List.of(), Map.of()));
+        mvc.perform(get("/api/status-reports/weekly/board")).andExpect(status().isOk()).andExpect(jsonPath("$.thisWeekStart").value("2026-11-23"));
         verify(daily, never()).board(any(), any());
     }
 
@@ -96,10 +96,10 @@ class WeeklyReportControllerTest {
 
     @Test
     void weekRuleFailuresAre409WithTheCodeAndEveryRule() throws Exception {
-        var rules = List.of(new DailyReportRules.RuleIssue("too_old", "More than 4 weeks back. Only an Admin or Super Admin can still file it.", null, null));
+        var rules = List.of(new DailyReportRules.RuleIssue("not_owed", "No report is owed for that week.", null, null));
         when(weekly.create(any(), any())).thenThrow(StatusReportRejection.rules(rules));
         mvc.perform(post("/api/status-reports/weekly").contentType(MediaType.APPLICATION_JSON).content("{\"projectId\":10,\"date\":\"2026-10-05\"}"))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("RULES")).andExpect(jsonPath("$.rules[0].code").value("too_old"));
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("RULES")).andExpect(jsonPath("$.rules[0].code").value("not_owed"));
     }
 
     @Test

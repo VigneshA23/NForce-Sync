@@ -50,7 +50,7 @@ const dmy = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}$/.te
 /**
  * The Weekly Report form: /status-report/weekly/new (a new report) and /status-report/weekly/:id (open one). The sibling of the
  * Daily Report form, on the same fields: a week is chosen by its Monday, only the summary is required, and the server's week rules
- * (not open yet, not owed, too far back, one report per week) are shown as "Week rules". Whether the person may edit is the server's
+ * (not open yet, not owed, one report per week) are shown as "Week rules". Whether the person may edit is the server's
  * answer (editable / readOnlyReason); every save and submit is checked by the server again. All report text is shown as plain text.
  */
 export default function WeeklyReportPage() {
@@ -78,7 +78,7 @@ export default function WeeklyReportPage() {
     const week = search.get('week') ?? chosen?.nextRequired ?? board.data?.thisWeekStart ?? '';
     return (
       <ReportEditor
-        key={`new:${nonce}`} reportId={null} report={null} projects={projects} canUseAsNew={false} backWeeks={board.data?.backWeeks ?? 4}
+        key={`new:${nonce}`} reportId={null} report={null} projects={projects} canUseAsNew={false}
         initial={emptyValues(user?.name ?? '', chosen?.projectId ?? null, week)} onReload={async () => undefined} carriedNotice={null}
       />
     );
@@ -95,7 +95,7 @@ export default function WeeklyReportPage() {
   const projects = board.data?.projects.filter(p => p.canFile) ?? [];
   return (
     <ReportEditor
-      key={`${r.id}:${nonce}`} reportId={r.id} report={r} projects={projects} backWeeks={board.data?.backWeeks ?? 4}
+      key={`${r.id}:${nonce}`} reportId={r.id} report={r} projects={projects}
       canUseAsNew={projects.some(p => p.projectId === r.projectId)}
       initial={valuesFromBody(r.body, r.projectId)} carriedNotice={carry}
       onReload={async (message) => { setCarry(message); await report.refetch(); setNonce(n => n + 1); }}
@@ -136,12 +136,11 @@ interface EditorProps {
   projects: { projectId: number; projectName: string; nextRequired?: string | null }[];
   canUseAsNew: boolean;
   carriedNotice: string | null;
-  backWeeks: number;
   /** The saved report changed under us (409): fetch it again and start the form from it. The message is shown afterwards. */
   onReload: (message: string) => Promise<void>;
 }
 
-function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carriedNotice, backWeeks, onReload }: EditorProps) {
+function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carriedNotice, onReload }: EditorProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
@@ -191,17 +190,21 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
     setBanner(b => (b?.kind === 'ok' ? null : b));
   };
 
-  // ---- the server's week rules (not owed, too far back, already filed) for the chosen project and week, shortly after they change
+  // ---- the server's week rules (not owed, not open, already filed) for the chosen project and week, shortly after they change.
+  // ADVISORY only: Save and Submit never wait for it and the server checks every save and submit again. A response that arrives after
+  // its effect was replaced (the week changed, or this report was just saved and so excludes itself now) is dropped, so a stale answer
+  // (for example "already exists" seen while the draft it names is this very report) can never show.
   const ruleKey = `${values.projectId}|${values.date}`;
   useEffect(() => {
     if (!canEdit || !values.projectId || parseDate(values.date) === null || !isMonday(values.date)) return;
     const key = `${values.projectId}|${values.date}`;
+    let stale = false;
     const t = setTimeout(() => {
       checkWeeklyRules({ projectId: Number(values.projectId), date: values.date }, savedId)
-        .then(r => setChecked({ key, issues: r.issues }))
-        .catch(err => { if (httpStatusOf(err) === 403) setForbidden(readRefusal(err).message || 'You are not allowed to file for this project.'); });
+        .then(r => { if (!stale) setChecked({ key, issues: r.issues }); })
+        .catch(err => { if (!stale && httpStatusOf(err) === 403) setForbidden(readRefusal(err).message || 'You are not allowed to file for this project.'); });
     }, 400);
-    return () => clearTimeout(t);
+    return () => { stale = true; clearTimeout(t); };
   }, [ruleKey, canEdit, savedId]);   // eslint-disable-line react-hooks/exhaustive-deps
   const rules = refusedRules ?? (checked?.key === ruleKey ? checked.issues : []);
 
@@ -399,7 +402,7 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
               </div>
             ))}
             <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--txt-mut)' }}>
-              A week can be submitted from its last working day. The POC can file a missed week up to {backWeeks} weeks back.
+              A week can be submitted from its last working day. The POC can file any owed week, however long ago it was.
             </p>
           </section>
         )}

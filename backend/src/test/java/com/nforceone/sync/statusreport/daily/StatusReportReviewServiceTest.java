@@ -55,7 +55,7 @@ class StatusReportReviewServiceTest {
         assertEquals("APPROVED", state(first));
         assertEquals(w.lead1.getId(), w.store.recs.get(first).decidedBy);
         assertEquals(1 + 1, version(first));
-        assertTrue(w.store.events.contains("APPROVE:10:" + first + ":" + w.lead1.getId() + ":tl:Daily - P1 - 2026-11-23"));
+        assertTrue(w.store.events.contains("APPROVE:10:" + first + ":" + w.lead1.getId() + ":tl:Daily - P1 - 2026-11-23"), w.store.events.toString());
 
         w.review.sendBack(w.lead1.getEmail(), second, (long) version(second), "  Add the failed test ids.  ");
         assertEquals("SENT_BACK", state(second));
@@ -391,5 +391,18 @@ class StatusReportReviewServiceTest {
         assertEquals("BAD_STATE_FILTER", rejection(() -> w.review.queue(w.admin.getEmail(), "DRAFT", null, null)).getCode());
         assertEquals(1, w.review.queue(w.admin.getEmail(), null, null, "emp b").size()); // by owner name
         assertEquals(1, w.review.queue(w.admin.getEmail(), null, 20L, null).size());
+    }
+
+    @Test
+    void anAdminOrSuperAdminWhoIsThatProjectsPmDecidesOnlyAfterEscalationAndOnlyForThatProject() {
+        w.p1.setPm(w.admin);                      // Admin is P1's PM (ProjectService accepts any active user as PM)
+        w.p2.setPm(w.superAdmin);                 // Super Admin is P2's PM
+        long id = submitted("2026-11-23");        // routed to P1's Team Lead
+        assertStatus(403, () -> w.review.approve(w.admin.getEmail(), id, (long) version(id)));        // before escalation only the Team Lead decides
+        w.store.escalate(id);
+        assertStatus(403, () -> w.review.approve(w.superAdmin.getEmail(), id, (long) version(id)));   // PM of P2, not of P1
+        w.review.approve(w.admin.getEmail(), id, (long) version(id));
+        assertEquals("APPROVED", state(id));
+        assertTrue(w.store.events.contains("APPROVE:10:" + id + ":" + w.admin.getId() + ":pm:Daily - P1 - 2026-11-23"));
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -25,7 +26,9 @@ import java.util.Set;
  * <ul>
  *   <li><b>SUBMITTED</b> goes to the approver fixed at submit time (the Team Lead, or the PM when the POC is the Team Lead) and to the
  *       project's PM for information. Admins and Super Admins only view, so they are not told. The actor is never told, and an
- *       inactive or deleted user never is.</li>
+ *       inactive or deleted user never is. When nobody at all can decide it (no usable Team Lead and no active PM) every active Admin and Super Admin gets an INFORMATIONAL
+ *       notice instead ({@link #TYPE_NO_PM}): "assign a PM", linking to Projects &amp; Allocation, with NO decide link. They are
+ *       read-only on reports, so the report simply stays Pending.</li>
  *   <li><b>APPROVED</b> and <b>SENT_BACK</b> go to the report's original owner (with the reviewer's comment on a send-back),
  *       unless the owner is the actor or is not a live user.</li>
  * </ul>
@@ -35,6 +38,10 @@ import java.util.Set;
 public class StatusReportNotifier {
 
     public static final String TYPE_SUBMITTED = "STATUS_REPORT_SUBMITTED";
+    /** Informational, to Admins / Super Admins only: a submitted report has nobody who can decide it. Never carries a decide link. */
+    public static final String TYPE_NO_PM = "STATUS_REPORT_NO_PM";
+    /** Where "assign a PM" happens (Admin menu: Projects and Allocation). */
+    public static final String ASSIGN_PM_LINK = "/admin/projects";
     public static final String TYPE_APPROVED = "STATUS_REPORT_APPROVED";
     public static final String TYPE_SENT_BACK = "STATUS_REPORT_SENT_BACK";
     public static final String TYPE_ESCALATED = "STATUS_REPORT_ESCALATED";
@@ -69,9 +76,21 @@ public class StatusReportNotifier {
         String what = n.weekly() ? "Weekly report" : "Report";
         switch (n.kind()) {
             case SUBMITTED -> {
-                for (Long id : submitRecipients(n)) {
+                Set<Long> deciders = submitRecipients(n);
+                for (Long id : deciders) {
                     notifications.send(id, TYPE_SUBMITTED, clip(what + " awaiting approval: " + n.title(), 200),
                             n.ownerName() + " submitted \"" + n.title() + "\" for approval.", reviewLink(n));
+                }
+                if (deciders.isEmpty()) {
+                    String projectName = projects.findById(n.projectId()).map(Project::getName).orElse("this project");
+                    boolean pmSubmitted = projects.findById(n.projectId()).map(p -> p.getPm() != null && p.getPm().getId().equals(n.actorId())).orElse(false);
+                    String why = pmSubmitted
+                            ? "its PM submitted it, and nobody else can decide it"
+                            : "project " + projectName + " has no active PM";
+                    for (Long id : infoRecipients(n)) {
+                        notifications.send(id, TYPE_NO_PM, clip(what + " cannot be decided: " + n.title(), 200),
+                                "\"" + n.title() + "\" is Pending and cannot be decided: " + why + ". Assign a PM for " + projectName + ".", ASSIGN_PM_LINK);
+                    }
                 }
             }
             case APPROVED -> toOwner(n, TYPE_APPROVED, what + " approved: " + n.title(),
@@ -94,7 +113,7 @@ public class StatusReportNotifier {
     private void escalated(StatusReportNotice n) {
         Project project = projects.findById(n.projectId()).orElse(null);
         AppUser pm = project == null ? null : project.getPm();
-        if (live(pm) && pm.getRole() == AppUser.Role.PM) {
+        if (live(pm)) {
             notifications.send(pm.getId(), TYPE_ESCALATED, clip("Report escalated to you: " + n.title(), 200),
                     "\"" + n.title() + "\" by " + n.ownerName() + " has had no decision from the Team Lead, so it now needs your decision.",
                     reviewLink(n));
@@ -116,10 +135,19 @@ public class StatusReportNotifier {
         Set<Long> out = new LinkedHashSet<>();
         Project project = projects.findById(n.projectId()).orElse(null);
         AppUser approver = n.approverId() != null ? users.findById(n.approverId()).orElse(null)
-                : project == null ? null : (project.getLead() != null ? project.getLead() : project.getPm());
+                : project == null ? null : (!n.weekly() && project.getLead() != null ? project.getLead() : project.getPm());   // a Weekly report is decided by the PM only
         if (live(approver) && approver.getId() != n.actorId()) out.add(approver.getId());
         AppUser pm = project == null ? null : project.getPm();
-        if (pm != null && live(pm) && pm.getRole() == AppUser.Role.PM && pm.getId() != n.actorId()) out.add(pm.getId());
+        if (pm != null && live(pm) && pm.getId() != n.actorId()) out.add(pm.getId());   // the PM is per project, any system role
+        return out;
+    }
+
+    /** Every active Admin and Super Admin who is not the actor: told, informationally, that nobody can decide a report. */
+    Set<Long> infoRecipients(StatusReportNotice n) {
+        Set<Long> out = new LinkedHashSet<>();
+        List<AppUser> pool = users.findByRoleInAndStatusAndDeletedAtIsNullOrderByFullNameAsc(
+                List.of(AppUser.Role.ADMIN, AppUser.Role.SUPERADMIN), AppUser.Status.ACTIVE);
+        for (AppUser a : pool) if (live(a) && a.getId() != n.actorId()) out.add(a.getId());
         return out;
     }
 

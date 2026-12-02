@@ -83,9 +83,9 @@ class StatusReportPolicyTest {
         // never the owner, even the approver
         assertFalse(w.policy.canDecide(w.lead1, w.p1, w.lead1.getId(), tl, true));
         assertFalse(w.policy.canDecide(w.pm1, w.p1, w.pm1.getId(), w.pm1.getId(), false));
-        // "role PM AND pm_id": an employee who is merely named as the project's PM does not qualify after escalation
+        // the PM is a PROJECT role (pm_id), whatever the system role: an employee named as the project's PM joins after escalation
         w.p3.setPm(w.lead2);
-        assertFalse(w.policy.canDecide(w.lead2, w.p3, owner, tl, true));
+        assertTrue(w.policy.canDecide(w.lead2, w.p3, owner, tl, true));
         // an inactive approver or PM cannot decide
         w.lead1.setStatus(AppUser.Status.INACTIVE);
         assertFalse(w.policy.canDecide(w.lead1, w.p1, owner, tl, false));
@@ -122,6 +122,7 @@ class StatusReportPolicyTest {
         w.deallocate(w.p1, w.a);
         assertTrue(w.policy.canDecide(w.lead1, w.p1, owner, tl, false));
         assertTrue(w.policy.canDecide(w.pm1, w.p1, owner, tl, true));
+        assertFalse(w.policy.canDecide(w.admin, w.p1, owner, tl, true));   // an Admin who is not the PM never decides
         w.setPoc(w.p1, null); // POC cleared altogether
         assertTrue(w.policy.canDecide(w.lead1, w.p1, owner, tl, false));
     }

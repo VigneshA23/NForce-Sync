@@ -67,7 +67,6 @@ export const WEEK_LABEL: Record<WeekStatus, string> = {
   not_open: 'Not open yet',
   due: 'Due now',
   late: 'Late (can still be filed)',
-  missed: 'Missed (only an Admin can file it)',
 };
 
 export const WEEK_SHORT: Record<WeekStatus, string> = {
@@ -77,11 +76,10 @@ export const WEEK_SHORT: Record<WeekStatus, string> = {
   holiday: 'Holiday',
   not_open: 'Not open',
   late: 'Late',
-  missed: 'Missed',
 };
 
 /** The order the legend lists them in. */
-export const WEEK_ORDER: WeekStatus[] = ['approved', 'submitted', 'draft', 'sent_back', 'due', 'late', 'missed', 'not_open', 'excused', 'holiday', 'previous_poc'];
+export const WEEK_ORDER: WeekStatus[] = ['approved', 'submitted', 'draft', 'sent_back', 'due', 'late', 'not_open', 'excused', 'holiday', 'previous_poc'];
 
 export const WEEK_COLORS: Record<WeekStatus, DayColors> = {
   approved:     DAY_COLORS.approved,
@@ -91,7 +89,6 @@ export const WEEK_COLORS: Record<WeekStatus, DayColors> = {
   previous_poc: DAY_COLORS.previous_poc,
   due:          DAY_COLORS.due,
   late:         { background: 'var(--day-missed-bg)', color: 'var(--day-missed-text)', border: 'var(--warn)' },
-  missed:       DAY_COLORS.missed,
   not_open:     { background: 'var(--day-weekend-bg)', color: 'var(--day-weekend-text)', border: 'transparent' },
   excused:      DAY_COLORS.excused,
   holiday:      DAY_COLORS.holiday,

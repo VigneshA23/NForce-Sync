@@ -2,7 +2,6 @@ package com.nforceone.sync.statusreport.daily;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -20,16 +19,16 @@ import java.util.Set;
  *
  * <h3>When it can be filed (decided)</h3>
  * From the week's last working day (normally Friday) until the end of the FOLLOWING Monday it is {@code due}; after that it is still
- * accepted but shows {@code late}, up to {@code backWeeks} weeks back; further back it is {@code missed}, which only an Admin or
- * Super Admin may still file. Before the last working day the week is {@code not_open}. Future weeks are never shown. Weeks are
- * independent: an unfiled week never blocks the next one.
+ * accepted but shows {@code late}, however far back (there is no "too old" limit: the POC may file any owed week from the first owed
+ * week onward, so no week is ever stuck as missing). Before the last working day the week is {@code not_open}. Future weeks are
+ * never shown. Weeks are independent: an unfiled week never blocks the next one.
  *
  * <h3>A week's status, first match wins</h3>
  * <ol>
  *   <li>a LIVE report holds it: {@code approved} / {@code submitted} / {@code draft} / {@code sent_back}, or {@code previous_poc} for a
  *       Draft or Sent-back one left by someone who is not the current POC (the current POC files the week again; that supersedes it);</li>
  *   <li>not owed: {@code holiday} or {@code excused};</li>
- *   <li>{@code not_open}, {@code due}, {@code late} or {@code missed} as above.</li>
+ *   <li>{@code not_open}, {@code due} or {@code late} as above.</li>
  * </ol>
  */
 public final class WeeklyReportCalendar {
@@ -75,11 +74,6 @@ public final class WeeklyReportCalendar {
         return false;
     }
 
-    /** Whole weeks between a week and the current week (0 = this week). */
-    public static long weeksBack(LocalDate monday, LocalDate today) {
-        return ChronoUnit.WEEKS.between(monday, WeeklySettings.mondayOf(today));
-    }
-
     /** A Draft or Sent-back live report owned by someone who is not the current POC. */
     public static boolean isOrphan(DailyReportCalendar.Filed f, long currentPocId) {
         return DailyReportCalendar.isOrphan(f, currentPocId);
@@ -91,7 +85,7 @@ public final class WeeklyReportCalendar {
      * @param pocId     the project's current filing POC (-1 when none)
      */
     public static Strip build(LocalDate today, LocalDate firstOwed, Set<LocalDate> holidays, Set<LocalDate> excused,
-                              Map<LocalDate, DailyReportCalendar.Filed> filed, long pocId, int backWeeks) {
+                              Map<LocalDate, DailyReportCalendar.Filed> filed, long pocId) {
         LocalDate thisWeek = WeeklySettings.mondayOf(today);
         if (firstOwed.isAfter(thisWeek)) return new Strip(List.of(), List.of(), null);
 
@@ -99,15 +93,15 @@ public final class WeeklyReportCalendar {
         if (windowStart.isBefore(firstOwed)) windowStart = firstOwed;
         List<Week> weeks = new ArrayList<>();
         for (LocalDate m = windowStart; !m.isAfter(thisWeek); m = m.plusWeeks(1)) {
-            weeks.add(week(m, today, holidays, excused, filed.get(m), pocId, backWeeks));
+            weeks.add(week(m, today, holidays, excused, filed.get(m), pocId));
         }
 
         List<MissingWeek> missing = new ArrayList<>();
         for (LocalDate m = firstOwed; !m.isAfter(thisWeek); m = m.plusWeeks(1)) {
             DailyReportCalendar.Filed f = filed.get(m);
             if (DailyReportCalendar.counts(f)) continue;
-            Week w = week(m, today, holidays, excused, f, pocId, backWeeks);
-            if (w.status().equals("late") || w.status().equals("missed") || w.status().equals("previous_poc")
+            Week w = week(m, today, holidays, excused, f, pocId);
+            if (w.status().equals("late") || w.status().equals("previous_poc")
                     || ((w.status().equals("draft") || w.status().equals("sent_back")) && today.isAfter(dueBy(m)))) {
                 missing.add(new MissingWeek(m, w.status(), f == null ? null : f.id(), w.orphaned()));
             }
@@ -116,7 +110,7 @@ public final class WeeklyReportCalendar {
     }
 
     private static Week week(LocalDate monday, LocalDate today, Set<LocalDate> holidays, Set<LocalDate> excused,
-                             DailyReportCalendar.Filed f, long pocId, int backWeeks) {
+                             DailyReportCalendar.Filed f, long pocId) {
         LocalDate fri = friday(monday), opens = lastWorkingDay(monday, holidays), due = dueBy(monday);
         if (f != null) {
             if (isOrphan(f, pocId)) return new Week(monday, fri, "previous_poc", f.id(), true, PREVIOUS_POC_NOTE, opens, due);
@@ -126,7 +120,7 @@ public final class WeeklyReportCalendar {
         if (!isOwed(monday, holidays, excused)) return new Week(monday, fri, "excused", null, false, null, opens, due);
         if (today.isBefore(opens)) return new Week(monday, fri, "not_open", null, false, null, opens, due);
         if (!today.isAfter(due)) return new Week(monday, fri, "due", null, false, null, opens, due);
-        return new Week(monday, fri, weeksBack(monday, today) <= backWeeks ? "late" : "missed", null, false, null, opens, due);
+        return new Week(monday, fri, "late", null, false, null, opens, due);
     }
 
     private static String stateName(String state) {

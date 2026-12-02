@@ -83,7 +83,7 @@ function Weekly({ data }: { data: WeeklyBoardDto }) {
 
       {data.projects.length === 0
         ? <EmptyState title="No projects to file for" hint="Projects you file weekly reports for will appear here." />
-        : <WeekCalendarCard projects={data.projects} backWeeks={data.backWeeks} />}
+        : <WeekCalendarCard projects={data.projects} />}
       <WeekLegend />
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -111,17 +111,17 @@ function Weekly({ data }: { data: WeeklyBoardDto }) {
   );
 }
 
-/** Where a week's cell leads: its report, or a new report for it; nowhere when nothing can be filed (holiday, excused, past the limit). */
+/** Where a week's cell leads: its report, or a new report for it; nowhere when nothing can be filed (holiday, excused). There is no age limit. */
 function weekTarget(strip: WeeklyStripDto, w: WeekDto): string | null {
   if (w.reportId !== null && !w.orphaned) return weeklyReportPath(w.reportId);
-  if (w.status === 'due' || w.status === 'late' || w.status === 'not_open' || w.status === 'previous_poc' || (w.status === 'missed' && strip.adminOverride)) {
+  if (w.status === 'due' || w.status === 'late' || w.status === 'not_open' || w.status === 'previous_poc') {
     return newWeeklyReportPath(strip.projectId, w.weekStart);
   }
   return null;
 }
 
 /** The weeks of the projects the person files for: one project at a time (a selector when there are several). */
-function WeekCalendarCard({ projects, backWeeks }: { projects: WeeklyStripDto[]; backWeeks: number }) {
+function WeekCalendarCard({ projects }: { projects: WeeklyStripDto[] }) {
   const [projectId, setProjectId] = useState<number>(projects[0].projectId);
   const strip = projects.find(p => p.projectId === projectId) ?? projects[0];
   return (
@@ -162,7 +162,7 @@ function WeekCalendarCard({ projects, backWeeks }: { projects: WeeklyStripDto[];
             })}
           </ul>
           <div style={{ marginTop: 4, fontSize: 12, color: 'var(--txt-mut)' }}>
-            You can file a missed week up to {backWeeks} weeks back. Older weeks need an Admin or Super Admin.
+            You can file any of these weeks, however long ago it was.
           </div>
         </div>
       )}

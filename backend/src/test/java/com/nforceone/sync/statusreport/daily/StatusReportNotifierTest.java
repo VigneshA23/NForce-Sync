@@ -45,6 +45,7 @@ class StatusReportNotifierTest {
 
     StatusReportNotifierTest() {
         project.setId(10L);
+        project.setName("P1");
         project.setPm(pm);
         when(projects.findById(10L)).thenReturn(Optional.of(project));
         when(users.findByRoleInAndStatusAndDeletedAtIsNullOrderByFullNameAsc(any(), eq(AppUser.Status.ACTIVE))).thenReturn(List.of(admin1, admin2, root));
@@ -115,12 +116,40 @@ class StatusReportNotifierTest {
     }
 
     @Test
-    void whenThePmIsTheApproverTheyAreToldOnce_andAdminsAreNeverTold() {
+    void whenThePmIsTheApproverTheyAreToldOnce_andAdminsAreNeverToldToDecide() {
         when(users.findById(3L)).thenReturn(Optional.of(pm));
         notifier.deliver(submittedTo(20, 3)); // the POC is the Team Lead, so the PM approves
         assertEquals(Set.of(3L), sentTo());
         verify(notifications, org.mockito.Mockito.times(1)).send(eq(3L), anyString(), anyString(), anyString(), anyString());
         assertTrue(!sentTo().contains(7L) && !sentTo().contains(8L) && !sentTo().contains(9L));
+    }
+
+    @Test
+    void withoutAnyoneWhoCanDecideTheAdminAndSuperAdminPoolMinusTheActorGetsAnInformationalNoticeWithNoDecideLink() {
+        pm.setStatus(AppUser.Status.INACTIVE);
+        notifier.deliver(submitted(7)); // admin1 happens to be the actor; the project has no Team Lead and its PM is inactive
+        assertEquals(Set.of(8L, 9L), sentTo());
+        for (long id : new long[]{8L, 9L}) {
+            verify(notifications).send(eq(id), eq("STATUS_REPORT_NO_PM"), eq("Report cannot be decided: Daily - P1 - 2026-11-23"),
+                    eq("\"Daily - P1 - 2026-11-23\" is Pending and cannot be decided: project P1 has no active PM. Assign a PM for P1."), eq("/admin/projects"));
+        }
+        // nobody is ever sent the "awaiting approval" notice or a /report-review link: Admins cannot decide it
+        verify(notifications, never()).send(anyLong(), eq("STATUS_REPORT_SUBMITTED"), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void aPmWhoIsTheSubmitterMeansAnInformationalNoticeToThePool_andAPmOfAnySystemRoleStillDecides() {
+        notifier.deliver(submitted(3)); // the PM filed it themselves (no Team Lead): they cannot approve it and Admins cannot either
+        assertEquals(Set.of(7L, 8L, 9L), sentTo());
+        verify(notifications).send(eq(7L), eq("STATUS_REPORT_NO_PM"), eq("Report cannot be decided: Daily - P1 - 2026-11-23"),
+                eq("\"Daily - P1 - 2026-11-23\" is Pending and cannot be decided: its PM submitted it, and nobody else can decide it. Assign a PM for P1."), eq("/admin/projects"));
+        verify(notifications, never()).send(anyLong(), eq("STATUS_REPORT_SUBMITTED"), anyString(), anyString(), anyString());
+
+        org.mockito.Mockito.clearInvocations(notifications);
+        pm.setRole(AppUser.Role.ADMIN); // named as PM on this project: the PM is per project, not the PM system role, so they are the decider
+        notifier.deliver(submitted(1));
+        assertEquals(Set.of(3L), sentTo());
+        verify(notifications).send(eq(3L), eq("STATUS_REPORT_SUBMITTED"), anyString(), anyString(), eq("/report-review?report=55"));
     }
 
     @Test
@@ -132,15 +161,16 @@ class StatusReportNotifierTest {
         org.mockito.Mockito.clearInvocations(notifications);
         lead.setStatus(AppUser.Status.INACTIVE);
         pm.setDeletedAt(OffsetDateTime.now());
-        notifier.deliver(submittedTo(1, 20));         // an inactive Team Lead and a deleted PM: nobody
-        assertEquals(Set.of(), sentTo());
+        notifier.deliver(submittedTo(1, 20));         // an inactive Team Lead and a deleted PM: nobody can decide, so only the Admins are told, informationally
+        assertEquals(Set.of(7L, 8L, 9L), sentTo());
+        verify(notifications, never()).send(anyLong(), eq("STATUS_REPORT_SUBMITTED"), anyString(), anyString(), anyString());
 
         org.mockito.Mockito.clearInvocations(notifications);
         pm.setDeletedAt(null);
-        pm.setRole(AppUser.Role.EMPLOYEE);           // named as PM but without the PM role: not told for information
+        pm.setRole(AppUser.Role.EMPLOYEE);           // named as PM with any system role: the PM is per project, so they are still told for information
         lead.setStatus(AppUser.Status.ACTIVE);
         notifier.deliver(submittedTo(1, 20));
-        assertEquals(Set.of(20L), sentTo());
+        assertEquals(Set.of(20L, 3L), sentTo());
     }
 
     @Test
@@ -156,10 +186,10 @@ class StatusReportNotifierTest {
     }
 
     @Test
-    void anEscalationIsSkippedForAnInactiveTeamLeadOrAPmWithoutThePmRole() {
+    void anEscalationIsSkippedForAnInactiveTeamLeadOrAnInactivePm() {
         AppUser lead = teamLead();
         lead.setStatus(AppUser.Status.INACTIVE);
-        pm.setRole(AppUser.Role.EMPLOYEE);
+        pm.setStatus(AppUser.Status.INACTIVE);
         notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.ESCALATED, 55, 10, -1L, "System", 1, "Emp A", "t", null, 20L));
         assertEquals(Set.of(), sentTo());
     }
@@ -199,5 +229,12 @@ class StatusReportNotifierTest {
         doThrow(new IllegalStateException("db down")).when(notifications).send(anyLong(), anyString(), anyString(), anyString(), any());
         assertDoesNotThrow(() -> notifier.onNotice(submitted(1)));
         verify(notifications, never()).sendWithRelated(anyLong(), anyString(), anyString(), anyString(), any(), isNull());
+    }
+
+    @Test
+    void aWeeklySubmitIsToldToThePmOnly_neverToTheTeamLeadWhoCannotDecideIt() {
+        project.setLead(teamLead());
+        notifier.deliver(weekly(StatusReportNotice.Kind.SUBMITTED, 1, null));
+        assertEquals(Set.of(3L), sentTo());
     }
 }

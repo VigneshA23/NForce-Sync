@@ -47,7 +47,7 @@ class WeeklyReportReminderTest {
 
     private WeeklyReportReminder build(String owedFrom) {
         return new WeeklyReportReminder(w.projects, w.users, w.holidays, w.clock, w.policy, w.store, new ReportingWindow(""),
-                new WeeklySettings(owedFrom, 4), notifications, repo, mock(PlatformTransactionManager.class), "16:30", "09:30");
+                new WeeklySettings(owedFrom), notifications, repo, mock(PlatformTransactionManager.class), "16:30", "09:30");
     }
 
     private static LocalDateTime at(int month, int day, int hour, int minute) {

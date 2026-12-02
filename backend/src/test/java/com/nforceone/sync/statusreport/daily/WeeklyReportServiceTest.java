@@ -60,34 +60,40 @@ class WeeklyReportServiceTest {
     /* ------------------------------------------------------------------------------------------- who may file */
 
     @Test
-    void onlyTheFilingPocAndAnAdminOrSuperAdminMayFileEveryoneElseGets403() {
-        for (var who : List.of(w.b, w.pm1, w.lead1, w.pm2)) {
+    void onlyTheFilingPocMayFileEveryoneElseIncludingAdminAndSuperAdminGets403() {
+        for (var who : List.of(w.b, w.pm1, w.lead1, w.pm2, w.admin, w.superAdmin)) {
             String e = who.getEmail();
             assertStatus(403, () -> w.weekly.create(e, week(10L, "2026-11-23", "s")));
             assertStatus(403, () -> w.weekly.rulesCheck(e, week(10L, "2026-11-23", "s"), null));
         }
         assertEquals(0, w.store.recs.size());
         assertTrue(w.weekly.create(w.a.getEmail(), week(10L, "2026-11-23", "s")).id() > 0);          // the POC
-        w.at(MON_30_NOV);                                                                           // the next week has started
-        assertTrue(w.weekly.create(w.admin.getEmail(), week(10L, "2026-11-30", "s")).id() > 0);      // an Admin
-        // a Super Admin is allowed too: the rules check answers instead of a 403 (week 30 Nov is already held by the admin's report: "duplicate")
-        var check = w.weekly.rulesCheck(w.superAdmin.getEmail(), week(10L, "2026-11-30", "t"), null);
-        assertEquals(List.of("duplicate"), check.issues().stream().map(RuleIssue::code).toList());
     }
 
     @Test
-    void anAdminFilingIsAnAuditedOverrideAndTheAdminOwnsThatReport() {
-        long id = w.weekly.create(w.admin.getEmail(), week(10L, "2026-11-23", "Filed by an admin")).id();
-        assertTrue(w.store.events.stream().anyMatch(e -> e.startsWith("CREATE:10:" + id + ":" + w.admin.getId() + ":admin_override")), w.store.events.toString());
-        // the POC's own filing carries no override capacity
-        w.at(MON_30_NOV);                                                                           // the next week has started
-        long own = w.weekly.create(w.a.getEmail(), week(10L, "2026-11-30", "x")).id();
+    void adminAndSuperAdminCannotEditSaveCopyDeleteOrSubmitAPocsReportAndAMissingIdIs404() {
+        long own = w.weekly.create(w.a.getEmail(), week(10L, "2026-11-23", "x")).id();
         assertTrue(w.store.events.stream().anyMatch(e -> e.startsWith("CREATE:10:" + own + ":" + w.a.getId() + ":null")));
-        // owner rule: the POC cannot edit the admin's report, nor can the admin edit the POC's
-        assertStatus(403, () -> w.weekly.update(w.a.getEmail(), id, week(10L, "2026-11-23", "changed").withExpected(0L)));
-        assertStatus(403, () -> w.weekly.update(w.admin.getEmail(), own, week(10L, "2026-11-30", "changed").withExpected(0L)));
-        assertStatus(403, () -> w.weekly.delete(w.admin.getEmail(), own));
-        assertStatus(403, () -> w.weekly.submit(w.admin.getEmail(), own));
+        for (var who : List.of(w.admin, w.superAdmin)) {
+            String e = who.getEmail();
+            assertStatus(403, () -> w.weekly.update(e, own, week(10L, "2026-11-23", "changed").withExpected(0L)));
+            assertStatus(403, () -> w.weekly.delete(e, own));
+            assertStatus(403, () -> w.weekly.submit(e, own));
+            assertStatus(403, () -> w.weekly.copy(e, own));
+            assertStatus(404, () -> w.weekly.update(e, 9999L, week(10L, "2026-11-23", "x").withExpected(0L)));
+            assertStatus(404, () -> w.weekly.delete(e, 9999L));
+            assertStatus(404, () -> w.weekly.submit(e, 9999L));
+        }
+        assertEquals("DRAFT", w.store.recs.get(own).state);                                         // untouched
+    }
+
+    @Test
+    void anAdminWhoIsTheAssignedPocFilesAsAnyPocBecausePocIsAProjectRole() {
+        w.setPoc(w.p6, w.admin);
+        w.allocate(w.p6, w.admin);
+        long id = w.weekly.create(w.admin.getEmail(), week(60L, "2026-11-23", "I am this project's POC")).id();
+        assertTrue(id > 0);
+        assertStatus(403, () -> w.weekly.create(w.superAdmin.getEmail(), week(60L, "2026-11-23", "not the POC")));   // another Admin is not
     }
 
     /* ------------------------------------------------------------------------------------------ the validator */
@@ -160,18 +166,21 @@ class WeeklyReportServiceTest {
     }
 
     @Test
-    void thePocMayFileFourWeeksBackAndOnlyAnAdminBeyondThatAsAnAuditedOverride() {
+    void thePocMayFileAnyOwedWeekHoweverFarBackWithNoOverride() {
         w.weeklyOwedFrom = "2026-11-02";
         w.at(Instant.parse("2027-01-08T05:00:00Z"));                                   // Friday; this week starts Mon 4 Jan 2027
         w.setPoc(w.p6, w.a);
         w.allocate(w.p6, w.a);
         long ok = w.weekly.create(w.a.getEmail(), week(60L, "2026-12-07", "four weeks back")).id();   // 4 weeks back
         w.weekly.submit(w.a.getEmail(), ok);
-        assertEquals(List.of("too_old"), ruleCodes(rejection(() -> w.weekly.create(w.a.getEmail(), week(60L, "2026-11-30", "five weeks back")))));
-        long id = w.weekly.create(w.admin.getEmail(), week(60L, "2026-11-30", "filed by an admin")).id();
-        w.weekly.submit(w.admin.getEmail(), id);
-        assertTrue(w.store.events.stream().anyMatch(e -> e.startsWith("SUBMIT:60:" + id + ":" + w.admin.getId() + ":admin_override")
-                && e.contains("admin override, 5 weeks back")), w.store.events.toString());
+        long old = w.weekly.create(w.a.getEmail(), week(60L, "2026-11-30", "five weeks back")).id();  // used to be "too_old"
+        w.weekly.submit(w.a.getEmail(), old);
+        long oldest = w.weekly.create(w.a.getEmail(), week(60L, "2026-11-02", "the first owed week")).id();
+        w.weekly.submit(w.a.getEmail(), oldest);
+        assertEquals("SUBMITTED", w.store.recs.get(old).state);
+        assertTrue(w.store.events.stream().noneMatch(e -> e.contains("admin_override") || e.contains("admin override")), w.store.events.toString());
+        // an Admin cannot do it for the POC
+        assertStatus(403, () -> w.weekly.create(w.admin.getEmail(), week(60L, "2026-11-09", "no")));
     }
 
     @Test
@@ -260,18 +269,37 @@ class WeeklyReportServiceTest {
     /* ---------------------------------------------------------------------------- board, copy, edit, delete */
 
     @Test
-    void theBoardShowsTheWeekAndWhoFilesAndAnAdminMustPickAProject() {
+    void adminAndSuperAdminCannotDecideAWeeklyReportButItsProjectPmCanEvenAsAnAdmin() {
+        w.at(FRI_27_NOV);
+        long id = draft(w.a, "2026-11-23");
+        w.weekly.submit(w.a.getEmail(), id);
+        for (var who : List.of(w.admin, w.superAdmin, w.pm2, w.lead1)) {      // P1's PM is pm1: nobody else may decide
+            assertStatus(403, () -> w.review.approve(who.getEmail(), id, (long) w.store.recs.get(id).version));
+            assertStatus(403, () -> w.review.sendBack(who.getEmail(), id, (long) w.store.recs.get(id).version, "no"));
+        }
+        assertEquals("SUBMITTED", w.store.recs.get(id).state);
+        // they still read it
+        assertEquals(id, w.weekly.get(w.admin.getEmail(), id).id());
+        assertEquals(id, w.weekly.get(w.superAdmin.getEmail(), id).id());
+        // an Admin who is this project's PM decides it, and only for this project
+        w.p1.setPm(w.admin);
+        w.review.approve(w.admin.getEmail(), id, (long) w.store.recs.get(id).version);
+        assertEquals("APPROVED", w.store.recs.get(id).state);
+        assertTrue(w.store.events.stream().anyMatch(e -> e.startsWith("APPROVE:10:" + id + ":" + w.admin.getId() + ":pm")), w.store.events.toString());
+    }
+
+    @Test
+    void theBoardIsOnlyForAFilingPocAndAdminsGetNone() {
         w.at(FRI_27_NOV);
         var board = w.weekly.board(w.a.getEmail(), null);
         assertEquals(LocalDate.of(2026, 11, 23), board.thisWeekStart());
-        assertEquals(4, board.backWeeks());
         var strip = board.projects().get(0);
-        assertFalse(strip.adminOverride());
+        assertTrue(strip.canFile());
         assertEquals("due", strip.weeks().get(0).status());
         assertEquals(LocalDate.of(2026, 11, 23), strip.firstOwedWeek());
         assertStatus(403, () -> w.weekly.board(w.admin.getEmail(), null));
-        var adminBoard = w.weekly.board(w.admin.getEmail(), 10L);
-        assertTrue(adminBoard.projects().get(0).adminOverride());
+        assertStatus(403, () -> w.weekly.board(w.admin.getEmail(), 10L));
+        assertStatus(403, () -> w.weekly.board(w.superAdmin.getEmail(), 10L));
         assertStatus(403, () -> w.weekly.board(w.b.getEmail(), 10L));
     }
 

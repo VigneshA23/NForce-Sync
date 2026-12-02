@@ -77,7 +77,7 @@ public class StatusReportEscalationScheduler {
         Project project = projects.findById(s.projectId()).orElse(null);
         if (project == null) return false;
         AppUser pm = project.getPm();
-        if (!StatusReportPolicy.isActive(pm) || pm.getRole() != AppUser.Role.PM) {
+        if (!StatusReportPolicy.isActive(pm)) {   // the PM is per project, any system role
             noteSkip(s, ACTION_SKIPPED_NO_PM, "the project has no active Project Manager");
             return false;
         }
