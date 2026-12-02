@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
+import { downloadBlob, filenameFromResponse } from './reports';
+import { toExportError } from '../lib/exportError';
 import type { DailyBody } from '../lib/statusReport/dailyValidator';
 
 /**
@@ -10,9 +12,18 @@ import type { DailyBody } from '../lib/statusReport/dailyValidator';
 /** A report's state as the list and the counters name it. */
 export type ReportState = 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'SENT_BACK';
 
+/**
+ * The word for a report's place in the approval, worked out by the server: waiting for the Team Lead (PENDING_TL), waiting for the PM
+ * because the Team Lead filed it (PENDING_PM), waited past the limit so the PM may decide too (ESCALATED_PM), or REJECTED (sent back).
+ */
+export type Stage = 'DRAFT' | 'PENDING_TL' | 'PENDING_PM' | 'ESCALATED_PM' | 'APPROVED' | 'REJECTED';
+
+/** The counters: the four states, with ESCALATED split out of SUBMITTED (SUBMITTED then means waiting for the Team Lead). */
+export type CounterKey = ReportState | 'ESCALATED';
+
 /** A calendar day's status, exactly as DailyReportCalendar names it. */
 export type DayStatus =
-  | 'approved' | 'submitted' | 'draft' | 'sent_back' | 'previous_poc'
+  | 'approved' | 'submitted' | 'escalated' | 'draft' | 'sent_back' | 'previous_poc'
   | 'holiday' | 'weekend' | 'excused' | 'due' | 'missed';
 
 export interface DayDto {
@@ -45,8 +56,8 @@ export interface BoardDto {
   today: string;
   workingDay: boolean;
   projects: ProjectStripDto[];
-  /** The caller's own counters, keyed by state (DRAFT, SUBMITTED, APPROVED, SENT_BACK). */
-  counts: Partial<Record<ReportState, number>>;
+  /** The caller's own counters, keyed by DRAFT, SUBMITTED (waiting for the Team Lead), ESCALATED, APPROVED, SENT_BACK (rejected). */
+  counts: Partial<Record<CounterKey, number>>;
 }
 
 export interface ReportRowDto {
@@ -61,6 +72,14 @@ export interface ReportRowDto {
   title: string;
   updatedAt: string;
   editable: boolean;
+  /** Optional for older servers: without it the stage is worked out from the state (see stageOf). */
+  stage?: Stage;
+  /** Who must decide a pending report. */
+  approverName?: string | null;
+  /** Who approved or rejected it. */
+  decidedByName?: string | null;
+  /** The full comment of a rejection. */
+  reviewComment?: string | null;
 }
 
 export interface SaveResultDto {
@@ -149,6 +168,8 @@ export interface ReportDto {
   /** IANA id of the business zone the server's day rules use ("Asia/Kolkata"); optional for older servers. */
   businessZone?: string | null;
   updatedAt: string;
+  stage?: Stage;
+  approverName?: string | null;
 }
 
 /** One day rule the server refused (409 RULES) or warns about (rules-check). */
@@ -184,6 +205,47 @@ export function readRefusal(err: unknown): ServerRefusal {
     rules: asArray(d.rules),
     existingReportId: typeof d.existingReportId === 'number' ? d.existingReportId : null,
   };
+}
+
+/** One sprint of a project's sprint plan. */
+export interface SprintDto { number: number; startDate: string; endDate: string }
+
+/**
+ * What the form fills in by itself for a project the caller files for: who prepares it (the caller), who reviews it (the Team Lead,
+ * or the PM when the caller is the Team Lead) and the project's sprint plan. The server sets both names again on every save.
+ */
+export interface ReportContextDto {
+  projectId: number;
+  projectName: string;
+  preparedBy: string | null;
+  reviewedBy: string | null;
+  sprints: SprintDto[];
+}
+
+export const contextKey = (projectId: number) => ['status-report', 'context', projectId] as const;
+
+export async function fetchContext(projectId: number): Promise<ReportContextDto> {
+  return (await api.get<ReportContextDto>('/status-reports/context', { params: { projectId } })).data;
+}
+
+/** The names and sprint plan for the chosen project (nothing is asked until a project is chosen and the report can be edited). */
+export function useReportContext(projectId: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: contextKey(projectId ?? 0),
+    queryFn: () => fetchContext(projectId as number),
+    enabled: enabled && projectId !== null,
+    retry: retryUnlessForbidden,
+    staleTime: 60_000,
+  });
+}
+
+/**
+ * Downloads the saved report as an Excel file (the server makes it from the saved report, and applies the same read rules as
+ * opening it: a draft is private to its owner and the filing POC). Throws an ExportError whose message is the server's.
+ */
+export async function downloadReportExcel(id: number): Promise<void> {
+  const response = await api.get(`/status-reports/${id}/excel`, { responseType: 'blob' }).catch(async (err: unknown) => { throw await toExportError(err); });
+  downloadBlob(response.data as Blob, filenameFromResponse(response.headers['content-disposition'], `Daily-Report-${id}.xlsx`));
 }
 
 export const reportKey = (id: number) => ['status-report', 'report', id] as const;

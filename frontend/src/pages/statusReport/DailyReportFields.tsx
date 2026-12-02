@@ -1,6 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import {
-  BLOCKER_STATUSES, MAX_BLOCKER_ROWS, MAX_ITEM, MAX_LONG, MAX_PLAN_ITEMS, MAX_SHORT, MAX_TEST_ROWS, STATUSES,
+  BLOCKER_STATUSES, MAX_BLOCKER_ROWS, MAX_ITEM, MAX_LONG, MAX_PLAN_ITEMS, MAX_TEST_ROWS, STATUSES,
   S_BLOCKERS, S_DEFECTS, S_DETAILS, S_PLAN, S_SUMMARY, S_TESTS,
 } from '../../lib/statusReport/dailyValidator';
 import { btnNeutral, btnSm, fieldLabelStyle, fieldStyle, selectStyle, textareaStyle } from '../../lib/uiStyles';
@@ -26,6 +26,8 @@ export interface FieldsProps {
   projects: { projectId: number; projectName: string }[];
   projectLocked: boolean;
   projectName: string;
+  /** The project's sprint plan: typing a planned sprint number fills the sprint dates. */
+  sprintPlan?: { number: number; startDate: string; endDate: string }[];
 }
 
 const errStyle: React.CSSProperties = { marginTop: 4, fontSize: 12, color: 'var(--risk)' };
@@ -60,20 +62,26 @@ export function DailyReportFields(p: FieldsProps) {
   const { values: v, errorFor, onTouch, onEdit, disabled } = p;
   const set = (patch: Partial<FormValues>, path: string) => { onEdit(path); p.onChange({ ...v, ...patch }); };
 
-  const text = (path: string, key: keyof FormValues, label: string, opts: { hint?: string; type?: string; multiline?: boolean } = {}) => {
+  const text = (path: string, key: keyof FormValues, label: string, opts: { hint?: string; type?: string; multiline?: boolean; readOnly?: boolean } = {}) => {
     const error = errorFor(path);
     const id = fieldId(path);
     const common = {
       id, value: v[key] as string, disabled,
       'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `${id}-err` : undefined,
-      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set({ [key]: e.target.value } as Partial<FormValues>, path),
+      onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+        if (opts.readOnly) return;   // the server's to set (Prepared by / Reviewed by)
+        const value = e.target.value;
+        // Typing a sprint number that is in the project's plan fills the planned dates (they can still be changed).
+        const planned = key === 'sprint' ? p.sprintPlan?.find(s => String(s.number) === value.trim()) : undefined;
+        set(planned ? { sprint: value, sprintStart: planned.startDate, sprintEnd: planned.endDate } : ({ [key]: value } as Partial<FormValues>), path);
+      },
       onBlur: () => onTouch(path),
     };
     return (
       <Labelled path={path} label={label} hint={opts.hint} error={error}>
         {opts.multiline
           ? <textarea {...common} rows={4} className="nf-field" style={{ ...textareaStyle, ...invalidBorder(!!error) }} />
-          : <input {...common} type={opts.type ?? 'text'} className="nf-field" style={{ ...fieldStyle, ...invalidBorder(!!error) }} />}
+          : <input {...common} type={opts.type ?? 'text'} readOnly={opts.readOnly} aria-readonly={opts.readOnly ? true : undefined} className="nf-field" style={{ ...fieldStyle, ...invalidBorder(!!error), ...(opts.readOnly ? { opacity: 0.8, cursor: 'default' } : {}) }} />}
       </Labelled>
     );
   };
@@ -104,8 +112,8 @@ export function DailyReportFields(p: FieldsProps) {
           {text('details.sprintStart', 'sprintStart', 'Sprint start', { type: 'date' })}
           {text('details.sprintEnd', 'sprintEnd', 'Sprint end', { type: 'date' })}
           {text('details.date', 'date', 'Date', { type: 'date' })}
-          {text('details.preparedBy', 'preparedBy', 'Prepared by', { hint: `max ${MAX_SHORT}` })}
-          {text('details.reviewedBy', 'reviewedBy', 'Reviewed by', { hint: `max ${MAX_SHORT}` })}
+          {text('details.preparedBy', 'preparedBy', 'Prepared by', { hint: 'filled in automatically', readOnly: true })}
+          {text('details.reviewedBy', 'reviewedBy', 'Reviewed by', { hint: 'filled in automatically', readOnly: true })}
           <Labelled path="details.status" label="Today's status" error={statusError}>
             <select
               id={fieldId('details.status')} value={v.status} disabled={disabled} className="nf-field"

@@ -1,4 +1,4 @@
-import type { DayStatus, ReportState } from '../../api/statusReport';
+import type { CounterKey, DayStatus, ReportState, Stage } from '../../api/statusReport';
 import { formatDate } from '../../lib/date';
 
 /**
@@ -11,9 +11,10 @@ export const PREVIOUS_POC_TEXT = 'Filed by a previous POC, file again';
 
 export const DAY_LABEL: Record<DayStatus, string> = {
   approved: 'Approved',
-  submitted: 'Waiting for approval',
+  submitted: 'Pending TL approval',
+  escalated: 'Escalated to PM',
   draft: 'Draft',
-  sent_back: 'Sent back',
+  sent_back: 'Rejected',
   previous_poc: PREVIOUS_POC_TEXT,
   holiday: 'Holiday',
   weekend: 'Weekend',
@@ -25,13 +26,14 @@ export const DAY_LABEL: Record<DayStatus, string> = {
 /** The shorter words that fit inside a day cell; the full label is always in the cell's title and accessible name. */
 export const DAY_SHORT: Record<DayStatus, string> = {
   ...DAY_LABEL,
-  submitted: 'Waiting',
+  submitted: 'Pending',
+  escalated: 'Escalated',
   previous_poc: 'Previous POC',
 };
 
 /** The order the legend lists them in. */
 export const DAY_ORDER: DayStatus[] = [
-  'approved', 'submitted', 'draft', 'sent_back', 'missed', 'due', 'excused', 'weekend', 'holiday', 'previous_poc',
+  'approved', 'submitted', 'escalated', 'draft', 'sent_back', 'missed', 'due', 'excused', 'weekend', 'holiday', 'previous_poc',
 ];
 
 export interface DayColors { background: string; color: string; border: string }
@@ -39,6 +41,7 @@ export interface DayColors { background: string; color: string; border: string }
 export const DAY_COLORS: Record<DayStatus, DayColors> = {
   approved:     { background: 'var(--day-approved-bg)', color: 'var(--day-approved-text)', border: 'transparent' },
   submitted:    { background: 'var(--day-pending-bg)',  color: 'var(--day-pending-text)',  border: 'transparent' },
+  escalated:    { background: 'var(--day-pending-bg)',  color: 'var(--day-pending-text)',  border: 'var(--warn)' },
   draft:        { background: 'var(--raised2)',         color: 'var(--txt)',               border: 'var(--line2)' },
   sent_back:    { background: 'var(--day-rejected-bg)', color: 'var(--day-rejected-text)', border: 'transparent' },
   previous_poc: { background: 'var(--day-rejected-bg)', color: 'var(--day-rejected-text)', border: 'var(--warn)' },
@@ -63,8 +66,54 @@ export const STATE_COLOR: Record<ReportState, string> = {
   SENT_BACK: 'var(--warn)',
 };
 
-/** The four counters, in the order shown. */
-export const COUNTER_ORDER: ReportState[] = ['DRAFT', 'SUBMITTED', 'APPROVED', 'SENT_BACK'];
+/** The counters, in the order shown. SUBMITTED here means waiting for the Team Lead; an escalated report is counted as ESCALATED. */
+export const COUNTER_ORDER: CounterKey[] = ['DRAFT', 'SUBMITTED', 'ESCALATED', 'APPROVED', 'SENT_BACK'];
+
+export const COUNTER_LABEL: Record<CounterKey, string> = {
+  DRAFT: 'Draft',
+  SUBMITTED: 'Pending TL approval',
+  ESCALATED: 'Escalated to PM',
+  APPROVED: 'Approved',
+  SENT_BACK: 'Rejected',
+};
+
+export const COUNTER_COLOR: Record<CounterKey, string> = {
+  DRAFT: 'var(--txt-mut)',
+  SUBMITTED: 'var(--info)',
+  ESCALATED: 'var(--warn)',
+  APPROVED: 'var(--ok)',
+  SENT_BACK: 'var(--risk)',
+};
+
+/** The words a person sees for where a report is in the approval (every one also carries its colour, never colour alone). */
+export const STAGE_LABEL: Record<Stage, string> = {
+  DRAFT: 'Draft',
+  PENDING_TL: 'Pending TL approval',
+  PENDING_PM: 'Pending PM approval',
+  ESCALATED_PM: 'Escalated to PM',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+};
+
+export const STAGE_COLOR: Record<Stage, string> = {
+  DRAFT: 'var(--txt-mut)',
+  PENDING_TL: 'var(--info)',
+  PENDING_PM: 'var(--info)',
+  ESCALATED_PM: 'var(--warn)',
+  APPROVED: 'var(--ok)',
+  REJECTED: 'var(--risk)',
+};
+
+/** The stage the server sent, or (an older server) the nearest one worked out from the state. */
+export function stageOf(r: { state: ReportState; stage?: Stage }): Stage {
+  if (r.stage) return r.stage;
+  switch (r.state) {
+    case 'APPROVED': return 'APPROVED';
+    case 'SENT_BACK': return 'REJECTED';
+    case 'SUBMITTED': return 'PENDING_TL';
+    default: return 'DRAFT';
+  }
+}
 
 /** A day of a yyyy-MM-dd string without going through Date (no timezone shift): "2026-11-05" -> "5". */
 export function dayOfMonth(iso: string): string {

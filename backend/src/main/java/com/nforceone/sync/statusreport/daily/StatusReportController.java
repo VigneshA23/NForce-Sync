@@ -1,11 +1,15 @@
 package com.nforceone.sync.statusreport.daily;
 
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.Board;
+import com.nforceone.sync.statusreport.daily.DailyReportDtos.Context;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.Report;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.ReportRow;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.RulesCheck;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.SaveResult;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -47,6 +51,23 @@ public class StatusReportController {
     @GetMapping
     public List<ReportRow> list(@RequestParam(required = false) Long projectId, @RequestParam(required = false) String q) {
         return service.list(email(), projectId, q);
+    }
+
+    /** What the form fills in by itself for a project the caller files for: Prepared by, Reviewed by and the sprint plan. */
+    @GetMapping("/context")
+    public Context context(@RequestParam Long projectId) {
+        return service.context(email(), projectId);
+    }
+
+    /** The report as an Excel file (same read rules as opening it: a draft is private to its owner and the filing POC). */
+    @GetMapping("/{id}/excel")
+    public ResponseEntity<byte[]> excel(@PathVariable long id) {
+        DailyReportDtos.ExcelFile f = service.excel(email(), id);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(f.filename()).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.parseMediaType(DailyReportExcel.XLSX_TYPE))
+                .body(f.bytes());
     }
 
     @GetMapping("/{id}")

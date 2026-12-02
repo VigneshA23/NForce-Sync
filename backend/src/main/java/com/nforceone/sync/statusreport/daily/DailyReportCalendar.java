@@ -37,7 +37,9 @@ public final class DailyReportCalendar {
     public static final String PREVIOUS_POC_NOTE = "Filed by a previous POC, file again";
 
     /** A live report as the calendar sees it. */
-    public record Filed(long id, String state, long ownerId) {}
+    public record Filed(long id, String state, long ownerId, boolean escalated) {
+        public Filed(long id, String state, long ownerId) { this(id, state, ownerId, false); }
+    }
 
     public record Day(LocalDate date, String weekday, String status, Long reportId, boolean orphaned, String note) {}
 
@@ -97,7 +99,7 @@ public final class DailyReportCalendar {
         String weekday = d.getDayOfWeek().name().substring(0, 1) + d.getDayOfWeek().name().substring(1, 3).toLowerCase(Locale.ROOT);
         if (f != null) {
             if (isOrphan(f, pocId)) return new Day(d, weekday, "previous_poc", f.id(), true, PREVIOUS_POC_NOTE);
-            return new Day(d, weekday, stateName(f.state()), f.id(), false, null);
+            return new Day(d, weekday, stateName(f), f.id(), false, null);
         }
         if (holidays.contains(d)) return new Day(d, weekday, "holiday", null, false, null);
         if (isWeekend(d)) return new Day(d, weekday, "weekend", null, false, null);
@@ -105,10 +107,11 @@ public final class DailyReportCalendar {
         return new Day(d, weekday, d.equals(today) ? "due" : "missed", null, false, null);
     }
 
-    private static String stateName(String state) {
-        return switch (state) {
+    /** A submitted report that has waited past the limit for its Team Lead is "escalated": it is now with the PM too. */
+    private static String stateName(Filed f) {
+        return switch (f.state()) {
             case "APPROVED" -> "approved";
-            case "SUBMITTED" -> "submitted";
+            case "SUBMITTED" -> f.escalated() ? "escalated" : "submitted";
             case "SENT_BACK" -> "sent_back";
             default -> "draft";
         };

@@ -62,6 +62,7 @@ export const PM_OPENABLE_LINK_TYPES: readonly string[] = [
   'STATUS_REPORT_SUBMITTED',          // a report on your project awaits your approval (link /report-review?report=ID)
   'STATUS_REPORT_APPROVED',           // a report you filed was approved (link /status-report?report=ID; a PM can be the POC)
   'STATUS_REPORT_SENT_BACK',          // a report you filed was sent back with a comment (same link)
+  'STATUS_REPORT_ESCALATED',          // a report on your project waited 48h for its Team Lead and now needs your decision (link /report-review?report=ID)
 ];
 
 export function canOpenNotificationLink(role: string | undefined, type: string): boolean {

@@ -32,7 +32,45 @@ final class InMemoryStatusReportStore implements StatusReportStore {
         String hash;
         Long decidedBy;
         String reviewComment;
+        Long approverId;
+        Instant escalatedAt;
+        Instant submittedAt;
     }
+
+    int slaHours = 48;
+    final Map<Long, List<DailyReportDtos.Sprint>> sprints = new HashMap<>();
+
+    @Override public List<DailyReportDtos.Sprint> sprintPlan(long projectId) { return sprints.getOrDefault(projectId, List.of()); }
+
+    /** Pretends the report was submitted at this moment (the in-memory store has no clock of its own). */
+    void submittedAt(long id, Instant at) { recs.get(id).submittedAt = at; }
+
+    @Override public boolean hasEvent(long reportId, String action) {
+        return events.stream().anyMatch(e -> e.startsWith(action + ":") && e.split(":")[2].equals(String.valueOf(reportId)));
+    }
+
+    @Override public int escalationSlaHours() { return slaHours; }
+
+    @Override
+    public List<Stale> staleForEscalation(Instant cutoff) {
+        List<Stale> out = new ArrayList<>();
+        for (Rec r : recs.values()) {
+            if (!r.state.equals("SUBMITTED") || r.superseded || r.escalatedAt != null || r.submittedAt == null || r.submittedAt.isAfter(cutoff)) continue;
+            out.add(new Stale(r.id, r.projectId, r.ownerId, userNames.getOrDefault(r.ownerId, "User " + r.ownerId), r.title, r.approverId));
+        }
+        return out;
+    }
+
+    @Override
+    public boolean markEscalated(long id, long escalatedToId) {
+        Rec r = recs.get(id);
+        if (r == null || !r.state.equals("SUBMITTED") || r.superseded || r.escalatedAt != null) return false;
+        r.escalatedAt = Instant.parse("2026-11-28T05:00:00Z");
+        return true;
+    }
+
+    /** What the 48-hour job does to a stale report: marks it escalated so the PM may decide it too. */
+    void escalate(long id) { recs.get(id).escalatedAt = Instant.parse("2026-11-28T05:00:00Z"); }
 
     final Map<Long, Rec> recs = new LinkedHashMap<>();
     final Map<Long, String> projectNames = new HashMap<>();
@@ -69,7 +107,7 @@ final class InMemoryStatusReportStore implements StatusReportStore {
                 b.status(), b.summary(), b.scope(), b.devSummary(), b.qaSummary(), b.tests(), b.defects(), b.blockers(), b.plan(), (long) r.version);
         return new StoredReport(r.id, r.projectId, projectNames.getOrDefault(r.projectId, "P" + r.projectId), r.ownerId,
                 userNames.getOrDefault(r.ownerId, "User " + r.ownerId), r.state, r.period, r.title, r.version, r.superseded, withVersion,
-                r.decidedBy, r.reviewComment, null, null, Instant.EPOCH, Instant.EPOCH);
+                r.decidedBy, r.reviewComment, null, null, Instant.EPOCH, Instant.EPOCH, r.approverId, r.escalatedAt);
     }
 
     @Override public Optional<StoredReport> find(long id) { return Optional.ofNullable(recs.get(id)).map(this::view); }
@@ -93,10 +131,10 @@ final class InMemoryStatusReportStore implements StatusReportStore {
     }
 
     @Override
-    public boolean markSubmitted(long id, int expectedVersion) {
+    public boolean markSubmitted(long id, int expectedVersion, Long approverId) {
         Rec r = recs.get(id);
         if (r == null || r.version != expectedVersion || r.superseded || !(r.state.equals("DRAFT") || r.state.equals("SENT_BACK"))) return false;
-        r.state = "SUBMITTED"; r.version++; r.decidedBy = null; r.reviewComment = null;
+        r.state = "SUBMITTED"; r.version++; r.decidedBy = null; r.reviewComment = null; r.approverId = approverId; r.escalatedAt = null;
         return true;
     }
 
@@ -121,7 +159,7 @@ final class InMemoryStatusReportStore implements StatusReportStore {
             String un = userNames.getOrDefault(r.ownerId, "User " + r.ownerId);
             String q = query == null ? "" : query.toLowerCase();
             if (!q.isBlank() && !((r.title == null ? "" : r.title).toLowerCase().contains(q) || pn.toLowerCase().contains(q) || un.toLowerCase().contains(q))) continue;
-            out.add(new Row(r.id, r.projectId, pn, r.ownerId, un, r.state, r.period, r.title, Instant.EPOCH));
+            out.add(new Row(r.id, r.projectId, pn, r.ownerId, un, r.state, r.period, r.title, Instant.EPOCH, r.approverId, r.escalatedAt, null, null));
         }
         out.sort((x, y) -> (x.state().equals("SUBMITTED") ? 0 : 1) - (y.state().equals("SUBMITTED") ? 0 : 1));
         return out;
@@ -163,7 +201,7 @@ final class InMemoryStatusReportStore implements StatusReportStore {
     @Override
     public Optional<DailyReportCalendar.Filed> liveHolder(long projectId, LocalDate date, Long excludeId) {
         return recs.values().stream().filter(r -> r.projectId == projectId && date.equals(r.period) && !r.superseded && (excludeId == null || r.id != excludeId))
-                .findFirst().map(r -> new DailyReportCalendar.Filed(r.id, r.state, r.ownerId));
+                .findFirst().map(r -> new DailyReportCalendar.Filed(r.id, r.state, r.ownerId, r.escalatedAt != null));
     }
 
     @Override
@@ -171,7 +209,7 @@ final class InMemoryStatusReportStore implements StatusReportStore {
         Map<LocalDate, DailyReportCalendar.Filed> out = new HashMap<>();
         for (Rec r : recs.values()) {
             if (r.projectId == projectId && !r.superseded && r.period != null && !r.period.isBefore(from) && !r.period.isAfter(to)) {
-                out.put(r.period, new DailyReportCalendar.Filed(r.id, r.state, r.ownerId));
+                out.put(r.period, new DailyReportCalendar.Filed(r.id, r.state, r.ownerId, r.escalatedAt != null));
             }
         }
         return out;
@@ -193,7 +231,8 @@ final class InMemoryStatusReportStore implements StatusReportStore {
             if (projectFilter != null && r.projectId != projectFilter) continue;
             String pn = projectNames.getOrDefault(r.projectId, "P" + r.projectId);
             if (query != null && !query.isBlank() && !((r.title == null ? "" : r.title).toLowerCase().contains(query.toLowerCase()) || pn.toLowerCase().contains(query.toLowerCase()))) continue;
-            out.add(new Row(r.id, r.projectId, pn, r.ownerId, userNames.getOrDefault(r.ownerId, "User " + r.ownerId), r.state, r.period, r.title, Instant.EPOCH));
+            out.add(new Row(r.id, r.projectId, pn, r.ownerId, userNames.getOrDefault(r.ownerId, "User " + r.ownerId), r.state, r.period, r.title, Instant.EPOCH, r.approverId, r.escalatedAt,
+                    r.decidedBy == null ? null : userNames.get(r.decidedBy), r.reviewComment));
         }
         return out;
     }
@@ -201,8 +240,11 @@ final class InMemoryStatusReportStore implements StatusReportStore {
     @Override
     public Map<String, Integer> counts(long ownerId, Long projectFilter) {
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (String s : new String[]{"DRAFT", "SUBMITTED", "APPROVED", "SENT_BACK"}) out.put(s, 0);
-        for (Rec r : recs.values()) if (r.ownerId == ownerId && !r.superseded && (projectFilter == null || r.projectId == projectFilter)) out.merge(r.state, 1, Integer::sum);
+        for (String s : new String[]{"DRAFT", "SUBMITTED", "ESCALATED", "APPROVED", "SENT_BACK"}) out.put(s, 0);
+        for (Rec r : recs.values()) {
+            if (r.ownerId != ownerId || r.superseded || (projectFilter != null && r.projectId != projectFilter)) continue;
+            out.merge("SUBMITTED".equals(r.state) && r.escalatedAt != null ? "ESCALATED" : r.state, 1, Integer::sum);
+        }
         return out;
     }
 

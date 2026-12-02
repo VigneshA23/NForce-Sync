@@ -10,14 +10,14 @@ import { extractError } from '../../lib/extractError';
 import { useUnsavedChangesGuard } from '../../lib/useUnsavedChangesGuard';
 import { btnNeutral, btnPrimary, btnSecondary, statusPillStyle } from '../../lib/uiStyles';
 import {
-  BOARD_KEY, checkRules, copyReport, createReport, httpStatusOf, readRefusal, submitReport, updateReport, useReport, useStatusReportBoard,
+  BOARD_KEY, checkRules, copyReport, createReport, httpStatusOf, downloadReportExcel, readRefusal, submitReport, updateReport, useReport, useReportContext, useStatusReportBoard,
   type ReportDto, type RuleIssueDto,
 } from '../../api/statusReport';
 import { groupBySection, parseDate, validate, type DailyIssue } from '../../lib/statusReport/dailyValidator';
 import { DailyReportFields } from './DailyReportFields';
 import { ReportPreview } from './ReportPreview';
 import { bodyFromValues, emptyValues, fieldId, fingerprint, valuesFromBody, type FormValues } from './reportForm';
-import { STATE_COLOR, STATE_LABEL } from './statusReportUi';
+import { STAGE_COLOR, STAGE_LABEL, stageOf } from './statusReportUi';
 
 type Banner = { kind: 'error' | 'ok'; text: string; link?: { to: string; label: string }; action?: { label: string; run: () => void } } | null;
 
@@ -138,7 +138,7 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
   const location = useLocation();
   const qc = useQueryClient();
 
-  const [values, setValues] = useState<FormValues>(initial);
+  const [typed, setValues] = useState<FormValues>(initial);
   const [baseline, setBaseline] = useState(() => fingerprint(initial));
   const [savedId, setSavedId] = useState<number | null>(reportId);
   const [version, setVersion] = useState(report?.version ?? 0);
@@ -159,8 +159,26 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
   const firstRender = useRef(true);
 
   const canEdit = (report === null || report.editable) && forbidden === null;
+  // Prepared by and Reviewed by (and the sprint plan) come from the server for the chosen project; the person never types them.
+  const context = useReportContext(typed.projectId ? Number(typed.projectId) : null, canEdit).data;
+  const values = useMemo<FormValues>(
+    () => (canEdit && context && String(context.projectId) === typed.projectId
+      ? { ...typed, preparedBy: context.preparedBy ?? '', reviewedBy: context.reviewedBy ?? '' } : typed),
+    [typed, context, canEdit]);
   const dirty = canEdit && fingerprint(values) !== baseline;
   const { dialog: leaveDialog } = useUnsavedChangesGuard(dirty);
+  const [downloading, setDownloading] = useState(false);
+  async function downloadExcel(): Promise<void> {
+    if (savedId === null) return;
+    setDownloading(true);
+    try {
+      await downloadReportExcel(savedId);
+    } catch (err) {
+      setBanner({ kind: 'error', text: err instanceof Error && err.message ? err.message : 'Could not download the Excel file.' });
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   const projectName = report?.projectName ?? projects.find(p => String(p.projectId) === values.projectId)?.projectName ?? '';
 
@@ -327,7 +345,7 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
         icon={ClipboardList}
         meta={report ? (
           <span style={{ display: 'inline-flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <span style={statusPillStyle(STATE_COLOR[report.state])}>{STATE_LABEL[report.state]}</span>
+            <span style={statusPillStyle(STAGE_COLOR[stageOf(report)])}>{STAGE_LABEL[stageOf(report)]}</span>
             <span>Filed by {report.ownedByMe ? 'you' : report.ownerName}</span>
           </span>
         ) : undefined}
@@ -354,7 +372,7 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
         )}
         {reviewComment && report && (
           <div role="note" style={noticeStyle('var(--warn)')}>
-            <div style={{ fontWeight: 600, marginBottom: 4 }}>{report.state === 'SENT_BACK' ? 'Sent back with this comment' : "Reviewer's comment"}</div>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>{report.state === 'SENT_BACK' ? 'Rejected with this comment' : "Reviewer's comment"}</div>
             <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{reviewComment}</div>
           </div>
         )}
@@ -412,7 +430,7 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
             <h2 ref={headingRef} tabIndex={-1} className="sr-only">Edit the report</h2>
             <DailyReportFields
               values={values} onChange={setValues} errorFor={errorFor} onTouch={onTouch} onEdit={onEdit} disabled={disabled}
-              projects={projects} projectLocked={savedId !== null} projectName={projectName}
+              projects={projects} projectLocked={savedId !== null} projectName={projectName} sprintPlan={context?.sprints ?? []}
             />
           </div>
         )}
@@ -423,7 +441,19 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
             {view === 'edit'
               ? <button type="button" className="nf-btn nf-btn--neutral" style={btnNeutral} disabled={busy} onClick={() => setView('preview')}>Review &amp; preview</button>
               : <button type="button" className="nf-btn nf-btn--neutral" style={btnNeutral} disabled={busy} onClick={() => setView('edit')}>Back to edit</button>}
-            <button type="button" className="nf-btn nf-btn--primary" style={btnPrimary} disabled={busy} onClick={askToSubmit}>Submit for approval</button>
+            <button type="button" className="nf-btn nf-btn--primary" style={btnPrimary} disabled={busy} onClick={askToSubmit}>{report?.state === 'SENT_BACK' ? 'Resubmit for approval' : 'Submit for approval'}</button>
+            {savedId !== null && (
+              <button
+                type="button" className="nf-btn nf-btn--neutral" style={btnNeutral} disabled={busy || downloading || dirty}
+                title={dirty ? 'Save the draft first: the Excel file is made from the saved report.' : undefined} onClick={() => void downloadExcel()}
+              >Download Excel</button>
+            )}
+          </div>
+        )}
+
+        {!canEdit && forbidden === null && savedId !== null && (
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="nf-btn nf-btn--neutral" style={btnNeutral} disabled={downloading} onClick={() => void downloadExcel()}>Download Excel</button>
           </div>
         )}
       </div>

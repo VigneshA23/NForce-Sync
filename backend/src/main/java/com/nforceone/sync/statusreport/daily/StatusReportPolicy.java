@@ -18,15 +18,17 @@ import org.springframework.web.server.ResponseStatusException;
  * Admin or Super Admin who is not the POC gets 403. Anything else is 403 too.
  *
  * <h3>Reading one report</h3>
- * An ACTIVE person may read a report when they are its OWNER (an old POC keeps seeing what they filed), the project's current
+ * A DRAFT is private: only its OWNER and the project's current valid filing POC may read it (a new POC can pick up what a previous POC
+ * left). The Team Lead, the PM, Admins and Super Admins never see a draft, even by its id; the service answers them as if it did not
+ * exist. Everything else, once the report has been submitted: an ACTIVE person may read a report when they are its OWNER (an old POC keeps seeing what they filed), the project's current
  * valid filing POC, the project's PM (role PM and {@code project.pm_id}), an Admin or Super Admin, or the project's Team Lead.
  * Everybody else - another project's employee, another project's PM, another project's lead - is refused with a 403 that says
  * nothing about the report.
  *
  * <h3>Deciding (approve / send back)</h3>
- * The project's PM (role PM AND {@code project.pm_id}, active), or an Admin or Super Admin (active). NEVER the report's owner,
- * whatever their role. Deciding does not depend on POC validity, so a report that is pending when the POC changes can still be
- * approved or sent back.
+ * The approver fixed at submit time (the project's Team Lead, or the PM when the POC is the Team Lead), and the project's PM once
+ * the report has escalated. Admins and Super Admins only view. NEVER the report's owner, whatever their role. Deciding does not
+ * depend on POC validity, so a report that is pending when the POC changes can still be approved or sent back.
  *
  * <p>Reads lazy associations (project.pm): call inside a transaction.
  */
@@ -79,22 +81,60 @@ public class StatusReportPolicy {
                 || leads.leadsThisProject(actor.getId(), project.getId());
     }
 
+    /**
+     * Reading a report whose state is known. A DRAFT is readable only by its owner and the project's current filing POC; any other
+     * state follows {@link #canRead(AppUser, Project, long)}.
+     */
+    public boolean canRead(AppUser actor, Project project, long ownerId, String state) {
+        if (!"DRAFT".equals(state)) return canRead(actor, project, ownerId);
+        return isActive(actor) && (actor.getId().equals(ownerId) || isFilingPoc(actor, project));
+    }
+
     public void requireCanRead(AppUser actor, Project project, long ownerId) {
         if (!canRead(actor, project, ownerId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, CANNOT_SEE);
     }
 
-    /** Item 11: the project's active PM, or an active Admin / Super Admin; never the owner. */
-    public boolean canDecide(AppUser actor, Project project, long ownerId) {
+    /**
+     * Who must decide a report that is being submitted, fixed at submit time: the project's Team Lead, or the project's PM when the
+     * submitter is the Team Lead (nobody approves their own report) or the project has no usable Team Lead. A TL can never also be
+     * the PM, so there is always somebody. Null only when the project has neither (the caller must refuse the submit).
+     */
+    public AppUser approverFor(Project project, long ownerId) {
+        AppUser lead = project.getLead();
+        if (isActive(lead) && lead.getId() != ownerId) return lead;
+        AppUser pm = project.getPm();
+        if (isActive(pm) && pm.getId() != ownerId) return pm;
+        return null;
+    }
+
+    /**
+     * May this person approve or send back the report?
+     * <ul>
+     *   <li>Never the report's owner, never an inactive person, and never an Admin or Super Admin (they only view).</li>
+     *   <li>The stored approver (the Team Lead, or the PM when the report was routed to them), always.</li>
+     *   <li>The project's PM once the report has escalated (48 hours without a decision), alongside the Team Lead; the first
+     *       decision wins and the other gets a 409 from the state / version guard.</li>
+     *   <li>A report submitted before V123 has no stored approver: then the project's current Team Lead or PM may decide it, so
+     *       old pending reports are not stranded.</li>
+     * </ul>
+     */
+    public boolean canDecide(AppUser actor, Project project, long ownerId, Long approverId, boolean escalated) {
         if (!isActive(actor) || actor.getId().equals(ownerId)) return false;
-        return isProjectPm(actor, project) || isAdminGroup(actor);
+        if (approverId == null) return leadsProject(actor, project) || isProjectPm(actor, project);
+        if (actor.getId().equals(approverId)) return true;
+        return escalated && isProjectPm(actor, project);
     }
 
-    /** The capacity a decision or excuse is recorded in: {@code pm} for the project's own PM, {@code admin_override} for an Admin / Super Admin. */
+    private boolean leadsProject(AppUser actor, Project project) {
+        return project.getLead() != null && project.getLead().getId().equals(actor.getId());
+    }
+
+    /** The capacity a decision is recorded in: {@code tl} for the project's Team Lead, {@code pm} for its PM. */
     public String capacity(AppUser actor, Project project) {
-        return isProjectPm(actor, project) ? "pm" : "admin_override";
+        return leadsProject(actor, project) ? "tl" : "pm";
     }
 
-    public void requireCanDecide(AppUser actor, Project project, long ownerId) {
-        if (!canDecide(actor, project, ownerId)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, CANNOT_DECIDE);
+    public void requireCanDecide(AppUser actor, Project project, long ownerId, Long approverId, boolean escalated) {
+        if (!canDecide(actor, project, ownerId, approverId, escalated)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, CANNOT_DECIDE);
     }
 }

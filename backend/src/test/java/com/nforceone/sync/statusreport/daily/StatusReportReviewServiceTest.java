@@ -46,27 +46,27 @@ class StatusReportReviewServiceTest {
     /* ------------------------------------------------------------------------------------------------ happy path */
 
     @Test
-    void theProjectsPmApprovesAndAnAdminSendsBackAndEachWritesAnEventWithItsCapacityAndANotice() {
+    void theTeamLeadApprovesAndSendsBackAndEachWritesAnEventWithItsCapacityAndANotice() {
         long first = submitted("2026-11-23");
         long second = submitted("2026-11-24");
         w.published.clear();
 
-        w.review.approve(w.pm1.getEmail(), first, (long) version(first));
+        w.review.approve(w.lead1.getEmail(), first, (long) version(first));
         assertEquals("APPROVED", state(first));
-        assertEquals(w.pm1.getId(), w.store.recs.get(first).decidedBy);
+        assertEquals(w.lead1.getId(), w.store.recs.get(first).decidedBy);
         assertEquals(1 + 1, version(first));
-        assertTrue(w.store.events.contains("APPROVE:10:" + first + ":" + w.pm1.getId() + ":pm:Daily - P1 - 2026-11-23"));
+        assertTrue(w.store.events.contains("APPROVE:10:" + first + ":" + w.lead1.getId() + ":tl:Daily - P1 - 2026-11-23"));
 
-        w.review.sendBack(w.admin.getEmail(), second, (long) version(second), "  Add the failed test ids.  ");
+        w.review.sendBack(w.lead1.getEmail(), second, (long) version(second), "  Add the failed test ids.  ");
         assertEquals("SENT_BACK", state(second));
         assertEquals("Add the failed test ids.", w.store.recs.get(second).reviewComment);
-        assertTrue(w.store.events.contains("SEND_BACK:10:" + second + ":" + w.admin.getId() + ":admin_override:Add the failed test ids."));
+        assertTrue(w.store.events.contains("SEND_BACK:10:" + second + ":" + w.lead1.getId() + ":tl:Add the failed test ids."));
 
         List<StatusReportNotice> n = notices();
         assertEquals(2, n.size());
         assertEquals(StatusReportNotice.Kind.APPROVED, n.get(0).kind());
         assertEquals(w.a.getId(), n.get(0).ownerId());
-        assertEquals(w.pm1.getId(), n.get(0).actorId());
+        assertEquals(w.lead1.getId(), n.get(0).actorId());
         assertEquals(StatusReportNotice.Kind.SENT_BACK, n.get(1).kind());
         assertEquals("Add the failed test ids.", n.get(1).comment());
     }
@@ -109,26 +109,84 @@ class StatusReportReviewServiceTest {
     void theReportCarriesWhoDecidedItOnceItIsDecided_andNobodyBefore() {
         long id = submitted("2026-11-23");
         assertEquals(null, w.service.get(w.a.getEmail(), id).decidedByName());      // still waiting: nobody has decided
-        w.review.sendBack(w.pm1.getEmail(), id, (long) version(id), "Add the failed test ids.");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Add the failed test ids.");
         var sentBack = w.service.get(w.a.getEmail(), id);
-        assertEquals(w.pm1.getFullName(), sentBack.decidedByName());
+        assertEquals(w.lead1.getFullName(), sentBack.decidedByName());
         assertEquals("Add the failed test ids.", sentBack.reviewComment());
     }
+
     @Test
-    void onlyTheProjectsPmAndAdminsDecideAndATeamLeadOnlyReads() {
+    void theTeamLeadDecidesAndAdminsAndSuperAdminsOnlyView() {
         long id = submitted("2026-11-23");
-        for (AppUser no : new AppUser[]{w.b, w.pm2, w.lead1, w.lead2, w.a}) {
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId); // fixed at submit
+        // not the PM before escalation, not another project's people, not an Admin or Super Admin, not the owner
+        for (AppUser no : new AppUser[]{w.b, w.pm1, w.pm2, w.lead2, w.a, w.admin, w.superAdmin}) {
             assertStatus(403, () -> w.review.approve(no.getEmail(), id, (long) version(id)));
             assertStatus(403, () -> w.review.sendBack(no.getEmail(), id, (long) version(id), "x"));
         }
-        // a Team Lead can read the report (LeadAccessService) but never decide it
-        assertEquals("Daily - P1 - 2026-11-23", w.service.get(w.lead1.getEmail(), id).title());
-        w.pm1.setStatus(AppUser.Status.INACTIVE);
-        assertStatus(403, () -> w.review.approve(w.pm1.getEmail(), id, (long) version(id)));
-        w.pm1.setStatus(AppUser.Status.ACTIVE);
+        // admins still see it
+        assertEquals("Daily - P1 - 2026-11-23", w.service.get(w.admin.getEmail(), id).title());
+        assertEquals("Daily - P1 - 2026-11-23", w.service.get(w.superAdmin.getEmail(), id).title());
+        // an inactive Team Lead cannot decide
+        w.lead1.setStatus(AppUser.Status.INACTIVE);
+        assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), id, (long) version(id)));
+        w.lead1.setStatus(AppUser.Status.ACTIVE);
         assertEquals("SUBMITTED", state(id));
-        w.review.approve(w.superAdmin.getEmail(), id, (long) version(id)); // an Admin / Super Admin may
+        w.review.approve(w.lead1.getEmail(), id, (long) version(id));
         assertEquals("APPROVED", state(id));
+    }
+
+    @Test
+    void theProjectsPmMayDecideOnceTheReportHasEscalated_andAnAdminStillNever() {
+        long id = submitted("2026-11-23");
+        assertStatus(403, () -> w.review.approve(w.pm1.getEmail(), id, (long) version(id)));
+        w.store.escalate(id);
+        assertStatus(403, () -> w.review.approve(w.pm2.getEmail(), id, (long) version(id)));   // another project's PM
+        assertStatus(403, () -> w.review.approve(w.admin.getEmail(), id, (long) version(id)));
+        w.review.sendBack(w.pm1.getEmail(), id, (long) version(id), "Needs the test ids");
+        assertEquals("SENT_BACK", state(id));
+        assertEquals(w.pm1.getId(), w.store.recs.get(id).decidedBy);
+        assertTrue(w.store.events.stream().anyMatch(e -> e.startsWith("SEND_BACK:10:" + id + ":" + w.pm1.getId() + ":pm:")));
+        // the Team Lead is also still allowed after escalation, and the first decision wins (the second is a 409)
+        w.store.excuse(10, java.time.LocalDate.of(2026, 11, 23)); // 23 Nov was sent back, so excuse it to let the 24th be filed
+        long second = submitted("2026-11-24");
+        w.store.escalate(second);
+        long v = version(second);
+        w.review.approve(w.pm1.getEmail(), second, v);
+        assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.lead1.getEmail(), second, v + 1)).getCode());
+    }
+
+    @Test
+    void theApproverIsFixedAtSubmitSoALaterTeamLeadChangeDoesNotMoveAPendingReport() {
+        long id = submitted("2026-11-23");
+        w.p1.setLead(w.b);                                             // the project gets a new Team Lead after the submit
+        assertStatus(403, () -> w.review.approve(w.b.getEmail(), id, (long) version(id)));
+        w.review.approve(w.lead1.getEmail(), id, (long) version(id));   // the original approver still decides it
+        assertEquals("APPROVED", state(id));
+    }
+
+    @Test
+    void aPocWhoIsAlsoTheTeamLeadRoutesTheReportToThePm() {
+        w.setPoc(w.p1, w.lead1);
+        w.allocate(w.p1, w.lead1);
+        long id = w.service.create(w.lead1.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
+        w.service.submit(w.lead1.getEmail(), id);
+        assertEquals(w.pm1.getId(), w.store.recs.get(id).approverId);
+        assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), id, (long) version(id)));   // nobody approves their own report
+        w.review.approve(w.pm1.getEmail(), id, (long) version(id));
+        assertEquals("APPROVED", state(id));
+    }
+
+    @Test
+    void aResubmitAfterASendBackStartsAgainAndClearsTheEscalation() {
+        long id = submitted("2026-11-23");
+        w.store.escalate(id);
+        w.review.sendBack(w.pm1.getEmail(), id, (long) version(id), "Fix it");
+        w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected((long) version(id)));
+        w.service.submit(w.a.getEmail(), id);
+        assertEquals(null, w.store.recs.get(id).escalatedAt);
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);
+        assertStatus(403, () -> w.review.approve(w.pm1.getEmail(), id, (long) version(id)));  // back to waiting for the TL
     }
 
     @Test
@@ -136,8 +194,9 @@ class StatusReportReviewServiceTest {
         long draft = w.service.create(w.a.getEmail(), DailyFixtures.draftOnly(10L, "2026-11-23")).id();
         // a draft is not decidable; but to someone who may not decide it the answer is 403 either way
         assertStatus(403, () -> w.review.approve(w.b.getEmail(), draft, 0L));
-        assertStatus(409, () -> w.review.approve(w.pm1.getEmail(), draft, 0L));
-        assertStatus(404, () -> w.review.approve(w.pm1.getEmail(), 424242, 0L));
+        assertStatus(404, () -> w.review.approve(w.lead1.getEmail(), draft, 0L));      // a draft does not exist to a reviewer
+        assertStatus(404, () -> w.review.approve(w.pm1.getEmail(), draft, 0L));
+        assertStatus(404, () -> w.review.approve(w.lead1.getEmail(), 424242, 0L));
     }
 
     /* ------------------------------------------------------------------------------------------------ the guards */
@@ -146,26 +205,26 @@ class StatusReportReviewServiceTest {
     void onlyASubmittedLiveReportCanBeDecided() {
         long id = submitted("2026-11-23");
         long v = version(id);
-        w.review.approve(w.pm1.getEmail(), id, v);
+        w.review.approve(w.lead1.getEmail(), id, v);
         long draft = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-24")).id(); // 23 Nov is approved, so the 24th may start
         w.published.clear();
-        assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.pm1.getEmail(), id, v + 1)).getCode());     // already approved
-        assertEquals("BAD_STATE", rejection(() -> w.review.sendBack(w.pm1.getEmail(), id, v + 1, "c")).getCode());
+        assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.lead1.getEmail(), id, v + 1)).getCode());     // already approved
+        assertEquals("BAD_STATE", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v + 1, "c")).getCode());
         w.store.force(id, "SENT_BACK");
-        assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.pm1.getEmail(), id, v + 1)).getCode());     // sent back: the owner fixes it first
+        assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.lead1.getEmail(), id, v + 1)).getCode());     // sent back: the owner fixes it first
         w.store.force(id, "SUBMITTED");
         w.store.recs.get(id).superseded = true;                                                                  // never a superseded report
-        assertEquals("SUPERSEDED", rejection(() -> w.review.approve(w.pm1.getEmail(), id, v + 1)).getCode());
-        assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.pm1.getEmail(), draft, 0L)).getCode());     // a draft is not pending
+        assertEquals("SUPERSEDED", rejection(() -> w.review.approve(w.lead1.getEmail(), id, v + 1)).getCode());
+        assertStatus(404, () -> w.review.approve(w.lead1.getEmail(), draft, 0L));                                  // a draft is not pending: it does not exist to a reviewer
         assertEquals(List.of(), notices());
     }
 
     @Test
     void theVersionIsRequiredAndAStaleOneIs409() {
         long id = submitted("2026-11-23");
-        assertEquals(422, rejection(() -> w.review.approve(w.pm1.getEmail(), id, null)).getStatusCode().value());
-        assertEquals("VERSION_REQUIRED", rejection(() -> w.review.sendBack(w.pm1.getEmail(), id, null, "c")).getCode());
-        StatusReportRejection stale = rejection(() -> w.review.approve(w.pm1.getEmail(), id, version(id) + 5L));
+        assertEquals(422, rejection(() -> w.review.approve(w.lead1.getEmail(), id, null)).getStatusCode().value());
+        assertEquals("VERSION_REQUIRED", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, null, "c")).getCode());
+        StatusReportRejection stale = rejection(() -> w.review.approve(w.lead1.getEmail(), id, version(id) + 5L));
         assertEquals(409, stale.getStatusCode().value());
         assertEquals("STALE_VERSION", stale.getCode());
         assertEquals("SUBMITTED", state(id));
@@ -175,11 +234,11 @@ class StatusReportReviewServiceTest {
     void aSendBackNeedsARealCommentOfReasonableLength() {
         long id = submitted("2026-11-23");
         long v = version(id);
-        for (String bad : new String[]{null, "", "   "}) assertEquals("COMMENT_REQUIRED", rejection(() -> w.review.sendBack(w.pm1.getEmail(), id, v, bad)).getCode());
-        assertEquals("COMMENT_TOO_LONG", rejection(() -> w.review.sendBack(w.pm1.getEmail(), id, v, "x".repeat(1001))).getCode());
-        assertEquals("COMMENT_INVALID", rejection(() -> w.review.sendBack(w.pm1.getEmail(), id, v, "ba\u0000d")).getCode()); // (a NUL at either end is trimmed away, never stored)
+        for (String bad : new String[]{null, "", "   "}) assertEquals("COMMENT_REQUIRED", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, bad)).getCode());
+        assertEquals("COMMENT_TOO_LONG", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, "x".repeat(1001))).getCode());
+        assertEquals("COMMENT_INVALID", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, "ba\u0000d")).getCode()); // (a NUL at either end is trimmed away, never stored)
         assertEquals("SUBMITTED", state(id));
-        w.review.sendBack(w.pm1.getEmail(), id, v, "x".repeat(1000)); // exactly the limit is fine
+        w.review.sendBack(w.lead1.getEmail(), id, v, "x".repeat(1000)); // exactly the limit is fine
         assertEquals("SENT_BACK", state(id));
     }
 
@@ -189,31 +248,31 @@ class StatusReportReviewServiceTest {
         long id = submitted("2026-11-23");
         long v = version(id);
         for (String missing : new String[]{null, "", "   ", "\n\t "}) {
-            StatusReportRejection r = rejection(() -> w.review.sendBack(w.pm1.getEmail(), id, v, missing));
+            StatusReportRejection r = rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, missing));
             assertEquals(422, r.getStatusCode().value());
             assertEquals("COMMENT_REQUIRED", r.getCode());
             assertEquals("Say what needs to change: a comment is required to send a report back.", r.getReason());
         }
         for (String tooLong : new String[]{"x".repeat(1001), "  " + "x".repeat(1001) + "  ", "x".repeat(5000)}) {
-            StatusReportRejection r = rejection(() -> w.review.sendBack(w.pm1.getEmail(), id, v, tooLong));
+            StatusReportRejection r = rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, tooLong));
             assertEquals(422, r.getStatusCode().value());
             assertEquals("COMMENT_TOO_LONG", r.getCode());
             assertEquals("The comment is too long (max 1000 characters).", r.getReason());
         }
         // an Admin gets the same answers, and the report is untouched by every refusal
-        assertEquals("COMMENT_REQUIRED", rejection(() -> w.review.sendBack(w.admin.getEmail(), id, v, " ")).getCode());
+        assertEquals("COMMENT_REQUIRED", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, " ")).getCode());
         assertEquals("SUBMITTED", state(id));
         assertEquals(v, version(id));
         assertEquals(0, notices().stream().filter(n -> n.kind() == StatusReportNotice.Kind.SENT_BACK).count());
         // padding around exactly 1000 characters is trimmed, so it is accepted
-        w.review.sendBack(w.pm1.getEmail(), id, v, "  " + "x".repeat(1000) + "  ");
+        w.review.sendBack(w.lead1.getEmail(), id, v, "  " + "x".repeat(1000) + "  ");
         assertEquals("SENT_BACK", state(id));
     }
 
     @Test
     void anApprovalNeedsNoCommentAndStoresNone() {
         long id = submitted("2026-11-23");
-        w.review.approve(w.pm1.getEmail(), id, (long) version(id));
+        w.review.approve(w.lead1.getEmail(), id, (long) version(id));
         assertEquals(null, w.store.recs.get(id).reviewComment);
         assertEquals("APPROVED", state(id));
     }
@@ -221,7 +280,7 @@ class StatusReportReviewServiceTest {
     @Test
     void aSentBackReportGoesBackToItsOwnerWhoCanFixAndResubmitIt() {
         long id = submitted("2026-11-23");
-        w.review.sendBack(w.pm1.getEmail(), id, (long) version(id), "Fix the plan");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Fix the plan");
         w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected((long) version(id)));
         w.service.submit(w.a.getEmail(), id);
         assertEquals("SUBMITTED", state(id));
@@ -235,7 +294,7 @@ class StatusReportReviewServiceTest {
         w.allocate(w.p1, w.b);
         w.deallocate(w.p1, w.a); // the old POC is gone from the project altogether
         w.published.clear();
-        w.review.sendBack(w.pm1.getEmail(), id, (long) version(id), "Still needs work");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Still needs work");
         assertEquals("SENT_BACK", state(id));
         assertEquals(w.a.getId(), w.store.recs.get(id).ownerId); // still the original owner
         assertEquals(w.a.getId(), notices().get(0).ownerId());   // and it is the original owner who is told
@@ -267,16 +326,21 @@ class StatusReportReviewServiceTest {
     }
 
     @Test
-    void canDecideIsTrueForReviewersFalseForATeamLeadAndForOwnReports() {
+    void canDecideIsTrueForTheTeamLead_falseForThePmUntilEscalation_andAlwaysFalseForAdminsAndOwnReports() {
         seedTwoProjects();
-        ReviewRow p1 = w.review.queue(w.pm1.getEmail(), null, null, null).get(0);
-        assertTrue(p1.canDecide());
-        assertFalse(w.review.queue(w.lead1.getEmail(), null, null, null).get(0).canDecide());
-        assertTrue(w.review.queue(w.admin.getEmail(), null, null, null).stream().allMatch(ReviewRow::canDecide));
-        // an Admin who owns a report sees it but cannot decide it
-        long mine = w.store.insert(10, w.admin.getId(), "Daily - P1 - admin's", DailyFixtures.valid(10L, "2026-11-25"), "hx");
+        assertTrue(w.review.queue(w.lead1.getEmail(), null, null, null).get(0).canDecide());
+        assertFalse(w.review.queue(w.pm1.getEmail(), null, null, null).get(0).canDecide());       // the PM only sees it, for now
+        assertTrue(w.review.queue(w.admin.getEmail(), null, null, null).stream().noneMatch(ReviewRow::canDecide));
+        assertTrue(w.review.queue(w.superAdmin.getEmail(), null, null, null).stream().noneMatch(ReviewRow::canDecide));
+        long p1Id = w.store.recs.values().stream().filter(r -> r.projectId == 10 && r.state.equals("SUBMITTED")).findFirst().orElseThrow().id;
+        w.store.escalate(p1Id);
+        assertTrue(w.review.queue(w.pm1.getEmail(), null, null, null).get(0).canDecide());        // after escalation the PM may decide
+        assertTrue(w.review.queue(w.lead1.getEmail(), null, null, null).get(0).canDecide());      // and so may the Team Lead
+        assertTrue(w.review.queue(w.admin.getEmail(), null, null, null).stream().noneMatch(ReviewRow::canDecide));
+        // a Team Lead who owns a report sees it but cannot decide it
+        long mine = w.store.insert(10, w.lead1.getId(), "Daily - P1 - lead's", DailyFixtures.valid(10L, "2026-11-25"), "hx");
         w.store.force(mine, "SUBMITTED");
-        ReviewRow own = w.review.queue(w.admin.getEmail(), null, 10L, null).stream().filter(r -> r.id() == mine).findFirst().orElseThrow();
+        ReviewRow own = w.review.queue(w.lead1.getEmail(), null, 10L, null).stream().filter(r -> r.id() == mine).findFirst().orElseThrow();
         assertFalse(own.canDecide());
     }
 
@@ -313,14 +377,14 @@ class StatusReportReviewServiceTest {
         assertFalse(w.review.queue(w.admin.getEmail(), null, null, null).isEmpty());
         assertFalse(w.review.queue(w.superAdmin.getEmail(), null, null, null).isEmpty());
         assertFalse(w.review.queue(w.lead1.getEmail(), null, null, null).isEmpty());
-        assertFalse(w.review.queue(w.lead1.getEmail(), null, null, null).get(0).canDecide());   // the lead reads only
+        assertTrue(w.review.queue(w.lead1.getEmail(), null, null, null).get(0).canDecide());    // the Team Lead is the approver
     }
 
     @Test
     void theStateFilterAndSearchWork() {
         seedTwoProjects();
         long id = w.store.recs.values().stream().filter(r -> r.projectId == 10 && r.state.equals("SUBMITTED")).findFirst().orElseThrow().id;
-        w.review.approve(w.pm1.getEmail(), id, (long) version(id));
+        w.review.approve(w.lead1.getEmail(), id, (long) version(id));
         assertEquals(1, w.review.queue(w.admin.getEmail(), "APPROVED", null, null).size());
         assertEquals(1, w.review.queue(w.admin.getEmail(), "SUBMITTED", null, null).size());
         assertEquals(0, w.review.queue(w.admin.getEmail(), "SENT_BACK", null, null).size());

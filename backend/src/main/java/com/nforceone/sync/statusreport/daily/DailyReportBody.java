@@ -52,6 +52,12 @@ public record DailyReportBody(
                 scope, devSummary, qaSummary, tests, defects, blockers, plan, version);
     }
 
+    /** A copy with Prepared by and Reviewed by replaced: the server fills both, whatever the client sent. */
+    public DailyReportBody withPeople(String newPreparedBy, String newReviewedBy) {
+        return new DailyReportBody(projectId, sprint, sprintStart, sprintEnd, date, newPreparedBy, newReviewedBy, status, summary,
+                scope, devSummary, qaSummary, tests, defects, blockers, plan, expectedVersion);
+    }
+
     /** A copy with the date replaced (used by tests and by "Use as new"). */
     public DailyReportBody withDate(String newDate) {
         return new DailyReportBody(projectId, sprint, sprintStart, sprintEnd, newDate, preparedBy, reviewedBy, status, summary,

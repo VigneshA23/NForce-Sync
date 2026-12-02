@@ -17,10 +17,16 @@ public interface StatusReportStore {
 
     record StoredReport(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
                         String title, int version, boolean superseded, DailyReportBody body, Long decidedBy, String reviewComment,
-                        Instant submittedAt, Instant decidedAt, Instant createdAt, Instant updatedAt) {}
+                        Instant submittedAt, Instant decidedAt, Instant createdAt, Instant updatedAt,
+                        Long approverId, Instant escalatedAt) {}
 
+    /**
+     * {@code approverId} / {@code escalatedAt} (V123) say who must decide a submitted report and whether it has escalated;
+     * {@code decidedByName} / {@code reviewComment} are who decided it and what they wrote. The list fills all four; the reviewers'
+     * queue fills the first two.
+     */
     record Row(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
-               String title, Instant updatedAt) {}
+               String title, Instant updatedAt, Long approverId, Instant escalatedAt, String decidedByName, String reviewComment) {}
 
     record SameContent(long id, String title, String ownerName) {}
 
@@ -37,8 +43,12 @@ public interface StatusReportStore {
     /** Deletes a Draft / Sent-back report; false when it is in any other state. */
     boolean delete(long id);
 
-    /** DRAFT / SENT_BACK -> SUBMITTED for a live report at {@code expectedVersion}; false when nothing matched. */
-    boolean markSubmitted(long id, int expectedVersion);
+    /**
+     * DRAFT / SENT_BACK -> SUBMITTED for a live report at {@code expectedVersion}; false when nothing matched. Stores who must decide
+     * it ({@code approverId}, fixed now: a later change of Team Lead does not move it) and clears any earlier escalation, so the 48-hour
+     * clock starts again from this submit.
+     */
+    boolean markSubmitted(long id, int expectedVersion, Long approverId);
 
     /**
      * SUBMITTED -> APPROVED or SENT_BACK for a LIVE report at {@code expectedVersion}; false when nothing matched (wrong state,
@@ -77,10 +87,36 @@ public interface StatusReportStore {
     /** Live reports the caller owns, plus every live report of the given projects; optional project filter and search text. */
     List<Row> list(long ownerId, Collection<Long> readableProjectIds, Long projectFilter, String query);
 
-    /** Counts of the owner's live reports by state (DRAFT, SUBMITTED, APPROVED, SENT_BACK always present). */
+    /**
+     * Counts of the owner's live reports by state: DRAFT, SUBMITTED (waiting for the Team Lead), ESCALATED (waiting past the limit, now
+     * with the PM too), APPROVED and SENT_BACK (rejected). All five are always present.
+     */
     Map<String, Integer> counts(long ownerId, Long projectFilter);
 
     Set<LocalDate> excusedDates(long projectId, LocalDate from, LocalDate to);
 
     void addEvent(long projectId, Long reportId, long actorId, String action, String capacity, String detail);
+
+    /** The project's sprint plan (V123), by sprint number; empty when nobody has planned any. */
+    List<DailyReportDtos.Sprint> sprintPlan(long projectId);
+
+    /** True when the report already has an event with this action (used to write a skipped-escalation note once, not every hour). */
+    boolean hasEvent(long reportId, String action);
+
+    /* ------------------------------------------------------------------------------------- escalation (V123) */
+
+    /** A submitted report that has waited past the limit without a first decision. */
+    record Stale(long id, long projectId, long ownerId, String ownerName, String title, Long approverId) {}
+
+    /** How many hours a submitted report may wait for its Team Lead before the PM is brought in (default 48). */
+    int escalationSlaHours();
+
+    /** LIVE reports still SUBMITTED, never escalated, whose submit time is at or before {@code cutoff}. */
+    List<Stale> staleForEscalation(Instant cutoff);
+
+    /**
+     * Marks the report escalated to the PM. Guarded (still SUBMITTED, live, not yet escalated) so two runs never escalate it twice;
+     * it does NOT change the version, because a reviewer who already opened the report must still be able to decide it.
+     */
+    boolean markEscalated(long id, long escalatedToId);
 }

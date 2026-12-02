@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ClipboardList, Plus, Search } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
@@ -6,7 +6,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { NotAuthorized } from '../NotAuthorized';
 import { ReportMonthCalendar } from './ReportMonthCalendar';
 import {
-  MAX_REPORT_SEARCH_LENGTH, httpStatusOf, useCopyReport, useStatusReportBoard, useStatusReportList,
+  MAX_REPORT_SEARCH_LENGTH, downloadReportExcel, httpStatusOf, useCopyReport, useStatusReportBoard, useStatusReportList,
   type BoardDto, type ProjectStripDto, type ReportRowDto,
 } from '../../api/statusReport';
 import { extractError } from '../../lib/extractError';
@@ -15,8 +15,8 @@ import {
   btnPrimary, btnSm, fieldStyle, selectStyle, statusPillStyle, tabBarStyle, tabCountStyle, tabStyle, viewAllLinkStyle,
 } from '../../lib/uiStyles';
 import {
-  COUNTER_ORDER, DAY_COLORS, DAY_LABEL, DAY_ORDER, STATE_COLOR, STATE_LABEL,
-  newReportPath, reportPath,
+  COUNTER_COLOR, COUNTER_LABEL, COUNTER_ORDER, DAY_COLORS, DAY_LABEL, DAY_ORDER, STAGE_COLOR, STAGE_LABEL,
+  newReportPath, reportPath, stageOf,
 } from './statusReportUi';
 
 type TabKey = 'daily' | 'weekly' | 'release' | 'qbr';
@@ -174,8 +174,8 @@ function Counters({ counts }: { counts: BoardDto['counts'] }) {
           data-counter={s}
           style={{ flex: '1 1 150px', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: '12px 16px' }}
         >
-          <div style={{ fontSize: 12, color: 'var(--txt-mut)' }}>{STATE_LABEL[s]}</div>
-          <div style={{ fontSize: 24, fontWeight: 700, color: STATE_COLOR[s], fontVariantNumeric: 'tabular-nums' }}>{counts[s] ?? 0}</div>
+          <div style={{ fontSize: 12, color: 'var(--txt-mut)' }}>{COUNTER_LABEL[s]}</div>
+          <div style={{ fontSize: 24, fontWeight: 700, color: COUNTER_COLOR[s], fontVariantNumeric: 'tabular-nums' }}>{counts[s] ?? 0}</div>
         </div>
       ))}
     </div>
@@ -230,6 +230,19 @@ function Legend() {
 function Reports({ list, fileable, searching }: { list: ReturnType<typeof useStatusReportList>; fileable: Set<number>; searching: boolean }) {
   const navigate = useNavigate();
   const copy = useCopyReport();
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  async function download(id: number): Promise<void> {
+    setDownloadError(null);
+    setDownloadingId(id);
+    try {
+      await downloadReportExcel(id);
+    } catch (err) {
+      setDownloadError(err instanceof Error && err.message ? err.message : 'Could not download the Excel file.');
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   if (list.isLoading) {
     return (
@@ -261,6 +274,9 @@ function Reports({ list, fileable, searching }: { list: ReturnType<typeof useSta
       {copy.isError && (
         <div role="alert" style={{ marginBottom: 10, fontSize: 13, color: 'var(--risk)' }}>{extractError(copy.error)}</div>
       )}
+      {downloadError && (
+        <div role="alert" style={{ marginBottom: 10, fontSize: 13, color: 'var(--risk)' }}>{downloadError}</div>
+      )}
       <div style={tableCardStyle}>
         <div style={{ overflowX: 'auto' }}>
           <table className="nf-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -271,19 +287,45 @@ function Reports({ list, fileable, searching }: { list: ReturnType<typeof useSta
                 <th scope="col" style={tableThStyle}>Filed by</th>
                 <th scope="col" style={tableThStyle}>Day</th>
                 <th scope="col" style={tableThStyle}>State</th>
+                <th scope="col" style={tableThStyle}>Decided by</th>
                 <th scope="col" style={tableThStyle}><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              {list.data.map(r => (
-                <tr key={r.id}>
+              {list.data.map(r => {
+                const stage = stageOf(r);
+                const rejected = stage === 'REJECTED';
+                return (
+                <Fragment key={r.id}>
+                <tr>
                   <td style={{ ...tableTdStyle, color: 'var(--txt)', fontWeight: 600 }}>{r.title}</td>
                   <td style={tableTdStyle}>{r.projectName}</td>
                   <td style={tableTdStyle}>{r.ownedByMe ? 'You' : r.ownerName}</td>
                   <td style={tableTdStyle}>{r.periodDate ?? '—'}</td>
-                  <td style={tableTdStyle}><span style={statusPillStyle(STATE_COLOR[r.state])}>{STATE_LABEL[r.state]}</span></td>
+                  <td style={tableTdStyle}>
+                    <span style={statusPillStyle(STAGE_COLOR[stage])}>{STAGE_LABEL[stage]}</span>
+                    {r.approverName && (stage === 'PENDING_TL' || stage === 'PENDING_PM' || stage === 'ESCALATED_PM') && (
+                      <div style={{ marginTop: 4, fontSize: 12, color: 'var(--txt-mut)' }}>With {r.approverName}</div>
+                    )}
+                  </td>
+                  <td style={tableTdStyle}>{r.decidedByName ?? '—'}</td>
                   <td style={{ ...tableTdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <Link to={reportPath(r.id)} aria-label={`View ${r.title}`} style={viewAllLinkStyle}>View</Link>
+                    {rejected && r.editable && (
+                      <Link to={reportPath(r.id)} aria-label={`Edit and resubmit ${r.title}`} className="nf-btn nf-btn--primary" style={{ ...btnPrimary, ...btnSm, marginLeft: 8, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
+                        Edit and resubmit
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      className="nf-btn nf-btn--neutral"
+                      style={{ ...btnSm, marginLeft: 8 }}
+                      disabled={downloadingId === r.id}
+                      aria-label={`Download Excel of ${r.title}`}
+                      onClick={() => void download(r.id)}
+                    >
+                      Download Excel
+                    </button>
                     {fileable.has(r.projectId) && (
                       <button
                         type="button"
@@ -298,7 +340,19 @@ function Reports({ list, fileable, searching }: { list: ReturnType<typeof useSta
                     )}
                   </td>
                 </tr>
-              ))}
+                {rejected && r.reviewComment && (
+                  <tr>
+                    <td colSpan={7} style={{ ...tableTdStyle, paddingTop: 0 }}>
+                      <div role="note" aria-label={`Rejection comment for ${r.title}`} style={{ borderLeft: '3px solid var(--risk)', paddingLeft: 12, fontSize: 13, lineHeight: 1.5 }}>
+                        <div style={{ fontWeight: 600, color: 'var(--txt)' }}>Rejected{r.decidedByName ? ` by ${r.decidedByName}` : ''}</div>
+                        <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: 'var(--txt)' }}>{r.reviewComment}</div>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>

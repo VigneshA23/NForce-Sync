@@ -29,7 +29,7 @@ const day = (n: number, status: DayStatus, reportId: number | null = null): DayD
 
 const BOARD: BoardDto = {
   today: '2026-11-27', workingDay: true,
-  counts: { DRAFT: 2, SUBMITTED: 3, APPROVED: 11, SENT_BACK: 1 },
+  counts: { DRAFT: 2, SUBMITTED: 3, ESCALATED: 4, APPROVED: 11, SENT_BACK: 1 },
   projects: [{
     projectId: 91, projectName: 'Alpha Platform', canFile: true, reportingFrom: '2026-11-01',
     days: ALL.map((s, i) => day(i + 1, s, ['approved', 'submitted', 'draft', 'sent_back', 'previous_poc'].includes(s) ? 100 + i : null)),
@@ -95,7 +95,7 @@ describe('the month calendar', () => {
     renderPage();
     const c = await cal();
     expect(names(grid(c, 'November 2026')).slice(0, 10)).toEqual([
-      '2026-11-01: Approved', '2026-11-02: Waiting for approval', '2026-11-03: Draft', '2026-11-04: Sent back',
+      '2026-11-01: Approved', '2026-11-02: Pending TL approval', '2026-11-03: Draft', '2026-11-04: Rejected',
       '2026-11-05: Missed', '2026-11-06: Due today', '2026-11-07: Excused', '2026-11-08: Weekend', '2026-11-09: Holiday',
       '2026-11-10: Filed by a previous POC, file again',
     ]);
@@ -214,12 +214,12 @@ describe('the month calendar', () => {
     expect(c.getByRole('heading', { name: 'Alpha Platform' })).toBeTruthy();
   });
 
-  it('the legend lists all ten', async () => {
+  it('the legend lists all eleven', async () => {
     serve({ board: BOARD, list: [] });
     renderPage();
     const legend = await screen.findByRole('list', { name: 'What the colours mean' });
     expect(within(legend).getAllByRole('listitem').map(li => li.textContent)).toEqual([
-      'Approved', 'Waiting for approval', 'Draft', 'Sent back', 'Missed', 'Due today', 'Excused', 'Weekend', 'Holiday',
+      'Approved', 'Pending TL approval', 'Escalated to PM', 'Draft', 'Rejected', 'Missed', 'Due today', 'Excused', 'Weekend', 'Holiday',
       'Filed by a previous POC, file again',
     ]);
   });
@@ -240,15 +240,16 @@ describe('the month calendar', () => {
 });
 
 describe('counters', () => {
-  it('shows the four counters from the server', async () => {
+  it('shows the five counters from the server', async () => {
     serve({ board: BOARD, list: [] });
     renderPage();
     const group = await screen.findByRole('group', { name: 'Your reports by state' });
     const read = (s: string) => group.querySelector(`[data-counter="${s}"]`)!.textContent;
     expect(read('DRAFT')).toBe('Draft2');
-    expect(read('SUBMITTED')).toBe('Waiting for approval3');
+    expect(read('SUBMITTED')).toBe('Pending TL approval3');
+    expect(read('ESCALATED')).toBe('Escalated to PM4');
     expect(read('APPROVED')).toBe('Approved11');
-    expect(read('SENT_BACK')).toBe('Sent back1');
+    expect(read('SENT_BACK')).toBe('Rejected1');
   });
 
   it('a state the server leaves out counts as 0', async () => {
@@ -273,6 +274,105 @@ describe('tabs', () => {
     }
     fireEvent.click(screen.getByRole('tab', { name: 'Daily' }));
     expect(screen.getByRole('group', { name: 'Your reports by state' })).toBeTruthy();
+  });
+});
+
+describe('my status reports: stages, who decided, the rejection comment and the Excel', () => {
+  const row = (over: Partial<ReportRowDto>): ReportRowDto => ({
+    id: 200, projectId: 91, projectName: 'Alpha Platform', ownerId: 1, ownerName: 'Asha Example', ownedByMe: true, state: 'SUBMITTED',
+    periodDate: '2026-11-02', title: 'Report 200', updatedAt: '2026-11-02T10:00:00Z', editable: false, ...over,
+  });
+  const COMMENT = 'The Payments row does not add up.\nRe-check the defect count, then send it again.\n' + 'Detail. '.repeat(60);
+  const MY_ROWS: ReportRowDto[] = [
+    row({ id: 201, title: 'Report 201', state: 'SUBMITTED', stage: 'PENDING_TL', approverName: 'Lead One' }),
+    row({ id: 202, title: 'Report 202', state: 'SUBMITTED', stage: 'ESCALATED_PM', approverName: 'PM One' }),
+    row({ id: 203, title: 'Report 203', state: 'SUBMITTED', stage: 'PENDING_PM', approverName: 'PM One' }),
+    row({ id: 204, title: 'Report 204', state: 'APPROVED', stage: 'APPROVED', decidedByName: 'Lead One' }),
+    row({ id: 205, title: 'Report 205', state: 'SENT_BACK', stage: 'REJECTED', decidedByName: 'Lead One', reviewComment: COMMENT, editable: true }),
+    row({ id: 206, title: 'Report 206', state: 'DRAFT', stage: 'DRAFT', editable: true }),
+  ];
+  const rowOf = (title: string) => screen.getByText(title).closest('tr') as HTMLElement;
+
+  it('each report shows its day, project, a stage word and who decided it', async () => {
+    serve({ board: BOARD, list: MY_ROWS });
+    renderPage();
+    await screen.findByText('Report 201');
+    const cells = (title: string) => within(rowOf(title)).getAllByRole('cell').map(c => c.textContent);
+    expect(cells('Report 201').slice(0, 6)).toEqual(['Report 201', 'Alpha Platform', 'You', '2026-11-02', 'Pending TL approvalWith Lead One', '—']);
+    expect(cells('Report 202')[4]).toBe('Escalated to PMWith PM One');
+    expect(cells('Report 203')[4]).toBe('Pending PM approvalWith PM One');   // the Team Lead filed it, so the PM decides
+    expect(cells('Report 204').slice(4, 6)).toEqual(['Approved', 'Lead One']);
+    expect(cells('Report 205').slice(4, 6)).toEqual(['Rejected', 'Lead One']);
+    expect(cells('Report 206').slice(4, 6)).toEqual(['Draft', '—']);
+  });
+
+  it('a rejected report shows the whole comment (plain text) and an Edit and resubmit link; others do not', async () => {
+    serve({ board: BOARD, list: MY_ROWS });
+    const { container } = renderPage();
+    await screen.findByText('Report 205');
+    const note = screen.getByRole('note', { name: 'Rejection comment for Report 205' });
+    expect(note.textContent).toContain('Rejected by Lead One');
+    expect(note.textContent).toContain(COMMENT);                       // every character, not a shortened version
+    expect(container.querySelectorAll('[role="note"]')).toHaveLength(1);
+    const edit = screen.getByRole('link', { name: 'Edit and resubmit Report 205' });
+    expect(edit.getAttribute('href')).toBe('/status-report/205');
+    expect(screen.getAllByRole('link', { name: /^Edit and resubmit/ })).toHaveLength(1);
+  });
+
+  it('a rejected report you cannot edit any more has the comment but no Edit and resubmit', async () => {
+    serve({ board: BOARD, list: [row({ id: 207, title: 'Report 207', state: 'SENT_BACK', stage: 'REJECTED', decidedByName: 'Lead One', reviewComment: 'Redo it', editable: false })] });
+    renderPage();
+    await screen.findByText('Report 207');
+    expect(screen.getByRole('note', { name: 'Rejection comment for Report 207' }).textContent).toContain('Redo it');
+    expect(screen.queryByRole('link', { name: /^Edit and resubmit/ })).toBeNull();
+  });
+
+  it('an older server without stages still gets the right words from the state', async () => {
+    serve({ board: BOARD, list: [row({ id: 208, title: 'Report 208', state: 'SUBMITTED' }), row({ id: 209, title: 'Report 209', state: 'SENT_BACK' })] });
+    renderPage();
+    await screen.findByText('Report 208');
+    expect(within(rowOf('Report 208')).getAllByRole('cell')[4].textContent).toBe('Pending TL approval');
+    expect(within(rowOf('Report 209')).getAllByRole('cell')[4].textContent).toBe('Rejected');
+  });
+
+  it('Download Excel on a row asks for that report as a file and saves it under the server\'s name', async () => {
+    window.URL.createObjectURL = vi.fn(() => 'blob:test');
+    window.URL.revokeObjectURL = vi.fn();
+    const clicked: string[] = [];
+    const orig = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) { clicked.push(this.download); };
+    try {
+      get.mockImplementation((url: string) => {
+        if (url === '/status-reports/204/excel') return Promise.resolve({ data: new Blob(['x']), headers: { 'content-disposition': 'attachment; filename="Daily-Report-Alpha-2026-11-02.xlsx"' } }) as never;
+        return Promise.resolve({ data: url === '/status-reports/board' ? BOARD : MY_ROWS }) as never;
+      });
+      renderPage();
+      await screen.findByText('Report 204');
+      fireEvent.click(screen.getByRole('button', { name: 'Download Excel of Report 204' }));
+      await waitFor(() => expect(clicked).toEqual(['Daily-Report-Alpha-2026-11-02.xlsx']));
+      expect(get).toHaveBeenCalledWith('/status-reports/204/excel', { responseType: 'blob' });
+    } finally {
+      HTMLAnchorElement.prototype.click = orig;
+    }
+  });
+
+  it('says why when a download is refused', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/status-reports/204/excel') return Promise.reject(Object.assign(new Error('Request failed'), { response: { status: 404, data: new Blob([JSON.stringify({ error: 'Report not found' })]) } })) as never;
+      return Promise.resolve({ data: url === '/status-reports/board' ? BOARD : MY_ROWS }) as never;
+    });
+    renderPage();
+    await screen.findByText('Report 204');
+    fireEvent.click(screen.getByRole('button', { name: 'Download Excel of Report 204' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not found|could not|failed/i);
+  });
+
+  it('the calendar marks an escalated day with its own words', async () => {
+    const strip = { ...BOARD.projects[0], days: [day(2, 'escalated', 300), day(3, 'submitted', 301)] };
+    serve({ board: { ...BOARD, projects: [strip] }, list: [] });
+    renderPage();
+    const c = await cal();
+    expect(names(grid(c, 'November 2026')).slice(1, 3)).toEqual(['2026-11-02: Escalated to PM', '2026-11-03: Pending TL approval']);
   });
 });
 

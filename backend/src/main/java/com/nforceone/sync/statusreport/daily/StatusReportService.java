@@ -9,6 +9,8 @@ import com.nforceone.sync.project.Project;
 import com.nforceone.sync.project.ProjectRepository;
 import com.nforceone.sync.statusreport.PocCapabilityService;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.Board;
+import com.nforceone.sync.statusreport.daily.DailyReportDtos.Context;
+import com.nforceone.sync.statusreport.daily.DailyReportDtos.ExcelFile;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.ProjectStrip;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.Report;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.ReportRow;
@@ -118,11 +120,18 @@ public class StatusReportService {
             if (project == null || !policy.canRead(user, project, -1L)) throw forbidden(StatusReportPolicy.CANNOT_SEE);
         }
         Set<Long> pocSet = new HashSet<>(pocIds);
+        Map<Long, Project> projectCache = new java.util.HashMap<>();
+        Map<Long, String> names = new java.util.HashMap<>();
         return store.list(user.getId(), pocIds, projectId, query).stream().map(r -> {
             boolean mine = r.ownerId() == user.getId();
             boolean editable = mine && pocSet.contains(r.projectId()) && ("DRAFT".equals(r.state()) || "SENT_BACK".equals(r.state()));
+            Project p = projectCache.computeIfAbsent(r.projectId(), pid -> projects.findById(pid).orElse(null));
+            String stage = stage(r.state(), r.escalatedAt() != null, isPm(p, r.approverId()));
+            String approver = "SUBMITTED".equals(r.state()) && r.approverId() != null
+                    ? names.computeIfAbsent(r.approverId(), this::nameOf) : null;
+            boolean rejected = "SENT_BACK".equals(r.state());
             return new ReportRow(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), mine, r.state(), r.periodDate(),
-                    r.title(), r.updatedAt(), editable);
+                    r.title(), r.updatedAt(), editable, stage, approver, r.decidedByName(), rejected || "APPROVED".equals(r.state()) ? r.reviewComment() : null);
         }).toList();
     }
 
@@ -132,8 +141,39 @@ public class StatusReportService {
         AppUser user = actor(email);
         StoredReport r = store.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
         Project project = projects.findById(r.projectId()).orElseThrow(() -> forbidden(StatusReportPolicy.CANNOT_SEE));
-        policy.requireCanRead(user, project, r.ownerId());
+        policy.requireCanRead(user, project, r.ownerId());   // outsiders: 403 whatever the state, so the state cannot be probed
+        // A draft is private to its owner and the filing POC: to the Team Lead, PM and Admins it does not exist (404).
+        if (!policy.canRead(user, project, r.ownerId(), r.state())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
         return toDto(r, user, project);
+    }
+
+    /**
+     * The report as an Excel file. Whoever may open the report may download it, no more: a draft only for its owner and the filing POC
+     * (everybody else is answered exactly as {@link #get} answers them), a submitted report also for the Team Lead, PM and Admins.
+     */
+    @Transactional(readOnly = true)
+    public ExcelFile excel(String email, long id) {
+        Report r = get(email, id);
+        return new ExcelFile(excelFilename(r.projectName(), r.body().date(), id), DailyReportExcel.render(r.body(), r.projectName()));
+    }
+
+    /** "Daily-Report-Alpha-Platform-2026-11-24.xlsx": letters, digits and dashes only, so it is safe in a header and on any file system. */
+    static String excelFilename(String projectName, String date, long id) {
+        String project = projectName == null ? "" : projectName.replaceAll("[^A-Za-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        if (project.length() > 40) project = project.substring(0, 40).replaceAll("-+$", "");
+        String day = date != null && date.matches("\\d{4}-\\d{2}-\\d{2}") ? date : "report-" + id;
+        return "Daily-Report-" + (project.isEmpty() ? "Project" : project) + "-" + day + ".xlsx";
+    }
+
+    /** What the form fills in by itself for one of the caller's projects: both names, and the sprint plan. */
+    @Transactional(readOnly = true)
+    public Context context(String email, Long projectId) {
+        store.requireSchema();
+        AppUser user = actor(email);
+        Project project = filingProject(user, projectId);
+        DailyReportBody people = withPeople(new DailyReportBody(project.getId(), null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null), user, project);
+        return new Context(project.getId(), project.getName(), people.preparedBy(), people.reviewedBy(), store.sprintPlan(project.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -154,6 +194,7 @@ public class StatusReportService {
         store.requireSchema();
         AppUser user = actor(email);
         Project project = filingProject(user, body.projectId());
+        body = withPeople(body, user, project);
         refuseUnstorable(body);
         LocalDate date = DailyReportValidator.parseDate(body.date());
         if (date != null) supersedeOrphanOrRefuse(user, project, date, null, false);
@@ -179,7 +220,7 @@ public class StatusReportService {
         if (body.expectedVersion() == null) {
             throw StatusReportRejection.unprocessable("VERSION_REQUIRED", "expectedVersion is required.");
         }
-        DailyReportBody normalized = withProject(body, r.projectId());
+        DailyReportBody normalized = withPeople(withProject(body, r.projectId()), user, project);
         refuseUnstorable(normalized);
         LocalDate date = DailyReportValidator.parseDate(normalized.date());
         if (date != null) supersedeOrphanOrRefuse(user, project, date, id, date.equals(r.periodDate()));
@@ -212,7 +253,8 @@ public class StatusReportService {
         Project project = projects.findById(source.projectId()).orElseThrow(() -> forbidden(StatusReportPolicy.NOT_POC));
         policy.requireFilingPoc(user, project);
         policy.requireCanRead(user, project, source.ownerId());
-        DailyReportBody copy = DailyReportContent.copyForReuse(withProject(source.body(), source.projectId()));
+        if (!policy.canRead(user, project, source.ownerId(), source.state())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
+        DailyReportBody copy = withPeople(DailyReportContent.copyForReuse(withProject(source.body(), source.projectId())), user, project);
         long newId = store.insert(project.getId(), user.getId(), DailyReportContent.title(project.getName(), null), copy, DailyReportContent.hash(copy));
         store.addEvent(project.getId(), newId, user.getId(), "COPY", null, "from report " + id);
         return new SaveResult(newId, 0, DailyReportValidator.validate(copy));
@@ -224,6 +266,20 @@ public class StatusReportService {
         StoredReport r = load(id);
         Project project = ownFilingProject(user, r);
         requireEditable(r);
+
+        // The approver is fixed here: a later change of Team Lead does not move a pending report.
+        AppUser approver = policy.approverFor(project, user.getId());
+        if (approver == null) {
+            throw StatusReportRejection.conflict("NO_APPROVER", "This project has no active Team Lead or Project Manager who can approve the report. Ask an administrator to fix the project.");
+        }
+        // "Prepared by" and "Reviewed by" are the people on the report, so they are set again now, from the approver just chosen.
+        DailyReportBody stamped = r.body().withPeople(user.getFullName(), approver.getFullName());
+        if (!java.util.Objects.equals(stamped.preparedBy(), r.body().preparedBy()) || !java.util.Objects.equals(stamped.reviewedBy(), r.body().reviewedBy())) {
+            if (!store.update(id, r.version(), r.title(), stamped, DailyReportContent.hash(stamped))) {
+                throw StatusReportRejection.conflict("STALE_VERSION", "This report was changed or locked since you opened it. Reload it.");
+            }
+            r = load(id);
+        }
 
         List<DailyReportIssue> issues = DailyReportValidator.validate(r.body());
         if (!issues.isEmpty()) throw StatusReportRejection.validation(issues);
@@ -239,13 +295,13 @@ public class StatusReportService {
             throw StatusReportRejection.conflict("DUPLICATE_CONTENT", "This report has exactly the same content as \"" + same.get().title()
                     + "\" (" + same.get().ownerName() + "). Update it with this day's real information before submitting.", same.get().id());
         }
-        if (!store.markSubmitted(id, r.version())) {
+        if (!store.markSubmitted(id, r.version(), approver.getId())) {
             throw StatusReportRejection.conflict("STALE_VERSION", "This report was changed or locked since you opened it. Reload it.");
         }
-        store.addEvent(project.getId(), id, user.getId(), "SUBMIT", null, r.title());
+        store.addEvent(project.getId(), id, user.getId(), "SUBMIT", null, r.title() + " (approver: " + approver.getFullName() + ")");
         // Told to the reviewers only AFTER this transaction commits (StatusReportNotifier); a rolled-back submit tells nobody.
         events.publishEvent(new StatusReportNotice(StatusReportNotice.Kind.SUBMITTED, id, project.getId(), user.getId(), user.getFullName(),
-                r.ownerId(), r.ownerName(), r.title(), null));
+                r.ownerId(), r.ownerName(), r.title(), null, approver.getId()));
     }
 
     /* --------------------------------------------------------------------------------------------- helpers */
@@ -294,6 +350,16 @@ public class StatusReportService {
     private static void refuseUnstorable(DailyReportBody body) {
         List<DailyReportIssue> format = DailyReportValidator.formatIssues(body);
         if (!format.isEmpty()) throw StatusReportRejection.validation(format);
+    }
+
+    /**
+     * Prepared by is the caller and Reviewed by the person who will review the report (see {@link StatusReportPolicy#approverFor}):
+     * both are the server's to set, so what a client sends for them is ignored. Reviewed by stays empty when the project has nobody
+     * who can review it (the submit is refused for that).
+     */
+    private DailyReportBody withPeople(DailyReportBody b, AppUser user, Project project) {
+        AppUser reviewer = policy.approverFor(project, user.getId());
+        return b.withPeople(user.getFullName(), reviewer == null ? null : reviewer.getFullName());
     }
 
     private static DailyReportBody withProject(DailyReportBody b, long projectId) {
@@ -356,7 +422,30 @@ public class StatusReportService {
         else if (!"DRAFT".equals(r.state()) && !"SENT_BACK".equals(r.state())) reason = "LOCKED";
         else if (!mine) reason = "NOT_OWNER";
         else if (!poc) reason = "NOT_POC";
+        String approver = "SUBMITTED".equals(r.state()) && r.approverId() != null ? nameOf(r.approverId()) : null;
         return new Report(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), mine, r.state(), r.title(), r.version(),
-                r.superseded(), reason == null, reason, r.body(), r.reviewComment(), r.submittedAt(), r.decidedAt(), decidedByName(r), clock.zone().getId(), r.updatedAt());
+                r.superseded(), reason == null, reason, r.body(), r.reviewComment(), r.submittedAt(), r.decidedAt(), decidedByName(r), clock.zone().getId(), r.updatedAt(),
+                stage(r.state(), r.escalatedAt() != null, isPm(project, r.approverId())), approver);
+    }
+
+    /**
+     * The word for a report's place in the approval: DRAFT, PENDING_TL (waiting for the Team Lead), PENDING_PM (the PM decides it, because
+     * the Team Lead filed it), ESCALATED_PM (waited past the limit, now with the PM too), APPROVED, or REJECTED (sent back).
+     */
+    static String stage(String state, boolean escalated, boolean approverIsPm) {
+        return switch (state) {
+            case "APPROVED" -> "APPROVED";
+            case "SENT_BACK" -> "REJECTED";
+            case "SUBMITTED" -> escalated ? "ESCALATED_PM" : approverIsPm ? "PENDING_PM" : "PENDING_TL";
+            default -> "DRAFT";
+        };
+    }
+
+    private static boolean isPm(Project project, Long approverId) {
+        return project != null && approverId != null && project.getPm() != null && project.getPm().getId().equals(approverId);
+    }
+
+    private String nameOf(long userId) {
+        return users.findById(userId).map(AppUser::getFullName).orElse(null);
     }
 }

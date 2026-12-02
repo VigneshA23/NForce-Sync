@@ -24,6 +24,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -41,6 +43,25 @@ class StatusReportControllerTest {
     @AfterEach
     void signOut() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void theExcelDownloadIsAnAttachmentWithTheWorkbookTypeAndTheRightName() throws Exception {
+        when(service.excel(eq("a@example.test"), eq(7L))).thenReturn(new DailyReportDtos.ExcelFile("Daily-Report-Alpha-2026-11-24.xlsx", new byte[]{1, 2, 3}));
+        mvc.perform(get("/api/status-reports/7/excel")).andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", DailyReportExcel.XLSX_TYPE))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("Daily-Report-Alpha-2026-11-24.xlsx")))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().bytes(new byte[]{1, 2, 3}));
+    }
+
+    @Test
+    void theExcelDownloadAnswersA404Or403LikeOpeningTheReport() throws Exception {
+        when(service.excel(any(), eq(8L))).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
+        when(service.excel(any(), eq(9L))).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE));
+        mvc.perform(get("/api/status-reports/8/excel")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/status-reports/9/excel")).andExpect(status().isForbidden());
     }
 
     @Test

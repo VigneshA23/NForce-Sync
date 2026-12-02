@@ -49,6 +49,7 @@ describe('Status Report POC notification priority', () => {
 describe('Status Report review notification priority', () => {
   it('a report awaiting approval is Medium, a sent-back report is High (the POC must act) and an approval is Low', () => {
     expect(resolveNotificationPriority(notice('STATUS_REPORT_SUBMITTED'))).toBe('Medium');
+    expect(resolveNotificationPriority(notice('STATUS_REPORT_ESCALATED'))).toBe('Medium');
     expect(resolveNotificationPriority(notice('STATUS_REPORT_SENT_BACK'))).toBe('High');
     expect(resolveNotificationPriority(notice('STATUS_REPORT_APPROVED'))).toBe('Low');
   });

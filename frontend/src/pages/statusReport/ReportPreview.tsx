@@ -79,13 +79,26 @@ export function ReportPreview({ values: v, projectName }: { values: FormValues; 
 
       <section aria-label={S_DEFECTS} style={cardStyle}>
         <h2 style={h2Style}>{S_DEFECTS}</h2>
-        <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14 }}>
-          <Pair label="Raised today" value={v.defects.raised} />
-          <Pair label="Closed today" value={v.defects.closed} />
-          <Pair label="Open now" value={v.defects.open} />
-          <Pair label="Critical / High open" value={v.defects.critHigh} />
-          <Pair label="Comments" value={v.defects.comments} />
-        </dl>
+        <div style={tableCardStyle}>
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <thead>
+                <tr>
+                  <th scope="col" style={tableThStyle}><span className="sr-only">Row</span></th>
+                  {['Raised today', 'Closed today', 'Open now', 'Critical / High open', 'Comments'].map(h => <th key={h} scope="col" style={tableThStyle}>{h}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row" style={{ ...tableTdStyle, fontWeight: 700, color: 'var(--txt)' }}>Count</th>
+                  <td style={tableTdStyle}>{v.defects.raised}</td><td style={tableTdStyle}>{v.defects.closed}</td>
+                  <td style={tableTdStyle}>{v.defects.open}</td><td style={tableTdStyle}>{v.defects.critHigh}</td>
+                  <td style={{ ...tableTdStyle, ...textStyle }}>{v.defects.comments}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <section aria-label={S_BLOCKERS} style={cardStyle}>

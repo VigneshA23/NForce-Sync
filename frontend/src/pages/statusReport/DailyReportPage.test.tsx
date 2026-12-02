@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '../../api/client';
-import type { BoardDto, ReportDto } from '../../api/statusReport';
+import type { BoardDto, ReportContextDto, ReportDto } from '../../api/statusReport';
 import DailyReportPage from './DailyReportPage';
 
 vi.mock('../../api/client', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
@@ -48,6 +48,12 @@ const REPORT = (over: Partial<ReportDto> = {}): ReportDto => ({
   body: VALID_BODY, reviewComment: null, submittedAt: null, decidedAt: null, decidedByName: null, updatedAt: '2026-11-26T10:00:00Z', ...over,
 });
 
+const CONTEXT: ReportContextDto = {
+  projectId: 91, projectName: 'Alpha Platform', preparedBy: 'Asha Example', reviewedBy: 'Lead Example',
+  sprints: [{ number: 3, startDate: '2026-11-02', endDate: '2026-11-27' }, { number: 4, startDate: '2026-11-30', endDate: '2026-12-11' }],
+};
+
+let contextAnswer: unknown;
 let boardAnswer: unknown;
 let reports: Record<number, unknown>;
 let posts: Record<string, () => unknown>;
@@ -73,11 +79,13 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   boardAnswer = BOARD;
+  contextAnswer = CONTEXT;
   reports = { 7: REPORT() };
   posts = { 'rules-check': () => ({ ok: true, issues: [], today: '2026-11-27' }) };
   get.mockReset(); post.mockReset(); put.mockReset();
   get.mockImplementation((url: string) => {
     if (url === '/status-reports/board') return respond(boardAnswer);
+    if (url === '/status-reports/context') return respond(contextAnswer);
     const m = /^\/status-reports\/(\d+)$/.exec(url);
     if (m) return respond(reports[Number(m[1])] ?? httpError(404));
     return respond(httpError(500));
@@ -95,14 +103,50 @@ const button = (name: RegExp | string) => screen.getByRole('button', { name });
 const lastCall = (m: typeof post | typeof put, part: string) => [...m.mock.calls].reverse().find(c => String(c[0]).includes(part));
 
 describe('a new report', () => {
-  it('starts with Prepared by set to the filer\'s name (and editable), the only project and the next day owed', async () => {
+  it('starts with Prepared by and Reviewed by filled in by the server and read-only, the only project and the next day owed', async () => {
     renderAt('/status-report/new');
     await screen.findByRole('heading', { name: 'Details' });
+    await waitFor(() => expect(label(/^Reviewed by/).value).toBe('Lead Example'));
     expect(label(/^Prepared by/).value).toBe('Asha Example');
+    expect(label(/^Prepared by/).readOnly).toBe(true);
+    expect(label(/^Reviewed by/).readOnly).toBe(true);
     type(label(/^Prepared by/), 'Someone Else Example');
-    expect(label(/^Prepared by/).value).toBe('Someone Else Example');
+    type(label(/^Reviewed by/), 'Another Person Example');
+    expect(label(/^Prepared by/).value).toBe('Asha Example');
+    expect(label(/^Reviewed by/).value).toBe('Lead Example');
     expect((screen.getByLabelText('Project') as HTMLSelectElement).value).toBe('91');
     expect(label('Date').value).toBe('2026-11-05');
+    expect(get).toHaveBeenCalledWith('/status-reports/context', { params: { projectId: 91 } });
+  });
+
+  it('the auto-filled names are not an unsaved change', async () => {
+    renderAt('/status-report/new');
+    await screen.findByRole('heading', { name: 'Details' });
+    await waitFor(() => expect(label(/^Reviewed by/).value).toBe('Lead Example'));
+    fireEvent.click(screen.getByText('Go elsewhere'));
+    expect(await screen.findByTestId('elsewhere')).toBeTruthy();   // not held back by an "unsaved changes" question
+  });
+
+  it('typing a sprint number that is in the sprint plan fills the planned dates; one that is not leaves them alone', async () => {
+    renderAt('/status-report/new');
+    await screen.findByRole('heading', { name: 'Details' });
+    await waitFor(() => expect(label(/^Reviewed by/).value).toBe('Lead Example'));
+    type(label(/^Sprint number/), '4');
+    expect(label('Sprint start').value).toBe('2026-11-30');
+    expect(label('Sprint end').value).toBe('2026-12-11');
+    type(label('Sprint start'), '2026-12-01');
+    type(label(/^Sprint number/), '9');                      // not planned: the dates stay as they are
+    expect(label('Sprint start').value).toBe('2026-12-01');
+    expect(label('Sprint end').value).toBe('2026-12-11');
+  });
+
+  it('still works when the context cannot be loaded: the person can keep filling in, and the server sets the names on save', async () => {
+    contextAnswer = httpError(500);
+    renderAt('/status-report/new');
+    await screen.findByRole('heading', { name: 'Details' });
+    type(label(/^Sprint number/), '4');
+    expect(label(/^Sprint number/).value).toBe('4');
+    expect(label('Sprint start').value).toBe('');            // no plan to fill from
   });
 
   it('takes the project and date from the address when given', async () => {
@@ -133,8 +177,8 @@ describe('a new report', () => {
   it('an item of the panel moves keyboard focus to its field', async () => {
     renderAt('/status-report/new');
     const panel = await screen.findByRole('region', { name: 'To fix before submitting' });
-    fireEvent.click(within(panel).getByRole('button', { name: 'Reviewed by is required' }));
-    await waitFor(() => expect(document.activeElement).toBe(label(/^Reviewed by/)));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Sprint number is required' }));
+    await waitFor(() => expect(document.activeElement).toBe(label(/^Sprint number/)));
   });
 
   it('test totals and "x% of planned executed" follow the rows', async () => {
@@ -227,13 +271,13 @@ describe('Submit', () => {
     put.mockResolvedValue({ data: { id: 7, version: 4, issues: [] } } as never);
     renderAt('/status-report/7');
     await screen.findByRole('heading', { name: 'Details' });
-    type(label(/^Reviewed by/), 'Another Lead Example');
+    type(label(/^Summary \(max/), 'Updated summary text');
     fireEvent.click(button('Submit for approval'));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Submit' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/7/submit'));
     expect(put).toHaveBeenCalledTimes(1);
     expect(put.mock.calls[0][0]).toBe('/status-reports/7');
-    expect(put.mock.calls[0][1]).toMatchObject({ reviewedBy: 'Another Lead Example', expectedVersion: 3 });
+    expect(put.mock.calls[0][1]).toMatchObject({ summary: 'Updated summary text', expectedVersion: 3 });
     expect(put.mock.invocationCallOrder[0]).toBeLessThan(post.mock.invocationCallOrder.at(-1)!);
   });
 
@@ -249,11 +293,76 @@ describe('Submit', () => {
   });
 });
 
+describe('the Excel download', () => {
+  const xlsx = (name = 'Daily-Report-Alpha-Platform-2026-11-26.xlsx') =>
+    ({ data: new Blob(['x']), headers: { 'content-disposition': `attachment; filename="${name}"` } }) as never;
+
+  beforeEach(() => {
+    window.URL.createObjectURL = vi.fn(() => 'blob:test');
+    window.URL.revokeObjectURL = vi.fn();
+  });
+
+  it('is offered for a saved report, asks the server for that report as a blob, and saves it under the server\'s name', async () => {
+    const clicked: string[] = [];
+    const orig = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) { clicked.push(this.download); };
+    try {
+      get.mockImplementation((url: string) => {
+        if (url === '/status-reports/7/excel') return Promise.resolve(xlsx());
+        if (url === '/status-reports/context') return respond(contextAnswer);
+        const m = /^\/status-reports\/(\d+)$/.exec(url);
+        return respond(m ? reports[Number(m[1])] : httpError(404));
+      });
+      renderAt('/status-report/7');
+      await screen.findByRole('heading', { name: 'Details' });
+      fireEvent.click(button('Download Excel'));
+      await waitFor(() => expect(clicked).toEqual(['Daily-Report-Alpha-Platform-2026-11-26.xlsx']));
+      expect(get).toHaveBeenCalledWith('/status-reports/7/excel', { responseType: 'blob' });
+    } finally {
+      HTMLAnchorElement.prototype.click = orig;
+    }
+  });
+
+  it('is not offered before the first save', async () => {
+    renderAt('/status-report/new');
+    await screen.findByRole('heading', { name: 'Details' });
+    expect(screen.queryByRole('button', { name: 'Download Excel' })).toBeNull();
+  });
+
+  it('is disabled while the form has unsaved edits (the file is made from the saved report)', async () => {
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
+    expect((button('Download Excel') as HTMLButtonElement).disabled).toBe(false);
+    type(label(/^Summary \(max/), 'Changed text');
+    expect((button('Download Excel') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('is also there when the report is read-only (submitted)', async () => {
+    reports[7] = REPORT({ state: 'SUBMITTED', editable: false, readOnlyReason: 'LOCKED' });
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
+    expect((button('Download Excel') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('says why when the server refuses', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/status-reports/7/excel') return Promise.reject(Object.assign(new Error('Request failed'), { response: { status: 404, data: new Blob([JSON.stringify({ error: 'Report not found' })]) } }));
+      if (url === '/status-reports/context') return respond(contextAnswer);
+      const m = /^\/status-reports\/(\d+)$/.exec(url);
+      return respond(m ? reports[Number(m[1])] : httpError(404));
+    });
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
+    fireEvent.click(button('Download Excel'));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not found|could not|failed/i);
+  });
+});
+
 describe('what the server answers to a save', () => {
   const edit = async () => {
     renderAt('/status-report/7');
     await screen.findByRole('heading', { name: 'Details' });
-    type(label(/^Reviewed by/), 'Changed Example');
+    type(label(/^Summary \(max/), 'Changed Example');
     fireEvent.click(button('Save draft'));
   };
 
@@ -270,7 +379,7 @@ describe('what the server answers to a save', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('You cannot change this report.');
     expect(alert.textContent).toContain("Only this project's Status Report POC can do that.");
-    await waitFor(() => expect(label(/^Reviewed by/)).toHaveProperty('disabled', true));
+    await waitFor(() => expect(label(/^Summary \(max/)).toHaveProperty('disabled', true));
     expect(screen.queryByRole('button', { name: 'Save draft' })).toBeNull();
   });
 
@@ -281,12 +390,12 @@ describe('what the server answers to a save', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('This report was changed or locked since you opened it. Reload it.');
     expect(alert.textContent).toContain('Your changes are still here and have not been saved');
-    expect(label(/^Reviewed by/).value).toBe('Changed Example');                                   // the edit is kept
+    expect(label(/^Summary \(max/).value).toBe('Changed Example');                                   // the edit is kept
     expect(get.mock.calls.filter(c => c[0] === '/status-reports/7')).toHaveLength(1);                // and nothing was reloaded behind their back
 
-    reports[7] = REPORT({ version: 4, body: { ...VALID_BODY, reviewedBy: 'Server Lead Example' } });
+    reports[7] = REPORT({ version: 4, body: { ...VALID_BODY, summary: 'Server summary text' } });
     fireEvent.click(within(alert).getByRole('button', { name: 'Reload server version' }));
-    await waitFor(() => expect(label(/^Reviewed by/).value).toBe('Server Lead Example'));
+    await waitFor(() => expect(label(/^Summary \(max/).value).toBe('Server summary text'));
     expect((await screen.findByRole('status')).textContent).toBe('The latest version was loaded from the server.');
     expect(get.mock.calls.filter(c => c[0] === '/status-reports/7').length).toBeGreaterThanOrEqual(2);
   });
@@ -297,7 +406,7 @@ describe('what the server answers to a save', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('This report is waiting for approval and cannot be changed.');
     expect(within(alert).getByRole('button', { name: 'Reload server version' })).toBeTruthy();
-    expect(label(/^Reviewed by/).value).toBe('Changed Example');
+    expect(label(/^Summary \(max/).value).toBe('Changed Example');
   });
 
   it('409 rules: shows every rule the server listed', async () => {
@@ -377,11 +486,27 @@ describe('who may edit a saved report', () => {
     NO_BUTTONS();
   });
 
+  it('a rejected report is called Rejected, offers Resubmit, and says nothing of "sent back"', async () => {
+    reports[7] = REPORT({ state: 'SENT_BACK', stage: 'REJECTED', reviewComment: 'Please add the plan' });
+    renderAt('/status-report/7');
+    await screen.findByRole('note');
+    expect(screen.getByText('Rejected', { selector: 'span' })).toBeTruthy();
+    expect(button('Resubmit for approval')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Submit for approval' })).toBeNull();
+  });
+
+  it('a pending report shows who it is waiting for in its stage word, not "waiting for approval"', async () => {
+    reports[7] = REPORT({ state: 'SUBMITTED', stage: 'ESCALATED_PM', editable: false, readOnlyReason: 'LOCKED' });
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
+    expect(screen.getByText('Escalated to PM', { selector: 'span' })).toBeTruthy();
+  });
+
   it('a sent-back report shows the reviewer\'s comment (as plain text) and is editable', async () => {
     reports[7] = REPORT({ state: 'SENT_BACK', reviewComment: 'Please add <b>numbers</b>\nand the plan' });
     const { container } = renderAt('/status-report/7');
     const note = await screen.findByRole('note');
-    expect(note.textContent).toContain('Sent back with this comment');
+    expect(note.textContent).toContain('Rejected with this comment');
     expect(note.textContent).toContain('Please add <b>numbers</b>\nand the plan');
     expect(container.querySelector('[role="note"] b')).toBeNull();
     expect(label(/^Prepared by/).disabled).toBe(false);
@@ -436,23 +561,23 @@ describe('unsaved changes', () => {
     renderAt('/status-report/7');
     await screen.findByRole('heading', { name: 'Details' });
     expect(beforeUnload()).toBe(false);
-    type(label(/^Reviewed by/), 'Changed Example');
+    type(label(/^Summary \(max/), 'Changed Example');
     expect(beforeUnload()).toBe(true);
-    type(label(/^Reviewed by/), 'Lead Example');       // typed back to what was saved: nothing to lose
+    type(label(/^Summary \(max/), 'Summary text');       // typed back to what was saved: nothing to lose
     expect(beforeUnload()).toBe(false);
   });
 
   it('following a link with unsaved edits asks first (focus on Cancel); Cancel stays, Leave goes', async () => {
     renderAt('/status-report/7');
     await screen.findByRole('heading', { name: 'Details' });
-    type(label(/^Reviewed by/), 'Changed Example');
+    type(label(/^Summary \(max/), 'Changed Example');
     fireEvent.click(screen.getByRole('link', { name: 'Go elsewhere' }));
     const dialog = await screen.findByRole('dialog', { name: 'Leave this page?' });
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.queryByTestId('elsewhere')).toBeNull();
-    expect(label(/^Reviewed by/).value).toBe('Changed Example');       // still there, untouched
+    expect(label(/^Summary \(max/).value).toBe('Changed Example');       // still there, untouched
 
     fireEvent.click(screen.getByRole('link', { name: 'Go elsewhere' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Leave without saving' }));
@@ -471,7 +596,7 @@ describe('unsaved changes', () => {
     put.mockResolvedValue({ data: { id: 7, version: 4, issues: [] } } as never);
     renderAt('/status-report/7');
     await screen.findByRole('heading', { name: 'Details' });
-    type(label(/^Reviewed by/), 'Changed Example');
+    type(label(/^Summary \(max/), 'Changed Example');
     expect(beforeUnload()).toBe(true);
     fireEvent.click(button('Save draft'));
     await screen.findByText('Draft saved.');

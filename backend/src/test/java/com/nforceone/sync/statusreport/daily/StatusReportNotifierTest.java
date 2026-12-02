@@ -69,57 +69,80 @@ class StatusReportNotifierTest {
     }
 
     @Test
-    void aSubmitGoesToTheProjectsActivePmAndNobodyElse() {
+    void aSubmitWithNoStoredApproverFallsBackToTheProjectsLeadElseItsPm() {
         notifier.deliver(submitted(1));
         verify(notifications).send(eq(3L), eq("STATUS_REPORT_SUBMITTED"), eq("Report awaiting approval: Daily - P1 - 2026-11-23"),
                 eq("Emp A submitted \"Daily - P1 - 2026-11-23\" for approval."), eq("/report-review?report=55"));
         assertEquals(Set.of(3L), sentTo());
     }
 
-    @Test
-    void withoutAnActivePmItGoesToTheAdminAndSuperAdminPoolMinusTheActor() {
-        pm.setStatus(AppUser.Status.INACTIVE);
-        notifier.deliver(submitted(7)); // admin1 happens to be the actor
-        assertEquals(Set.of(8L, 9L), sentTo());
+    private StatusReportNotice submittedTo(long actor, long approverId) {
+        return new StatusReportNotice(StatusReportNotice.Kind.SUBMITTED, 55, 10, actor, "Emp A", 1, "Emp A", "Daily - P1 - 2026-11-23", null, approverId);
+    }
+
+    private AppUser teamLead() {
+        AppUser lead = user(20, "Lead A", AppUser.Role.EMPLOYEE);
+        when(users.findById(20L)).thenReturn(Optional.of(lead));
+        return lead;
     }
 
     @Test
-    void aDeletedPmOrAPmWhoIsTheActorOrWithoutThePmRoleFallsBackToThePool() {
+    void aSubmitGoesToTheFixedApproverAndTheProjectsPmForInformation() {
+        teamLead();
+        notifier.deliver(submittedTo(1, 20));
+        assertEquals(Set.of(20L, 3L), sentTo());
+        verify(notifications).send(eq(20L), eq("STATUS_REPORT_SUBMITTED"), eq("Report awaiting approval: Daily - P1 - 2026-11-23"),
+                eq("Emp A submitted \"Daily - P1 - 2026-11-23\" for approval."), eq("/report-review?report=55"));
+    }
+
+    @Test
+    void whenThePmIsTheApproverTheyAreToldOnce_andAdminsAreNeverTold() {
+        when(users.findById(3L)).thenReturn(Optional.of(pm));
+        notifier.deliver(submittedTo(20, 3)); // the POC is the Team Lead, so the PM approves
+        assertEquals(Set.of(3L), sentTo());
+        verify(notifications, org.mockito.Mockito.times(1)).send(eq(3L), anyString(), anyString(), anyString(), anyString());
+        assertTrue(!sentTo().contains(7L) && !sentTo().contains(8L) && !sentTo().contains(9L));
+    }
+
+    @Test
+    void theActorAndAnyoneNotALiveUserAreSkipped() {
+        AppUser lead = teamLead();
+        notifier.deliver(submittedTo(20, 20));       // the approver is the actor: only the PM is told
+        assertEquals(Set.of(3L), sentTo());
+
+        org.mockito.Mockito.clearInvocations(notifications);
+        lead.setStatus(AppUser.Status.INACTIVE);
         pm.setDeletedAt(OffsetDateTime.now());
-        notifier.deliver(submitted(1));
-        assertEquals(Set.of(7L, 8L, 9L), sentTo());
+        notifier.deliver(submittedTo(1, 20));         // an inactive Team Lead and a deleted PM: nobody
+        assertEquals(Set.of(), sentTo());
 
+        org.mockito.Mockito.clearInvocations(notifications);
         pm.setDeletedAt(null);
-        org.mockito.Mockito.clearInvocations(notifications);
-        notifier.deliver(submitted(3)); // the PM filed it themselves: they cannot approve it, so the pool decides
-        assertEquals(Set.of(7L, 8L, 9L), sentTo());
-
-        org.mockito.Mockito.clearInvocations(notifications);
-        pm.setRole(AppUser.Role.EMPLOYEE); // named as PM but without the PM role: cannot decide
-        notifier.deliver(submitted(1));
-        assertEquals(Set.of(7L, 8L, 9L), sentTo());
+        pm.setRole(AppUser.Role.EMPLOYEE);           // named as PM but without the PM role: not told for information
+        lead.setStatus(AppUser.Status.ACTIVE);
+        notifier.deliver(submittedTo(1, 20));
+        assertEquals(Set.of(20L), sentTo());
     }
 
     @Test
-    void aTeamLeadIsNeverToldAboutASubmit_soTheyAreNeverGivenALinkTheyMayNotBeAbleToUse() {
-        // A Team Lead holds the employee role (they only read the review queue): recipients are the project's PM or the Admin pool, nobody else.
-        AppUser teamLead = user(20, "Lead A", AppUser.Role.EMPLOYEE);
-        when(users.findById(20L)).thenReturn(Optional.of(teamLead));
-        notifier.deliver(submitted(1));
-        assertTrue(!sentTo().contains(20L));
-        pm.setStatus(AppUser.Status.INACTIVE);
-        org.mockito.Mockito.clearInvocations(notifications);
-        notifier.deliver(submitted(1));
-        assertEquals(Set.of(7L, 8L, 9L), sentTo());   // the pool fallback does not include them either
+    void anEscalationAsksThePmToDecideAndTellsTheTeamLeadItMoved_butNeverTheOwnerOrAnAdmin() {
+        teamLead();
+        StatusReportNotice n = new StatusReportNotice(StatusReportNotice.Kind.ESCALATED, 55, 10, -1L, "System", 1, "Emp A", "Daily - P1 - 2026-11-23", null, 20L);
+        notifier.deliver(n);
+        assertEquals(Set.of(3L, 20L), sentTo());
+        verify(notifications).send(eq(3L), eq("STATUS_REPORT_ESCALATED"), eq("Report escalated to you: Daily - P1 - 2026-11-23"),
+                anyString(), eq("/report-review?report=55"));
+        verify(notifications).send(eq(20L), eq("STATUS_REPORT_ESCALATED"), eq("Report escalated to the PM: Daily - P1 - 2026-11-23"),
+                anyString(), eq("/report-review?report=55"));
     }
 
     @Test
-    void anInactiveOrDeletedPoolMemberIsSkipped() {
-        pm.setStatus(AppUser.Status.INACTIVE);
-        admin2.setStatus(AppUser.Status.INACTIVE);
-        root.setDeletedAt(OffsetDateTime.now());
-        notifier.deliver(submitted(1));
-        assertEquals(Set.of(7L), sentTo());
+    void anEscalationIsSkippedForAnInactiveTeamLeadOrAPmWithoutThePmRole() {
+        AppUser lead = teamLead();
+        lead.setStatus(AppUser.Status.INACTIVE);
+        pm.setRole(AppUser.Role.EMPLOYEE);
+        notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.ESCALATED, 55, 10, -1L, "System", 1, "Emp A", "t", null, 20L));
+        assertEquals(Set.of(), sentTo());
     }
 
     @Test

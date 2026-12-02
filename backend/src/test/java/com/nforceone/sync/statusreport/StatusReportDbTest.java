@@ -199,8 +199,8 @@ class StatusReportDbTest {
         assertTrue(store.update(id, 0, "t", changed, DailyReportContent.hash(changed)));
         assertEquals(1, store.find(id).orElseThrow().version());
         assertEquals("changed", store.find(id).orElseThrow().body().summary());
-        assertFalse(store.markSubmitted(id, 0));                                // old version
-        assertTrue(store.markSubmitted(id, 1));
+        assertFalse(store.markSubmitted(id, 0, null));                          // old version
+        assertTrue(store.markSubmitted(id, 1, null));
         assertEquals("SUBMITTED", store.find(id).orElseThrow().state());
         assertFalse(store.update(id, 2, "t", changed, "h"));                    // locked
         assertFalse(store.delete(id));                                          // only Draft / Sent back

@@ -202,6 +202,15 @@ final class PocItDatabase {
             if (!promoted121 && Files.isRegularFile(proposed121)) {
                 Files.copy(proposed121, dir.resolve(proposed121.getFileName()), StandardCopyOption.REPLACE_EXISTING);
             }
+            // V123 (Team Lead approval, escalation and the sprint plan) is proposed too: added after V121, only while db/migration has no V123.
+            boolean promoted123;
+            try (Stream<Path> files = Files.list(dir)) {
+                promoted123 = files.anyMatch(f -> f.getFileName().toString().startsWith("V123__"));
+            }
+            Path proposed123 = Path.of("db-proposed", "V123__status_report_tl_escalation_sprint.sql");
+            if (!promoted123 && Files.isRegularFile(proposed123)) {
+                Files.copy(proposed123, dir.resolve(proposed123.getFileName()), StandardCopyOption.REPLACE_EXISTING);
+            }
             return dir;
         } catch (IOException e) {
             throw new IllegalStateException("Could not assemble the filtered migrations: " + e.getMessage(), e);

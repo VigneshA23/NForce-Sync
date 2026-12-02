@@ -15,7 +15,6 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -24,8 +23,8 @@ import java.util.Set;
  * transaction and every failure is caught and logged: a notification problem never turns a saved change into an error.
  *
  * <ul>
- *   <li><b>SUBMITTED</b> goes to the project's PM when that person is an ACTIVE, non-deleted user with the PM role who is not the
- *       actor (the people who can decide it); otherwise to every active Admin and Super Admin. The actor is never told, and an
+ *   <li><b>SUBMITTED</b> goes to the approver fixed at submit time (the Team Lead, or the PM when the POC is the Team Lead) and to the
+ *       project's PM for information. Admins and Super Admins only view, so they are not told. The actor is never told, and an
  *       inactive or deleted user never is.</li>
  *   <li><b>APPROVED</b> and <b>SENT_BACK</b> go to the report's original owner (with the reviewer's comment on a send-back),
  *       unless the owner is the actor or is not a live user.</li>
@@ -38,6 +37,7 @@ public class StatusReportNotifier {
     public static final String TYPE_SUBMITTED = "STATUS_REPORT_SUBMITTED";
     public static final String TYPE_APPROVED = "STATUS_REPORT_APPROVED";
     public static final String TYPE_SENT_BACK = "STATUS_REPORT_SENT_BACK";
+    public static final String TYPE_ESCALATED = "STATUS_REPORT_ESCALATED";
 
     private static final Logger log = LoggerFactory.getLogger(StatusReportNotifier.class);
 
@@ -76,20 +76,40 @@ public class StatusReportNotifier {
                     n.actorName() + " approved \"" + n.title() + "\".");
             case SENT_BACK -> toOwner(n, TYPE_SENT_BACK, "Report sent back: " + n.title(),
                     n.actorName() + " sent \"" + n.title() + "\" back: " + n.comment());
+            case ESCALATED -> escalated(n);
         }
     }
 
-    /** The project's PM when they can actually decide it, else the Admin and Super Admin pool; never the actor, never a non-live user. */
-    Set<Long> submitRecipients(StatusReportNotice n) {
+    /** The PM (who may now decide) is asked to act; the Team Lead who did not decide in time is told it moved. Never the owner or an Admin. */
+    private void escalated(StatusReportNotice n) {
         Project project = projects.findById(n.projectId()).orElse(null);
         AppUser pm = project == null ? null : project.getPm();
-        if (pm != null && live(pm) && pm.getRole() == AppUser.Role.PM && pm.getId() != n.actorId()) {
-            return Set.of(pm.getId());
+        if (live(pm) && pm.getRole() == AppUser.Role.PM) {
+            notifications.send(pm.getId(), TYPE_ESCALATED, clip("Report escalated to you: " + n.title(), 200),
+                    "\"" + n.title() + "\" by " + n.ownerName() + " has had no decision from the Team Lead, so it now needs your decision.",
+                    "/report-review?report=" + n.reportId());
         }
+        AppUser approver = n.approverId() == null ? null : users.findById(n.approverId()).orElse(null);
+        if (live(approver) && (pm == null || approver.getId() != pm.getId())) {
+            notifications.send(approver.getId(), TYPE_ESCALATED, clip("Report escalated to the PM: " + n.title(), 200),
+                    "\"" + n.title() + "\" by " + n.ownerName() + " had no decision in time and has been escalated to the Project Manager. You can still decide it.",
+                    "/report-review?report=" + n.reportId());
+        }
+    }
+
+    /**
+     * The approver fixed at submit time (the Team Lead, or the PM when the POC is the Team Lead), plus the project's PM so they can
+     * see what is coming (they can decide only after it escalates). Admins and Super Admins only view, so they are not told.
+     * Never the actor, never a non-live user.
+     */
+    Set<Long> submitRecipients(StatusReportNotice n) {
         Set<Long> out = new LinkedHashSet<>();
-        List<AppUser> pool = users.findByRoleInAndStatusAndDeletedAtIsNullOrderByFullNameAsc(
-                List.of(AppUser.Role.ADMIN, AppUser.Role.SUPERADMIN), AppUser.Status.ACTIVE);
-        for (AppUser a : pool) if (live(a) && a.getId() != n.actorId()) out.add(a.getId());
+        Project project = projects.findById(n.projectId()).orElse(null);
+        AppUser approver = n.approverId() != null ? users.findById(n.approverId()).orElse(null)
+                : project == null ? null : (project.getLead() != null ? project.getLead() : project.getPm());
+        if (live(approver) && approver.getId() != n.actorId()) out.add(approver.getId());
+        AppUser pm = project == null ? null : project.getPm();
+        if (pm != null && live(pm) && pm.getRole() == AppUser.Role.PM && pm.getId() != n.actorId()) out.add(pm.getId());
         return out;
     }
 

@@ -128,10 +128,10 @@ public class JdbcStatusReportStore implements StatusReportStore {
     }
 
     @Override
-    public boolean markSubmitted(long id, int expectedVersion) {
+    public boolean markSubmitted(long id, int expectedVersion, Long approverId) {
         return jdbc.update("UPDATE status_report SET state = 'SUBMITTED', submitted_at = NOW(), decided_at = NULL, decided_by = NULL, "
-                + "review_comment = NULL, version = version + 1, updated_at = NOW() "
-                + "WHERE id = ? AND version = ? AND superseded_at IS NULL AND state IN ('DRAFT', 'SENT_BACK')", id, expectedVersion) == 1;
+                + "review_comment = NULL, approver_id = ?, escalated_at = NULL, escalated_to_id = NULL, version = version + 1, updated_at = NOW() "
+                + "WHERE id = ? AND version = ? AND superseded_at IS NULL AND state IN ('DRAFT', 'SENT_BACK')", approverId, id, expectedVersion) == 1;
     }
 
     @Override
@@ -146,7 +146,7 @@ public class JdbcStatusReportStore implements StatusReportStore {
     public List<Row> reviewQueue(Collection<Long> projectIds, String state, Long projectFilter, String query) {
         if (projectIds != null && projectIds.isEmpty()) return List.of();
         List<Object> args = new ArrayList<>();
-        StringBuilder sql = new StringBuilder("SELECT r.id, r.project_id, p.name, r.owner_id, u.full_name, r.state, r.period_date, r.title, r.updated_at "
+        StringBuilder sql = new StringBuilder("SELECT r.id, r.project_id, p.name, r.owner_id, u.full_name, r.state, r.period_date, r.title, r.updated_at, r.approver_id, r.escalated_at "
                 + "FROM status_report r JOIN project p ON p.id = r.project_id JOIN app_user u ON u.id = r.owner_id "
                 + "WHERE r.report_type = 'DAILY' AND r.superseded_at IS NULL AND r.state IN ('SUBMITTED', 'APPROVED', 'SENT_BACK')");
         if (state != null) { sql.append(" AND r.state = ?"); args.add(state); }
@@ -164,7 +164,8 @@ public class JdbcStatusReportStore implements StatusReportStore {
         }
         sql.append(" ORDER BY CASE WHEN r.state = 'SUBMITTED' THEN 0 ELSE 1 END, r.period_date DESC, r.id DESC LIMIT 500");
         return jdbc.query(sql.toString(), (rs, i) -> new Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getString(5),
-                rs.getString(6), rs.getObject(7, LocalDate.class), rs.getString(8), instant(rs, 9)), args.toArray());
+                rs.getString(6), rs.getObject(7, LocalDate.class), rs.getString(8), instant(rs, 9),
+                rs.getObject(10) == null ? null : rs.getLong(10), instant(rs, 11), null, null), args.toArray());
     }
 
     @Override
@@ -197,6 +198,41 @@ public class JdbcStatusReportStore implements StatusReportStore {
     public void addEvent(long projectId, Long reportId, long actorId, String action, String capacity, String detail) {
         jdbc.update("INSERT INTO status_report_event (project_id, report_id, actor_id, action, capacity, detail) VALUES (?, ?, ?, ?, ?, ?)",
                 projectId, reportId, actorId, action, capacity, detail);
+    }
+
+    @Override
+    public List<DailyReportDtos.Sprint> sprintPlan(long projectId) {
+        return jdbc.query("SELECT sprint_number, start_date, end_date FROM project_sprint WHERE project_id = ? ORDER BY sprint_number",
+                (rs, i) -> new DailyReportDtos.Sprint(rs.getInt(1), rs.getObject(2, LocalDate.class), rs.getObject(3, LocalDate.class)), projectId);
+    }
+
+    @Override
+    public boolean hasEvent(long reportId, String action) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM status_report_event WHERE report_id = ? AND action = ?", Integer.class, reportId, action);
+        return n != null && n > 0;
+    }
+
+    @Override
+    public int escalationSlaHours() {
+        List<Integer> v = jdbc.query("SELECT status_report_escalation_sla_hours FROM business_rule_config WHERE id = 1", (rs, i) -> rs.getInt(1));
+        return v.isEmpty() || v.get(0) <= 0 ? 48 : v.get(0);
+    }
+
+    @Override
+    public List<Stale> staleForEscalation(Instant cutoff) {
+        return jdbc.query("SELECT r.id, r.project_id, r.owner_id, u.full_name, r.title, r.approver_id "
+                + "FROM status_report r JOIN app_user u ON u.id = r.owner_id "
+                + "WHERE r.state = 'SUBMITTED' AND r.superseded_at IS NULL AND r.escalated_at IS NULL AND r.submitted_at <= ? "
+                + "ORDER BY r.submitted_at, r.id",
+                (rs, i) -> new Stale(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5),
+                        rs.getObject(6) == null ? null : rs.getLong(6)),
+                java.sql.Timestamp.from(cutoff));
+    }
+
+    @Override
+    public boolean markEscalated(long id, long escalatedToId) {
+        return jdbc.update("UPDATE status_report SET escalated_at = NOW(), escalated_to_id = ? "
+                + "WHERE id = ? AND state = 'SUBMITTED' AND superseded_at IS NULL AND escalated_at IS NULL", escalatedToId, id) == 1;
     }
 
     /* ----------------------------------------------------------------------------------------------- reads */
@@ -234,7 +270,8 @@ public class JdbcStatusReportStore implements StatusReportStore {
         return new StoredReport(id, rs.getLong("project_id"), rs.getString("project_name"), rs.getLong("owner_id"), rs.getString("owner_name"),
                 rs.getString("state"), period, rs.getString("title"), rs.getInt("version"), rs.getObject("superseded_at") != null, body,
                 decidedBy, rs.getString("review_comment"), instant(rs, "submitted_at"), instant(rs, "decided_at"),
-                instant(rs, "created_at"), instant(rs, "updated_at"));
+                instant(rs, "created_at"), instant(rs, "updated_at"),
+                rs.getObject("approver_id") == null ? null : rs.getLong("approver_id"), instant(rs, "escalated_at"));
     }
 
     @Override
@@ -248,10 +285,10 @@ public class JdbcStatusReportStore implements StatusReportStore {
     @Override
     public Map<LocalDate, DailyReportCalendar.Filed> liveStates(long projectId, LocalDate from, LocalDate to) {
         Map<LocalDate, DailyReportCalendar.Filed> out = new HashMap<>();
-        jdbc.query("SELECT period_date, id, state, owner_id FROM status_report "
+        jdbc.query("SELECT period_date, id, state, owner_id, escalated_at IS NOT NULL FROM status_report "
                         + "WHERE project_id = ? AND period_date BETWEEN ? AND ? AND superseded_at IS NULL",
                 rs -> {
-                    out.put(rs.getObject(1, LocalDate.class), new DailyReportCalendar.Filed(rs.getLong(2), rs.getString(3), rs.getLong(4)));
+                    out.put(rs.getObject(1, LocalDate.class), new DailyReportCalendar.Filed(rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getBoolean(5)));
                 }, projectId, from, to);
         return out;
     }
@@ -267,8 +304,10 @@ public class JdbcStatusReportStore implements StatusReportStore {
     @Override
     public List<Row> list(long ownerId, Collection<Long> readableProjectIds, Long projectFilter, String query) {
         List<Object> args = new ArrayList<>();
-        StringBuilder sql = new StringBuilder("SELECT r.id, r.project_id, p.name, r.owner_id, u.full_name, r.state, r.period_date, r.title, r.updated_at "
+        StringBuilder sql = new StringBuilder("SELECT r.id, r.project_id, p.name, r.owner_id, u.full_name, r.state, r.period_date, r.title, r.updated_at, "
+                + "r.approver_id, r.escalated_at, dec.full_name, r.review_comment "
                 + "FROM status_report r JOIN project p ON p.id = r.project_id JOIN app_user u ON u.id = r.owner_id "
+                + "LEFT JOIN app_user dec ON dec.id = r.decided_by "
                 + "WHERE r.report_type = 'DAILY' AND r.superseded_at IS NULL AND (r.owner_id = ?");
         args.add(ownerId);
         if (!readableProjectIds.isEmpty()) {
@@ -286,15 +325,18 @@ public class JdbcStatusReportStore implements StatusReportStore {
         }
         sql.append(" ORDER BY r.period_date DESC NULLS FIRST, r.id DESC LIMIT 500");
         return jdbc.query(sql.toString(), (rs, i) -> new Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getString(5),
-                rs.getString(6), rs.getObject(7, LocalDate.class), rs.getString(8), instant(rs, 9)), args.toArray());
+                rs.getString(6), rs.getObject(7, LocalDate.class), rs.getString(8), instant(rs, 9),
+                rs.getObject(10) == null ? null : rs.getLong(10), instant(rs, 11), rs.getString(12), rs.getString(13)), args.toArray());
     }
 
     @Override
     public Map<String, Integer> counts(long ownerId, Long projectFilter) {
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (String s : new String[]{"DRAFT", "SUBMITTED", "APPROVED", "SENT_BACK"}) out.put(s, 0);
-        String sql = "SELECT state, COUNT(*) FROM status_report WHERE owner_id = ? AND report_type = 'DAILY' AND superseded_at IS NULL"
-                + (projectFilter == null ? "" : " AND project_id = ?") + " GROUP BY state";
+        for (String s : new String[]{"DRAFT", "SUBMITTED", "ESCALATED", "APPROVED", "SENT_BACK"}) out.put(s, 0);
+        // a SUBMITTED report that has escalated is counted as ESCALATED, not as waiting for the Team Lead
+        String sql = "SELECT CASE WHEN state = 'SUBMITTED' AND escalated_at IS NOT NULL THEN 'ESCALATED' ELSE state END AS s, COUNT(*) "
+                + "FROM status_report WHERE owner_id = ? AND report_type = 'DAILY' AND superseded_at IS NULL"
+                + (projectFilter == null ? "" : " AND project_id = ?") + " GROUP BY 1";
         Object[] args = projectFilter == null ? new Object[]{ownerId} : new Object[]{ownerId, projectFilter};
         jdbc.query(sql, rs -> { out.put(rs.getString(1), rs.getInt(2)); }, args);
         return out;

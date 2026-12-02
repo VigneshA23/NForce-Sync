@@ -67,8 +67,11 @@ export function bodyFromValues(v: FormValues, expectedVersion?: number): DailyBo
   return body;
 }
 
-/** The fingerprint the "unsaved changes" check compares. */
-export const fingerprint = (v: FormValues) => JSON.stringify(v);
+/**
+ * The fingerprint the "unsaved changes" check compares. Prepared by and Reviewed by are left out: the server fills them in, so
+ * they arriving on screen is not something the person changed.
+ */
+export const fingerprint = (v: FormValues) => JSON.stringify({ ...v, preparedBy: '', reviewedBy: '' });
 
 export const canAddTestRow = (v: FormValues) => v.tests.length < MAX_TEST_ROWS;
 export const canAddBlocker = (v: FormValues) => v.blockers.length < MAX_BLOCKER_ROWS;
@@ -88,10 +91,14 @@ export function testTotals(rows: TestRowValues[]): TestTotals {
   }), { planned: 0, executed: 0, passed: 0, failed: 0, blocked: 0 });
 }
 
-/** "75% of planned executed", or a plain note when nothing is planned. */
+/**
+ * "75% of planned executed", or a plain note when nothing is planned. Rounds half up with whole-number arithmetic only
+ * (floor((200 * executed + planned) / (2 * planned))), the same rule as the Excel file's formula and the server, so the preview, the
+ * file and the backend can never differ by a floating-point edge. Checked against statusreport/daily-totals-cases.json.
+ */
 export function executedSummary(totals: TestTotals): string {
   if (totals.planned <= 0) return 'No tests planned';
-  return `${Math.round((totals.executed / totals.planned) * 100)}% of planned executed`;
+  return `${Math.floor((200 * totals.executed + totals.planned) / (2 * totals.planned))}% of planned executed`;
 }
 
 /** The element id a validator path points at: "tests[0].planned" -> "f-tests-0-planned". */

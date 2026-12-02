@@ -1,5 +1,6 @@
 package com.nforceone.sync.statusreport.daily;
 
+import com.nforceone.sync.auth.AppUser;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.Board;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.Report;
 import com.nforceone.sync.statusreport.daily.DailyReportRules.RuleIssue;
@@ -174,7 +175,8 @@ class StatusReportServiceTest {
         w.service.update(w.b.getEmail(), copy, new DailyReportBody(10L, refilled.sprint(), refilled.sprintStart(), refilled.sprintEnd(), refilled.date(),
                 refilled.preparedBy(), refilled.reviewedBy(), refilled.status(), refilled.summary(), refilled.scope(), refilled.devSummary(), refilled.qaSummary(),
                 refilled.tests(), refilled.defects(), refilled.blockers(), refilled.plan(), 0L));
-        assertEquals(DailyReportContent.hash(refilled), w.store.recs.get(source).hash);   // identical content...
+        // identical content (the server's own Prepared by / Reviewed by aside, which differ by POC)...
+        assertEquals(DailyReportContent.hash(refilled.withPeople(w.a.getFullName(), w.lead1.getFullName())), w.store.recs.get(source).hash);
         w.service.submit(w.b.getEmail(), copy);                                            // ...and it is not blocked
         assertEquals("SUBMITTED", w.store.recs.get(copy).state);
         assertTrue(w.store.recs.get(source).superseded); // the day's orphan was superseded when the copy was dated
@@ -231,6 +233,9 @@ class StatusReportServiceTest {
             assertStatus(403, () -> w.service.board(who.getEmail(), null));
         }
         assertEquals(List.of(), w.service.list(w.b.getEmail(), null, null)); // the unfiltered list leaks nothing either
+        assertEquals("SECRET-SUMMARY", w.service.get(w.a.getEmail(), id).body().summary());          // the owner reads their draft
+        for (var who : List.of(w.pm1, w.lead1, w.admin, w.superAdmin)) assertStatus(404, () -> w.service.get(who.getEmail(), id)); // nobody else does
+        w.service.submit(w.a.getEmail(), id);
         for (var who : List.of(w.a, w.pm1, w.lead1, w.admin, w.superAdmin)) assertEquals("SECRET-SUMMARY", w.service.get(who.getEmail(), id).body().summary());
         w.pm1.setStatus(com.nforceone.sync.auth.AppUser.Status.INACTIVE);
         assertStatus(403, () -> w.service.get(w.pm1.getEmail(), id)); // a deactivated PM is nobody
@@ -347,8 +352,8 @@ class StatusReportServiceTest {
 
         StatusReportRejection incomplete = rejection(() -> w.service.submit(w.a.getEmail(), saved.id()));
         assertEquals(422, incomplete.getStatusCode().value());
-        // project and date were given: 6 details + 4 summary + 1 test rows + 5 defects + 1 plan = 17 left to fix
-        assertEquals(17, incomplete.getIssues().size());
+        // project and date were given, and the server fills Prepared by / Reviewed by itself: 4 details + 4 summary + 1 test rows + 5 defects + 1 plan = 15 left to fix
+        assertEquals(15, incomplete.getIssues().size());
         assertEquals("DRAFT", w.store.recs.get(saved.id()).state);
     }
 
@@ -414,5 +419,236 @@ class StatusReportServiceTest {
         String zone = w.service.get(w.a.getEmail(), id).businessZone();
         assertEquals(w.clock.zone().getId(), zone);
         assertTrue(zone != null && !zone.isBlank());
+    }
+
+    /* ------------------------------------------------------------------ SYNC-703: my status reports */
+
+    private DailyReportDtos.ReportRow row(List<DailyReportDtos.ReportRow> rows, long id) {
+        return rows.stream().filter(r -> r.id() == id).findFirst().orElseThrow();
+    }
+
+    @Test
+    void theListNamesEveryStageWhoMustDecideWhoDecidedAndTheFullRejectionComment() {
+        long pending = filed(w.a, "2026-11-23");                       // submitted, waiting for the Team Lead
+        long escalated = filed(w.a, "2026-11-24");
+        long approved = filed(w.a, "2026-11-25");
+        long rejected = filed(w.a, "2026-11-26");
+        w.store.escalate(escalated);
+        w.review.approve(w.lead1.getEmail(), approved, (long) w.store.recs.get(approved).version);
+        String comment = "The test numbers do not add up.\nPlease re-check the Payments row and the defect count before sending it again. " + "x".repeat(600);
+        w.review.sendBack(w.lead1.getEmail(), rejected, (long) w.store.recs.get(rejected).version, comment);
+
+        var rows = w.service.list(w.a.getEmail(), null, null);
+        assertEquals("PENDING_TL", row(rows, pending).stage());
+        assertEquals(w.lead1.getFullName(), row(rows, pending).approverName());
+        assertNull(row(rows, pending).decidedByName());
+        assertEquals("ESCALATED_PM", row(rows, escalated).stage());
+        assertEquals("APPROVED", row(rows, approved).stage());
+        assertEquals(w.lead1.getFullName(), row(rows, approved).decidedByName());
+        assertNull(row(rows, approved).approverName(), "a decided report has no pending approver");
+        var r = row(rows, rejected);
+        assertEquals("REJECTED", r.stage());
+        assertEquals(w.lead1.getFullName(), r.decidedByName());
+        assertEquals(comment.strip(), r.reviewComment(), "the whole comment, not a shortened one");
+        assertTrue(r.editable(), "the POC can edit it and send it again");
+    }
+
+    @Test
+    void aDraftHasStageDraftAndNothingElse() {
+        long id = draft(w.a, "2026-11-23");
+        var row = row(w.service.list(w.a.getEmail(), null, null), id);
+        assertEquals("DRAFT", row.stage());
+        assertNull(row.approverName());
+        assertNull(row.decidedByName());
+        assertNull(row.reviewComment());
+        assertEquals("DRAFT", w.service.get(w.a.getEmail(), id).stage());
+    }
+
+    @Test
+    void whenThePocIsTheTeamLeadTheReportIsPendingWithThePm() {
+        w.setPoc(w.p1, w.lead1);
+        w.allocate(w.p1, w.lead1);
+        long id = w.service.create(w.lead1.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
+        w.service.submit(w.lead1.getEmail(), id);
+        var row = row(w.service.list(w.lead1.getEmail(), null, null), id);
+        assertEquals("PENDING_PM", row.stage());
+        assertEquals(w.pm1.getFullName(), row.approverName());
+        assertEquals("PENDING_PM", w.service.get(w.lead1.getEmail(), id).stage());
+        w.store.escalate(id);
+        assertEquals("ESCALATED_PM", row(w.service.list(w.lead1.getEmail(), null, null), id).stage());
+    }
+
+    @Test
+    void theSingleReportCarriesItsStageAndApproverToo() {
+        long id = filed(w.a, "2026-11-23");
+        var pendingReport = w.service.get(w.a.getEmail(), id);
+        assertEquals("PENDING_TL", pendingReport.stage());
+        assertEquals(w.lead1.getFullName(), pendingReport.approverName());
+        w.store.escalate(id);
+        assertEquals("ESCALATED_PM", w.service.get(w.a.getEmail(), id).stage());
+        w.review.sendBack(w.pm1.getEmail(), id, (long) w.store.recs.get(id).version, "Fix it");
+        var back = w.service.get(w.a.getEmail(), id);
+        assertEquals("REJECTED", back.stage());
+        assertNull(back.approverName());
+        assertEquals(w.pm1.getFullName(), back.decidedByName());
+    }
+
+    @Test
+    void theCountersSplitWaitingForTheTeamLeadFromEscalated() {
+        filed(w.a, "2026-11-23");
+        long escalated = filed(w.a, "2026-11-24");
+        long approved = filed(w.a, "2026-11-25");
+        long rejected = filed(w.a, "2026-11-26");
+        w.store.escalate(escalated);
+        w.review.approve(w.lead1.getEmail(), approved, (long) w.store.recs.get(approved).version);
+        w.review.sendBack(w.lead1.getEmail(), rejected, (long) w.store.recs.get(rejected).version, "No");
+        var counts = w.service.board(w.a.getEmail(), null).counts();
+        assertEquals(1, counts.get("SUBMITTED"));
+        assertEquals(1, counts.get("ESCALATED"));
+        assertEquals(1, counts.get("APPROVED"));
+        assertEquals(1, counts.get("SENT_BACK"));
+        assertEquals(0, counts.get("DRAFT"));
+    }
+
+    @Test
+    void theCalendarShowsAnEscalatedDayAsItsOwnStatus() {
+        long first = filed(w.a, "2026-11-23");
+        long second = filed(w.a, "2026-11-24");
+        w.store.escalate(second);
+        var days = w.service.board(w.a.getEmail(), null).projects().get(0).days();
+        assertEquals("submitted", days.stream().filter(d -> d.date().equals(LocalDate.of(2026, 11, 23))).findFirst().orElseThrow().status());
+        assertEquals("escalated", days.stream().filter(d -> d.date().equals(LocalDate.of(2026, 11, 24))).findFirst().orElseThrow().status());
+        assertNotNull(first);
+    }
+
+    /* ------------------------------------------------------------------ SYNC-699: the Excel download */
+
+    @Test
+    void theExcelIsPrivateWhileADraftAndOpenToTheReviewersOnceSubmitted() throws Exception {
+        long id = draft(w.a, "2026-11-23");
+        var own = w.service.excel(w.a.getEmail(), id);
+        assertEquals("Daily-Report-P1-2026-11-23.xlsx", own.filename());
+        try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(own.bytes()))) {
+            assertEquals(DailyReportExcel.SHEET_NAME, wb.getSheetAt(0).getSheetName());
+        }
+        for (AppUser no : new AppUser[]{w.lead1, w.pm1, w.admin, w.superAdmin}) assertStatus(404, () -> w.service.excel(no.getEmail(), id));
+        for (AppUser out : new AppUser[]{w.b, w.pm2, w.lead2}) assertStatus(403, () -> w.service.excel(out.getEmail(), id));
+        w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected(0L));
+        w.service.submit(w.a.getEmail(), id);
+        for (AppUser ok : new AppUser[]{w.a, w.lead1, w.pm1, w.admin, w.superAdmin}) assertNotNull(w.service.excel(ok.getEmail(), id).bytes(), ok.getFullName());
+        for (AppUser out : new AppUser[]{w.b, w.pm2, w.lead2}) assertStatus(403, () -> w.service.excel(out.getEmail(), id));
+        assertStatus(404, () -> w.service.excel(w.a.getEmail(), 424242));
+    }
+
+    @Test
+    void theExcelFileNameIsSafeWhateverTheProjectIsCalled() {
+        assertEquals("Daily-Report-Alpha-Platform-2026-11-24.xlsx", StatusReportService.excelFilename("Alpha Platform", "2026-11-24", 5));
+        assertEquals("Daily-Report-A-B-2026-11-24.xlsx", StatusReportService.excelFilename("../A\"; B\r\n", "2026-11-24", 5));
+        assertEquals("Daily-Report-Project-report-5.xlsx", StatusReportService.excelFilename("   ", null, 5));
+        assertEquals("Daily-Report-X-report-5.xlsx", StatusReportService.excelFilename("X", "not a date", 5));
+        assertTrue(StatusReportService.excelFilename("x".repeat(300), "2026-11-24", 5).length() < 80);
+    }
+
+    /* ------------------------------------------------------------------ SYNC-700: drafts are private */
+
+    @Test
+    void aDraftIsInvisibleToTheTeamLeadPmAndAdmins_evenByItsId_andOnlyTheOwnerEditsOrDeletesIt() {
+        long id = draft(w.a, "2026-11-23");
+        assertEquals("DRAFT", w.service.get(w.a.getEmail(), id).state());                     // the owner reads it
+        for (AppUser no : new AppUser[]{w.lead1, w.pm1, w.admin, w.superAdmin}) {
+            assertStatus(404, () -> w.service.get(no.getEmail(), id));                       // it does not exist to them
+        }
+        assertStatus(404, () -> w.service.get(w.lead1.getEmail(), 424242));                    // exactly the answer for a report that is not there
+        assertStatus(403, () -> w.service.update(w.lead1.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected(0L)));
+        assertStatus(403, () -> w.service.delete(w.pm1.getEmail(), id));
+        assertStatus(403, () -> w.service.submit(w.admin.getEmail(), id));
+        assertStatus(403, () -> w.service.copy(w.lead1.getEmail(), id).id());                   // only the filing POC copies, and that is checked first
+        // submitted, the same people can read it
+        w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected(0L));
+        w.service.submit(w.a.getEmail(), id);
+        for (AppUser ok : new AppUser[]{w.lead1, w.pm1, w.admin, w.superAdmin}) assertEquals("SUBMITTED", w.service.get(ok.getEmail(), id).state(), ok.getFullName());
+    }
+
+    @Test
+    void aDraftIsNeverInAnotherPeoplesListOrQueue() {
+        draft(w.a, "2026-11-23");
+        assertEquals(1, w.service.list(w.a.getEmail(), null, null).size());
+        assertEquals(List.of(), w.service.list(w.lead1.getEmail(), 10L, null));   // the Team Lead's own list never holds the POC's draft
+        assertEquals(List.of(), w.review.queue(w.admin.getEmail(), null, null, null));
+        assertEquals(List.of(), w.review.queue(w.lead1.getEmail(), null, null, null));
+        assertEquals(List.of(), w.review.queue(w.pm1.getEmail(), null, null, null));
+    }
+
+    /* ------------------------------------------------------------------ SYNC-698: Prepared by / Reviewed by / sprint plan */
+
+    @Test
+    void preparedByIsThePocAndReviewedByTheTeamLead_whateverTheClientSends() {
+        DailyReportBody forged = DailyFixtures.valid(10L, "2026-11-23").withPeople("Somebody Else", "Another Person");
+        long id = w.service.create(w.a.getEmail(), forged).id();
+        DailyReportBody stored = w.service.get(w.a.getEmail(), id).body();
+        assertEquals(w.a.getFullName(), stored.preparedBy());
+        assertEquals(w.lead1.getFullName(), stored.reviewedBy());
+        // an edit that tries to change them is ignored too
+        w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withPeople("X", "Y").withExpected(0L));
+        DailyReportBody edited = w.service.get(w.a.getEmail(), id).body();
+        assertEquals(w.a.getFullName(), edited.preparedBy());
+        assertEquals(w.lead1.getFullName(), edited.reviewedBy());
+        // even a draft with nothing filled in carries them
+        StatusReportWorld other = new StatusReportWorld().withPocA();
+        long empty = other.service.create(other.a.getEmail(), DailyFixtures.draftOnly(10L, "2026-11-23")).id();
+        assertEquals(other.a.getFullName(), other.service.get(other.a.getEmail(), empty).body().preparedBy());
+        assertEquals(other.lead1.getFullName(), other.service.get(other.a.getEmail(), empty).body().reviewedBy());
+    }
+
+    @Test
+    void whenThePocIsTheTeamLeadReviewedByIsThePm() {
+        w.setPoc(w.p1, w.lead1);
+        w.allocate(w.p1, w.lead1);
+        long id = w.service.create(w.lead1.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
+        DailyReportBody stored = w.service.get(w.lead1.getEmail(), id).body();
+        assertEquals(w.lead1.getFullName(), stored.preparedBy());
+        assertEquals(w.pm1.getFullName(), stored.reviewedBy());
+    }
+
+    @Test
+    void submitSetsBothNamesAgainFromTheApproverItFixes_soATeamLeadChangeAfterSavingIsReflected() {
+        long id = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
+        assertEquals(w.lead1.getFullName(), w.service.get(w.a.getEmail(), id).body().reviewedBy());
+        w.p1.setLead(w.lead2);                                   // the project gets a new Team Lead before the POC submits
+        w.service.submit(w.a.getEmail(), id);
+        assertEquals(w.lead2.getId(), w.store.recs.get(id).approverId);
+        assertEquals(w.lead2.getFullName(), w.service.get(w.a.getEmail(), id).body().reviewedBy());
+        assertEquals("SUBMITTED", w.store.recs.get(id).state);
+    }
+
+    @Test
+    void aProjectWithNobodyToReviewItRefusesTheSubmitWithNoApprover() {
+        long id = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
+        w.p1.setLead(null);
+        w.pm1.setStatus(AppUser.Status.INACTIVE);
+        assertEquals("NO_APPROVER", rejection(() -> w.service.submit(w.a.getEmail(), id)).getCode());
+        assertEquals("DRAFT", w.store.recs.get(id).state);
+    }
+
+    @Test
+    void theContextGivesBothNamesAndTheSprintPlanToTheFilingPocOnly() {
+        w.store.sprints.put(10L, List.of(new DailyReportDtos.Sprint(3, LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 27)),
+                new DailyReportDtos.Sprint(4, LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 11))));
+        var ctx = w.service.context(w.a.getEmail(), 10L);
+        assertEquals(10L, ctx.projectId());
+        assertEquals("P1", ctx.projectName());
+        assertEquals(w.a.getFullName(), ctx.preparedBy());
+        assertEquals(w.lead1.getFullName(), ctx.reviewedBy());
+        assertEquals(List.of(3, 4), ctx.sprints().stream().map(DailyReportDtos.Sprint::number).toList());
+        assertEquals(LocalDate.of(2026, 11, 2), ctx.sprints().get(0).startDate());
+        // a project with no plan answers an empty list
+        w.setPoc(w.p2, w.b);
+        w.allocate(w.p2, w.b);
+        assertEquals(List.of(), w.service.context(w.b.getEmail(), 20L).sprints());
+        // nobody else, and not for another project or an unknown one, with one and the same answer
+        for (AppUser no : new AppUser[]{w.b, w.pm1, w.lead1, w.admin, w.superAdmin}) assertStatus(403, () -> w.service.context(no.getEmail(), 10L));
+        assertStatus(403, () -> w.service.context(w.a.getEmail(), 20L));
+        assertStatus(403, () -> w.service.context(w.a.getEmail(), 999L));
+        assertStatus(422, () -> w.service.context(w.a.getEmail(), null));
     }
 }

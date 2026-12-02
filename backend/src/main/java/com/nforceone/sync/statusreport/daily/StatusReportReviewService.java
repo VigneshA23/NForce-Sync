@@ -22,9 +22,10 @@ import java.util.Set;
 /**
  * The reviewers' side of the Daily Report (Phase 2): the queue, approve, send back.
  *
- * <p><b>Who</b> ({@link StatusReportPolicy}): the project's active PM (role PM and {@code project.pm_id}) and every active Admin /
- * Super Admin decide; nobody ever decides their own report. A Team Lead reads the projects they lead and decides nothing. A decision
- * does not look at POC validity, so a report that is pending when the POC changes is still approved or sent back normally.
+ * <p><b>Who</b> ({@link StatusReportPolicy}): the approver fixed at submit time (the project's Team Lead, or the PM when the POC is the
+ * Team Lead) decides, and the project's PM too once the report has escalated. Admins and Super Admins see every report but decide
+ * nothing; nobody ever decides their own report. A decision does not look at POC validity, so a report that is pending when the POC
+ * changes is still approved or sent back normally.
  *
  * <p><b>State machine</b>: {@code SUBMITTED -> APPROVED} or {@code SUBMITTED -> SENT_BACK} only, one guarded UPDATE
  * (state, version, not superseded); anything else is 409. {@code expectedVersion} is required, so a reviewer decides the report they
@@ -73,7 +74,7 @@ public class StatusReportReviewService {
         Map<Long, Project> cache = new HashMap<>();
         return store.reviewQueue(scope, state, projectId, query).stream().map(r -> {
             Project p = cache.computeIfAbsent(r.projectId(), id -> projects.findById(id).orElse(null));
-            boolean can = p != null && policy.canDecide(actor, p, r.ownerId());
+            boolean can = p != null && policy.canDecide(actor, p, r.ownerId(), r.approverId(), r.escalatedAt() != null);
             return new ReviewRow(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), r.state(), r.periodDate(), r.title(), r.updatedAt(), can);
         }).toList();
     }
@@ -103,8 +104,10 @@ public class StatusReportReviewService {
         AppUser actor = actor(email);
         StoredReport r = store.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
         Project project = projects.findById(r.projectId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_DECIDE));
-        policy.requireCanDecide(actor, project, r.ownerId());   // 403 first: nothing below says anything to a non-reviewer
+        policy.requireCanDecide(actor, project, r.ownerId(), r.approverId(), r.escalatedAt() != null);   // 403 first: nothing below says anything to a non-reviewer
 
+        // A draft is the POC's private working copy: a reviewer is told it does not exist, not that it is the wrong state.
+        if ("DRAFT".equals(r.state())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
         if (expectedVersion == null) throw StatusReportRejection.unprocessable("VERSION_REQUIRED", "expectedVersion is required.");
         String text = comment == null ? null : comment.trim();
         if ("SENT_BACK".equals(newState)) {

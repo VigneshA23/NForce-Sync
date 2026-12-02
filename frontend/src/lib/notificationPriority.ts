@@ -68,6 +68,7 @@ const BASE_PRIORITY_BY_TYPE: Record<string, NotificationPriority> = {
   STATUS_REPORT_POC_AUTO_CLEARED: 'Medium',  // emitted today (PocNotifier) — to a Project Manager: their project's POC was cleared automatically
   PROJECT_PM_ASSIGNED: 'Medium',   // emitted today (PocNotifier) — you are now a project's Project Manager
   STATUS_REPORT_POC_NUDGE: 'Medium',  // emitted today (StatusReportPocNudgeService) — an Admin asks a PM to assign a Status Report POC
+  STATUS_REPORT_ESCALATED: 'Medium',  // emitted today (StatusReportNotifier) — the Team Lead did not decide in 48h: the PM must now decide
   STATUS_REPORT_SUBMITTED: 'Medium',  // emitted today (StatusReportNotifier) — to the project's PM / Admins: a report awaits approval
 
   // ── Low — informational ─────────────────────────────────────────────────
