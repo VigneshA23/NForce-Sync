@@ -220,7 +220,8 @@ function Detail({ id, canDecide, type }: { id: number; canDecide: boolean; type:
   }
   const r: ReportDto = report.data;
   const weekly = type === 'weekly';
-  const weekText = weekly && 'weekStart' in r && r.weekStart && r.weekEnd ? ` · week ${dmy(r.weekStart as string)} to ${dmy(r.weekEnd as string)}` : '';
+  const wk = r as unknown as { weekStart?: string | null; weekEnd?: string | null };
+  const weekText = weekly && wk.weekStart && wk.weekEnd ? ` · week ${dmy(wk.weekStart)} to ${dmy(wk.weekEnd)}` : '';
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['status-report'] });
 
