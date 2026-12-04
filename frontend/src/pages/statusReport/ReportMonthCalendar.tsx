@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { DayDto, ProjectStripDto } from '../../api/statusReport';
+import { displayDate } from '../../lib/date';
 import { DAY_COLORS, DAY_LABEL, PREVIOUS_POC_TEXT, newReportPath, reportPath } from './statusReportUi';
 
 /**
@@ -82,7 +83,7 @@ function MonthCell({ date, day, isToday, projectId, canFile }: CellProps) {
   const dayNum = String(Number(date.slice(8, 10)));
   const colors = day ? DAY_COLORS[day.status] : null;
   const label = day ? (day.status === 'previous_poc' ? (day.note || PREVIOUS_POC_TEXT) : DAY_LABEL[day.status]) : 'no status shown';
-  const name = `${date}: ${label}`;
+  const name = `${displayDate(date)}: ${label}`;
   const style: React.CSSProperties = {
     width: 'var(--nf-cal-cell)', height: 'var(--nf-cal-cell)', borderRadius: 7, boxSizing: 'border-box', textDecoration: 'none',
     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,

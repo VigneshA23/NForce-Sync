@@ -13,7 +13,7 @@ import {
   BOARD_KEY, checkRules, copyReport, createReport, httpStatusOf, downloadReportExcel, readRefusal, submitReport, updateReport, useReport, useReportContext, useStatusReportBoard,
   type ReportDto, type RuleIssueDto,
 } from '../../api/statusReport';
-import { groupBySection, parseDate, validate, type DailyIssue } from '../../lib/statusReport/dailyValidator';
+import { parseDate, parseSprint, validate } from '../../lib/statusReport/dailyValidator';
 import { DailyReportFields } from './DailyReportFields';
 import { ReportPreview } from './ReportPreview';
 import { bodyFromValues, emptyValues, fieldId, fingerprint, valuesFromBody, type FormValues } from './reportForm';
@@ -71,7 +71,7 @@ export default function DailyReportPage() {
     const date = search.get('date') ?? chosen?.nextRequired ?? board.data?.today ?? '';
     return (
       <ReportEditor
-        key={`new:${nonce}`} reportId={null} report={null} projects={projects} canUseAsNew={false}
+        key={`new:${nonce}`} reportId={null} report={null} projects={projects} canClone={false}
         initial={emptyValues(user?.name ?? '', chosen?.projectId ?? null, date)} onReload={async () => undefined} carriedNotice={null}
       />
     );
@@ -88,8 +88,7 @@ export default function DailyReportPage() {
   const projects = board.data?.projects.filter(p => p.canFile) ?? [];
   return (
     <ReportEditor
-      key={`${r.id}:${nonce}`} reportId={r.id} report={r} projects={projects}
-      canUseAsNew={projects.some(p => p.projectId === r.projectId)}
+      key={`${r.id}:${nonce}`} reportId={r.id} report={r} projects={projects} canClone={projects.some(p => p.projectId === r.projectId)}
       initial={valuesFromBody(r.body, r.projectId)} carriedNotice={carry}
       onReload={async (message) => { setCarry(message); await report.refetch(); setNonce(n => n + 1); }}
     />
@@ -127,13 +126,14 @@ interface EditorProps {
   report: ReportDto | null;
   initial: FormValues;
   projects: { projectId: number; projectName: string; nextRequired?: string | null }[];
-  canUseAsNew: boolean;
+  /** The caller is the project's POC, so this report can be cloned into a new draft. */
+  canClone: boolean;
   carriedNotice: string | null;
   /** The saved report changed under us (409): fetch it again and start the form from it. The message is shown afterwards. */
   onReload: (message: string) => Promise<void>;
 }
 
-function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carriedNotice, onReload }: EditorProps) {
+function ReportEditor({ reportId, report, initial, projects, canClone, carriedNotice, onReload }: EditorProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
@@ -183,7 +183,17 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
   const projectName = report?.projectName ?? projects.find(p => String(p.projectId) === values.projectId)?.projectName ?? '';
 
   // ---- the validator (a copy of the server's): the "N to fix" panel and the field messages
-  const issues = useMemo(() => validate(bodyFromValues(values)), [values]);
+  // A sprint number the Project Manager has not planned (once the project has a plan) stops the submit; a draft still saves.
+  const unplannedSprint = useMemo(() => {
+    const plan = context?.sprints;
+    const n = parseSprint(values.sprint);
+    if (!canEdit || !plan || plan.length === 0 || n === null || plan.some(s => s.number === n)) return null;
+    return `Sprint ${n} has not been added to the sprint plan for this project. Please request your Project Manager to add it.`;
+  }, [context, values.sprint, canEdit]);
+  const issues = useMemo(() => {
+    const found = validate(bodyFromValues(values));
+    return unplannedSprint ? [{ path: 'details.sprint', message: unplannedSprint }, ...found.filter(i => i.path !== 'details.sprint')] : found;
+  }, [values, unplannedSprint]);
   const localByPath = useMemo(() => {
     const m: Record<string, string> = {};
     for (const i of issues) if (!(i.path in m)) m[i.path] = i.message;
@@ -191,23 +201,26 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
   }, [issues]);
   const errorFor = (path: string): string | undefined => {
     if (serverIssues[path]) return serverIssues[path];
+    if (path === 'details.sprint' && unplannedSprint) return unplannedSprint;   // shown the moment it is typed
     const seen = touched.has(path) || (path.startsWith('plan[') && touched.has('plan'));
     return showAll || seen ? localByPath[path] : undefined;
   };
   const onTouch = (path: string) => setTouched(prev => (prev.has(path) ? prev : new Set(prev).add(path)));
   const onEdit = (path: string) => {
     if (serverIssues[path]) setServerIssues(prev => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== path)));
-    if (path === 'details.date' || path === 'details.project') setRefusedRules(null);
+    if (path === 'details.date' || path === 'details.project' || path === 'details.sprint') setRefusedRules(null);
     setBanner(b => (b?.kind === 'ok' ? null : b));
   };
 
-  // ---- the server's day rules (date, earlier days) for the chosen project and date, shortly after they change
-  const ruleKey = `${values.projectId}|${values.date}`;
+  // ---- the server's day rules (future, weekend, holiday, already filed) for the chosen project and date, shortly after they change
+  // the server's rules for the chosen project, date and sprint (a sprint number the PM has not planned is refused at submit)
+  const sprintTyped = values.sprint.trim();
+  const ruleKey = `${values.projectId}|${values.date}|${sprintTyped}`;
   useEffect(() => {
-    if (!canEdit || !values.projectId || parseDate(values.date) === null) return;
-    const key = `${values.projectId}|${values.date}`;
+    if (!canEdit || !values.projectId || (parseDate(values.date) === null && sprintTyped === '')) return;
+    const key = `${values.projectId}|${values.date}|${sprintTyped}`;
     const t = setTimeout(() => {
-      checkRules({ projectId: Number(values.projectId), date: values.date }, savedId)
+      checkRules({ projectId: Number(values.projectId), date: values.date, sprint: values.sprint }, savedId)
         .then(r => setChecked({ key, issues: r.issues }))
         .catch(err => { if (httpStatusOf(err) === 403) setForbidden(readRefusal(err).message || 'You are not allowed to file for this project.'); });
     }, 400);
@@ -293,12 +306,26 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
     setShowAll(true);
     if (issues.length > 0) {
       setView('edit');
-      setBanner({ kind: 'error', text: `${issues.length} to fix before this report can be submitted.` });
+      setBanner({ kind: 'error', text: `${issues.length === 1 ? '1 field needs' : `${issues.length} fields need`} your attention before this report can be submitted. Please complete the fields marked in red below.` });
       const first = issues[0];
       setTimeout(() => focusPath(first.path), 0);
       return;
     }
     setConfirmOpen(true);
+  }
+
+  async function cloneThisReport() {
+    if (reportId === null) return;
+    setBusy(true);
+    try {
+      const res = await copyReport(reportId);
+      void qc.invalidateQueries({ queryKey: ['status-report'] });
+      navigate(`${BACK}/${res.id}`);
+    } catch (err) {
+      applyError(err);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function submit() {
@@ -318,23 +345,8 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
     }
   }
 
-  async function copyThisReport() {
-    if (reportId === null) return;
-    setBusy(true);
-    try {
-      const res = await copyReport(reportId);
-      void qc.invalidateQueries({ queryKey: ['status-report'] });
-      navigate(`${BACK}/${res.id}`);
-    } catch (err) {
-      applyError(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const title = savedId === null ? 'New daily report' : (report?.title || `Report ${savedId}`);
   const disabled = !canEdit || busy;
-  const groups = groupBySection(issues);
   const reviewComment = report?.reviewComment?.trim() ? report.reviewComment : null;
 
   return (
@@ -351,9 +363,9 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
         ) : undefined}
         actions={(
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {canUseAsNew && (
-              <button type="button" className="nf-btn nf-btn--secondary" style={{ ...btnSecondary, display: 'inline-flex', alignItems: 'center', gap: 6 }} disabled={busy} onClick={() => void copyThisReport()}>
-                <Copy size={14} aria-hidden="true" /> Use as new
+            {canClone && reportId !== null && (
+              <button type="button" className="nf-btn nf-btn--secondary" style={{ ...btnSecondary, display: 'inline-flex', alignItems: 'center', gap: 6 }} disabled={busy || dirty} title={dirty ? 'Save your changes first' : 'Copy this report, then pick the new date'} onClick={() => void cloneThisReport()}>
+                <Copy size={14} aria-hidden="true" /> Clone
               </button>
             )}
             <Link to={BACK} className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>Back</Link>
@@ -386,26 +398,6 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
           </div>
         )}
 
-        {canEdit && (
-          <section aria-label="To fix before submitting" style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: '14px 18px' }}>
-            <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: issues.length === 0 ? 'var(--ok)' : 'var(--txt)' }}>
-              {issues.length === 0 ? 'Ready to submit' : `${issues.length} to fix before submitting`}
-            </h2>
-            {groups.map(g => (
-              <div key={g.section} style={{ marginTop: 10 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--txt-mut)' }}>{g.section} ({g.issues.length})</div>
-                <ul style={{ margin: '4px 0 0', padding: 0, listStyle: 'none' }}>
-                  {g.issues.map((i: DailyIssue, n) => (
-                    <li key={`${i.path}:${n}`}>
-                      <button type="button" onClick={() => { setView('edit'); setTimeout(() => focusPath(i.path) , 0); }} style={issueButton}>{i.message}</button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </section>
-        )}
-
         {rules.length > 0 && (
           <section aria-label="Date rules" style={{ background: 'var(--panel)', border: '1px solid var(--warn)', borderRadius: 12, padding: '14px 18px' }}>
             <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--warn)' }}>Date rules</h2>
@@ -430,7 +422,7 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
             <h2 ref={headingRef} tabIndex={-1} className="sr-only">Edit the report</h2>
             <DailyReportFields
               values={values} onChange={setValues} errorFor={errorFor} onTouch={onTouch} onEdit={onEdit} disabled={disabled}
-              projects={projects} projectLocked={savedId !== null} projectName={projectName} sprintPlan={context?.sprints ?? []}
+              projects={projects} projectLocked={savedId !== null} projectName={projectName} sprintPlan={context ? context.sprints : undefined}
             />
           </div>
         )}
@@ -473,7 +465,3 @@ const noticeStyle = (color: string): React.CSSProperties => ({
   borderRadius: 10, padding: '10px 14px', fontSize: 13, color: 'var(--txt)', lineHeight: 1.5,
 });
 
-const issueButton: React.CSSProperties = {
-  background: 'none', border: 'none', padding: '2px 0', cursor: 'pointer', textAlign: 'left',
-  fontFamily: 'inherit', fontSize: 12.5, color: 'var(--brand-bright)',
-};

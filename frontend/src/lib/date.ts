@@ -62,6 +62,16 @@ export function formatDate(input: string | Date): string {
   return `${day}-${month}-${d.getFullYear()}`;
 }
 
+/**
+ * Display-layer only: a `yyyy-MM-dd` calendar date as `DD-MM-YYYY`, by plain string slicing (no Date, so no time-zone shift).
+ * An empty value gives `fallback`; anything that is not a plain date (a full timestamp, free text) comes back as it was.
+ * Use it wherever a stored date is shown to a person; never to build a value sent to the API.
+ */
+export function displayDate(iso: string | null | undefined, fallback = ''): string {
+  if (!iso) return fallback;
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : iso;
+}
+
 /** `yyyy-MM-dd` → "24 Sep 2026" — the short form used on a date-range picker's own trigger
  *  button (see DateRangeSelector), distinct from formatDate's DD-MM-YYYY used everywhere else. */
 export function formatDateShort(iso: string): string {

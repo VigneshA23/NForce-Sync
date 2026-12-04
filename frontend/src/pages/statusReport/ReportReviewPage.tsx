@@ -181,7 +181,7 @@ function Queue({ list, selected, onOpen, searching, type }: { list: ReturnType<t
             </div>
             <div style={{ marginTop: 4, fontSize: 12, color: 'var(--txt-mut)' }}>
               {r.projectName} · {r.ownerName}
-              {type === 'weekly' && r.periodStart && r.periodDate ? ` · week ${dmy(r.periodStart)} to ${dmy(r.periodDate)}` : r.periodDate ? ` · ${r.periodDate}` : ''}
+              {type === 'weekly' && r.periodStart && r.periodDate ? ` · week ${dmy(r.periodStart)} to ${dmy(r.periodDate)}` : r.periodDate ? ` · ${dmy(r.periodDate)}` : ''}
             </div>
           </button>
         </li>

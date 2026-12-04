@@ -4,7 +4,7 @@
  * The API client is mocked at the HTTP layer so the real react-query hooks run. @example.test / fictional names only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '../../api/client';
@@ -162,14 +162,6 @@ describe('the weekly list', () => {
     expect(within(table).getByText('<b>bold</b> & <script>x</script>')).toBeTruthy();           // text, not markup
     expect(table.querySelector('b, script')).toBeNull();
     expect(within(table).getByRole('link', { name: 'View Weekly - Alpha Platform - 2026-11-30 to 2026-12-04' }).getAttribute('href')).toBe('/status-report/weekly/301');
-  });
-
-  it('"Use as new" copies through the weekly endpoint and opens the new draft', async () => {
-    post.mockImplementation(() => respond({ id: 999, version: 0, issues: [] }));
-    renderWeekly();
-    fireEvent.click(await screen.findByRole('button', { name: 'Use Weekly - Alpha Platform - 2026-11-30 to 2026-12-04 as new' }));
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/status-report/weekly/999'));
-    expect(post.mock.calls[0][0]).toBe('/status-reports/weekly/301/copy');
   });
 
   it('says so when there are none, and when a search finds none', async () => {

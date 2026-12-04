@@ -1,3 +1,4 @@
+import { displayDate } from '../../lib/date';
 import { S_BLOCKERS, S_DEFECTS, S_DETAILS, S_PLAN, S_SUMMARY, S_TESTS } from '../../lib/statusReport/dailyValidator';
 import { W_DEFECTS, W_PLAN, W_STATUS } from '../../lib/statusReport/weeklyValidator';
 import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
@@ -31,9 +32,9 @@ export function ReportPreview({ values: v, projectName, variant = 'daily' }: { v
         <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 }}>
           <Pair label="Project" value={projectName} />
           <Pair label="Sprint number" value={v.sprint} />
-          <Pair label="Sprint start" value={v.sprintStart} />
-          <Pair label="Sprint end" value={v.sprintEnd} />
-          <Pair label={weekly ? 'Week starting' : 'Date'} value={v.date} />
+          <Pair label="Sprint start" value={displayDate(v.sprintStart)} />
+          <Pair label="Sprint end" value={displayDate(v.sprintEnd)} />
+          <Pair label={weekly ? 'Week starting' : 'Date'} value={displayDate(v.date)} />
           <Pair label="Prepared by" value={v.preparedBy} />
           <Pair label="Reviewed by" value={v.reviewedBy} />
           <Pair label={weekly ? W_STATUS : "Today's status"} value={v.status} />
@@ -116,7 +117,7 @@ export function ReportPreview({ values: v, projectName, variant = 'daily' }: { v
                   {v.blockers.map((r, i) => (
                     <tr key={i}>
                       <td style={{ ...tableTdStyle, ...textStyle }}>{r.blocker}</td><td style={{ ...tableTdStyle, ...textStyle }}>{r.owner}</td>
-                      <td style={tableTdStyle}>{r.raisedOn}</td><td style={tableTdStyle}>{r.status}</td><td style={{ ...tableTdStyle, ...textStyle }}>{r.notes}</td>
+                      <td style={tableTdStyle}>{displayDate(r.raisedOn)}</td><td style={tableTdStyle}>{r.status}</td><td style={{ ...tableTdStyle, ...textStyle }}>{r.notes}</td>
                     </tr>
                   ))}
                 </tbody>

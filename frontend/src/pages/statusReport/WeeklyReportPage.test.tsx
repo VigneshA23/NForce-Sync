@@ -11,6 +11,7 @@ import { api } from '../../api/client';
 import type { WeeklyBoardDto, WeeklyReportDto } from '../../api/statusReportWeekly';
 import WeeklyReportPage from './WeeklyReportPage';
 
+vi.mock('../../components/DatePicker', async () => import('../../lib/testStubs/DatePickerStub'));  // the real calendar has its own tests
 vi.mock('../../api/client', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 vi.mock('../../lib/auth', () => ({
   useAuth: () => ({
@@ -116,24 +117,39 @@ describe('a new weekly report', () => {
     expect(label(/^Week starting/).value).toBe('2026-11-16');
   });
 
-  it('only the summary is missing: 1 to fix, and it is ready as soon as the summary is typed', async () => {
+  it('only the summary is missing: Submit says so under the Summary field, and it is ready as soon as the summary is typed', async () => {
     renderAt('/status-report/weekly/new');
-    const panel = await screen.findByRole('region', { name: 'To fix before submitting' });
-    expect(within(panel).getByRole('heading').textContent).toBe('1 to fix before submitting');
-    expect(within(panel).getByText('Summary is required')).toBeTruthy();
+    await screen.findByRole('heading', { name: 'Details' });
+    expect(screen.queryByRole('region', { name: 'To fix before submitting' })).toBeNull();
+    expect(screen.queryByText('Summary is required')).toBeNull();
+    fireEvent.click(button('Submit for approval'));
+    expect(await screen.findByText('Summary is required', { selector: 'div' })).toBeTruthy();
     type(summary(), 'We finished the checkout flow.');
-    await waitFor(() => expect(within(screen.getByRole('region', { name: 'To fix before submitting' })).getByRole('heading').textContent).toBe('Ready to submit'));
+    await waitFor(() => expect(screen.queryByText('Summary is required')).toBeNull());
+    fireEvent.click(button('Submit for approval'));
+    expect(await screen.findByRole('dialog')).toBeTruthy();                 // nothing left: it asks to confirm
   });
 
+  it('only the project, the week and the summary are marked as mandatory, and the legend says the rest is optional', async () => {
+    renderAt('/status-report/weekly/new');
+    await screen.findByRole('heading', { name: 'Details' });
+    const star = (name: RegExp | string, sel?: string) => ((screen.getByLabelText(name, sel ? { selector: sel } : undefined) as HTMLInputElement).labels?.[0] as HTMLElement).classList.contains('nf-required');
+    expect(star('Project')).toBe(true);
+    expect(star(/^Week starting/)).toBe(true);
+    expect(star(/^Summary/, 'textarea')).toBe(true);
+    expect(star(/^Sprint number/)).toBe(false);
+    expect(star(/^Raised this week/)).toBe(false);
+    expect(screen.getByTestId('required-legend').textContent).toContain('Everything else is optional');
+    expect(screen.getByText(/A week can be submitted from its last working day/)).toBeTruthy();
+  });
   it('a week that does not start on a Monday is refused before anything is sent', async () => {
     renderAt('/status-report/weekly/new');
     await screen.findByRole('heading', { name: 'Details' });
     type(label(/^Week starting/), '2026-11-24');
-    const panel = screen.getByRole('region', { name: 'To fix before submitting' });
-    expect(within(panel).getByText('The week must start on a Monday (Tuesday 11/24/2026 is not one).')).toBeTruthy();
+    fireEvent.blur(label(/^Week starting/));
+    expect(screen.getByText('The week must start on a Monday (Tuesday 24-11-2026 is not one).')).toBeTruthy();   // under the field
     expect(post.mock.calls.filter(c => String(c[0]).endsWith('/rules-check'))).toHaveLength(0);   // the server is not asked about a non-Monday
   });
-
   it('Save draft creates it through the weekly endpoint and opens it', async () => {
     renderAt('/status-report/weekly/new');
     await screen.findByRole('heading', { name: 'Details' });
@@ -162,7 +178,7 @@ describe('a new weekly report', () => {
     renderAt('/status-report/weekly/new');
     await screen.findByRole('heading', { name: 'Details' });
     fireEvent.click(button('Submit for approval'));
-    expect((await screen.findByRole('alert')).textContent).toContain('1 to fix before this report can be submitted.');
+    expect((await screen.findByRole('alert')).textContent).toContain('1 field needs your attention before this report can be submitted.');
     expect(post.mock.calls.some(c => String(c[0]).endsWith('/submit'))).toBe(false);
   });
 
@@ -175,7 +191,7 @@ describe('a new weekly report', () => {
 
 describe('the week rules', () => {
   it('are asked of the server for the project and Monday and shown with a link to the report that already holds the week', async () => {
-    rulesAnswer = () => ({ ok: false, today: '2026-11-27', issues: [{ code: 'duplicate', message: 'A weekly report for the week of Monday 11/23/2026 already exists. Open that report instead of creating another.', missing: null, existingReportId: 42 }] });
+    rulesAnswer = () => ({ ok: false, today: '2026-11-27', issues: [{ code: 'duplicate', message: 'A weekly report for the week of Monday 23-11-2026 already exists. Open that report instead of creating another.', missing: null, existingReportId: 42 }] });
     renderAt('/status-report/weekly/new');
     const panel = await screen.findByRole('region', { name: 'Week rules' });
     expect(within(panel).getByText(/already exists/)).toBeTruthy();
@@ -184,7 +200,7 @@ describe('the week rules', () => {
   });
 
   it('a refused submit (the week is not open yet) shows the server\'s rule', async () => {
-    submitAnswer = () => httpError(409, { error: 'This week can be submitted from Friday 11/27/2026.', reason: 'RULES', rules: [{ code: 'not_open', message: 'This week can be submitted from Friday 11/27/2026. You can keep it as a draft until then.', missing: null, existingReportId: null }] });
+    submitAnswer = () => httpError(409, { error: 'This week can be submitted from Friday 27-11-2026.', reason: 'RULES', rules: [{ code: 'not_open', message: 'This week can be submitted from Friday 27-11-2026. You can keep it as a draft until then.', missing: null, existingReportId: null }] });
     renderAt('/status-report/weekly/new');
     await screen.findByRole('heading', { name: 'Details' });
     type(summary(), 'Early');
@@ -240,13 +256,6 @@ describe('a saved weekly report', () => {
     renderAt('/status-report/weekly/7');
     expect(await screen.findByText('Add the <b>risks</b>')).toBeTruthy();
     expect(document.querySelector('b')).toBeNull();
-  });
-
-  it('"Use as new" copies through the weekly endpoint', async () => {
-    renderAt('/status-report/weekly/7');
-    await screen.findByRole('heading', { name: 'Details' });
-    fireEvent.click(button(/Use as new/));
-    await waitFor(() => expect(post.mock.calls.some(c => c[0] === '/status-reports/weekly/7/copy')).toBe(true));
   });
 
   it('a 403, a 404 and a bad address are each explained', async () => {

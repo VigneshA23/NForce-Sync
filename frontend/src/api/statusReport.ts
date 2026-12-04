@@ -131,8 +131,8 @@ export function useStatusReportList(projectId: number | null, q: string) {
   });
 }
 
-/** "Use as new": the server makes a fresh Draft from an existing report. Refreshes the board and the list. */
-export function useCopyReport() {
+/** "Clone": the server makes a fresh Draft with the same content and no date. Refreshes the board and the list. */
+export function useCloneReport() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: copyReport,
@@ -235,7 +235,8 @@ export function useReportContext(projectId: number | null, enabled: boolean) {
     queryFn: () => fetchContext(projectId as number),
     enabled: enabled && projectId !== null,
     retry: retryUnlessForbidden,
-    staleTime: 60_000,
+    // the plan is edited by someone else (the PM): ask again whenever the form opens for a project, so a new sprint shows at once
+    staleTime: 0,
   });
 }
 

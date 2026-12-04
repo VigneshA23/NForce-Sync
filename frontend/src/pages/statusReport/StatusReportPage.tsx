@@ -8,25 +8,24 @@ import { ReportMonthCalendar } from './ReportMonthCalendar';
 import { NewWeeklyButton, WeeklyTab } from './WeeklyTab';
 import { useWeeklyBoard } from '../../api/statusReportWeekly';
 import {
-  MAX_REPORT_SEARCH_LENGTH, downloadReportExcel, httpStatusOf, useCopyReport, useStatusReportBoard, useStatusReportList,
+  MAX_REPORT_SEARCH_LENGTH, downloadReportExcel, httpStatusOf, useCloneReport, useStatusReportBoard, useStatusReportList,
   type BoardDto, type ProjectStripDto, type ReportRowDto,
 } from '../../api/statusReport';
+import { displayDate } from '../../lib/date';
 import { extractError } from '../../lib/extractError';
 import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
 import {
-  btnPrimary, btnSm, fieldStyle, selectStyle, statusPillStyle, tabBarStyle, tabCountStyle, tabStyle, viewAllLinkStyle,
+  btnPrimary, btnSm, fieldStyle, selectStyle, statusPillStyle, tabBarStyle, tabStyle, viewAllLinkStyle,
 } from '../../lib/uiStyles';
 import {
   COUNTER_COLOR, COUNTER_LABEL, COUNTER_ORDER, DAY_COLORS, DAY_LABEL, DAY_ORDER, STAGE_COLOR, STAGE_LABEL,
   newReportPath, reportPath, stageOf,
 } from './statusReportUi';
 
-type TabKey = 'daily' | 'weekly' | 'release' | 'qbr';
-const TABS: { key: TabKey; label: string; soon: boolean }[] = [
-  { key: 'daily', label: 'Daily', soon: false },
-  { key: 'weekly', label: 'Weekly', soon: false },
-  { key: 'release', label: 'Release', soon: true },
-  { key: 'qbr', label: 'QBR', soon: true },
+type TabKey = 'daily' | 'weekly';
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'daily', label: 'Daily' },
+  { key: 'weekly', label: 'Weekly' },
 ];
 
 /** The search box waits for a pause in typing before asking the server. */
@@ -78,16 +77,11 @@ export default function StatusReportPage() {
             onClick={() => setTab(t.key)}
           >
             {t.label}
-            {t.soon && <span style={tabCountStyle(false)}>Soon</span>}
           </button>
         ))}
       </div>
       <div role="tabpanel" id="sr-panel" aria-labelledby={`sr-tab-${tab}`} style={{ marginTop: 18 }}>
-        {tab === 'daily'
-          ? <DailyTab board={board} />
-          : tab === 'weekly'
-            ? <WeeklyTab />
-            : <EmptyState title={`${TABS.find(t => t.key === tab)!.label} reports are coming soon`} hint="Only Daily and Weekly reports can be filed for now." />}
+        {tab === 'daily' ? <DailyTab board={board} /> : <WeeklyTab />}
       </div>
     </div>
   );
@@ -124,9 +118,9 @@ function Daily({ data }: { data: BoardDto }) {
     return () => clearTimeout(t);
   }, [text]);
 
+  const fileable = new Set(data.projects.filter(p => p.canFile).map(p => p.projectId));
   const list = useStatusReportList(projectId, q);
   if (list.isError && httpStatusOf(list.error) === 403) return <NotAuthorized />;
-  const fileable = new Set(data.projects.filter(p => p.canFile).map(p => p.projectId));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -210,7 +204,7 @@ function CalendarCard({ projects, today }: { projects: ProjectStripDto[]; today:
           <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--txt)' }}>{strip.projectName}</h2>
         )}
         {strip.nextRequired && (
-          <span style={{ fontSize: 12.5, color: 'var(--txt-mut)' }}>Next report needed for {strip.nextRequired}</span>
+          <span style={{ fontSize: 12.5, color: 'var(--txt-mut)' }}>Next report needed for {displayDate(strip.nextRequired)}</span>
         )}
       </div>
       {strip.days.length === 0
@@ -236,7 +230,7 @@ function Legend() {
 
 function Reports({ list, fileable, searching }: { list: ReturnType<typeof useStatusReportList>; fileable: Set<number>; searching: boolean }) {
   const navigate = useNavigate();
-  const copy = useCopyReport();
+  const clone = useCloneReport();
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   async function download(id: number): Promise<void> {
@@ -274,12 +268,13 @@ function Reports({ list, fileable, searching }: { list: ReturnType<typeof useSta
       : <EmptyState title="No reports yet" hint="Reports you file will appear here." />;
   }
 
-  const startFromReport = (r: ReportRowDto) => copy.mutate(r.id, { onSuccess: res => navigate(reportPath(res.id)) });
+
+  const cloneReport = (r: ReportRowDto) => clone.mutate(r.id, { onSuccess: res => navigate(reportPath(res.id)) });
 
   return (
     <div>
-      {copy.isError && (
-        <div role="alert" style={{ marginBottom: 10, fontSize: 13, color: 'var(--risk)' }}>{extractError(copy.error)}</div>
+      {clone.isError && (
+        <div role="alert" style={{ marginBottom: 10, fontSize: 13, color: 'var(--risk)' }}>{extractError(clone.error)}</div>
       )}
       {downloadError && (
         <div role="alert" style={{ marginBottom: 10, fontSize: 13, color: 'var(--risk)' }}>{downloadError}</div>
@@ -294,7 +289,7 @@ function Reports({ list, fileable, searching }: { list: ReturnType<typeof useSta
                 <th scope="col" style={tableThStyle}>Filed by</th>
                 <th scope="col" style={tableThStyle}>Day</th>
                 <th scope="col" style={tableThStyle}>State</th>
-                <th scope="col" style={tableThStyle}>Decided by</th>
+                <th scope="col" style={tableThStyle}>Approved by</th>
                 <th scope="col" style={tableThStyle}><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
@@ -308,14 +303,14 @@ function Reports({ list, fileable, searching }: { list: ReturnType<typeof useSta
                   <td style={{ ...tableTdStyle, color: 'var(--txt)', fontWeight: 600 }}>{r.title}</td>
                   <td style={tableTdStyle}>{r.projectName}</td>
                   <td style={tableTdStyle}>{r.ownedByMe ? 'You' : r.ownerName}</td>
-                  <td style={tableTdStyle}>{r.periodDate ?? '—'}</td>
+                  <td style={tableTdStyle}>{displayDate(r.periodDate, '—')}</td>
                   <td style={tableTdStyle}>
                     <span style={statusPillStyle(STAGE_COLOR[stage])}>{STAGE_LABEL[stage]}</span>
                     {r.approverName && (stage === 'PENDING_TL' || stage === 'PENDING_PM' || stage === 'ESCALATED_PM') && (
                       <div style={{ marginTop: 4, fontSize: 12, color: 'var(--txt-mut)' }}>With {r.approverName}</div>
                     )}
                   </td>
-                  <td style={tableTdStyle}>{r.decidedByName ?? '—'}</td>
+                  <td style={tableTdStyle}>{r.state === 'APPROVED' ? (r.decidedByName ?? '—') : '—'}</td>
                   <td style={{ ...tableTdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <Link to={reportPath(r.id)} aria-label={`View ${r.title}`} style={viewAllLinkStyle}>View</Link>
                     {rejected && r.editable && (
@@ -338,11 +333,12 @@ function Reports({ list, fileable, searching }: { list: ReturnType<typeof useSta
                         type="button"
                         className="nf-btn nf-btn--neutral"
                         style={{ ...btnSm, marginLeft: 8 }}
-                        disabled={copy.isPending}
-                        aria-label={`Use ${r.title} as new`}
-                        onClick={() => startFromReport(r)}
+                        disabled={clone.isPending}
+                        aria-label={`Clone ${r.title}`}
+                        title="Copy this report, then pick the new date"
+                        onClick={() => cloneReport(r)}
                       >
-                        Use as new
+                        Clone
                       </button>
                     )}
                   </td>

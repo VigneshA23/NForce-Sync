@@ -12,6 +12,8 @@ export interface BusinessRuleConfigDto {
   // global cutoff", so it had nothing to hang off. Both columns still exist server-side but are
   // no longer read or exposed.
   escalationSlaHours: number;
+  /** Hours a submitted Status Report waits for its Team Lead before it escalates to the PM (separate from the EOD time above). */
+  statusReportEscalationSlaHours: number;
   /** Account Lockout: consecutive failed sign-ins that lock an account, and for how long. */
   lockoutAttemptThreshold: number;
   lockoutDurationMinutes: number;
@@ -66,6 +68,8 @@ export async function updateTimeAttendance(payload: TimeAttendancePayload): Prom
 
 export interface NotificationsPayload {
   escalationSlaHours: number;
+  /** Hours a submitted Status Report waits for its Team Lead before it escalates to the PM (1 to 168). */
+  statusReportEscalationSlaHours: number;
   /** Account Lockout policy — saved with the rest of the card so the row is written once. */
   lockoutAttemptThreshold: number;
   lockoutDurationMinutes: number;

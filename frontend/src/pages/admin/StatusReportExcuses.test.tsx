@@ -10,6 +10,7 @@ import { api } from '../../api/client';
 import type { ExcuseDto } from '../../api/statusReportReview';
 import StatusReportExcuses from './StatusReportExcuses';
 
+vi.mock('../../components/DatePicker', async () => import('../../lib/testStubs/DatePickerStub'));  // the real calendar has its own tests
 vi.mock('../../api/client', () => ({ api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() } }));
 vi.mock('../NotAuthorized', () => ({ NotAuthorized: () => <div data-testid="not-authorized">Not authorized</div> }));
 
@@ -69,7 +70,7 @@ describe('the list', () => {
     await choose(91);
     const rows = (await screen.findAllByRole('row')).slice(1);
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByText('2026-11-10')).toBeTruthy();
+    expect(within(rows[0]).getByText('10-11-2026')).toBeTruthy();
     expect(within(rows[0]).getByText('Pat Example')).toBeTruthy();
     expect(within(rows[1]).getByText('Client holiday <b>x</b>')).toBeTruthy();
     expect(document.querySelector('td b')).toBeNull();

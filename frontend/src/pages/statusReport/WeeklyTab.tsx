@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import { EmptyState } from '../../components/EmptyState';
 import { NotAuthorized } from '../NotAuthorized';
 import { MAX_REPORT_SEARCH_LENGTH, httpStatusOf } from '../../api/statusReport';
 import {
-  newWeeklyReportPath, useCopyWeekly, useWeeklyBoard, useWeeklyList, weeklyReportPath,
-  type WeekDto, type WeeklyBoardDto, type WeeklyRowDto, type WeeklyStripDto,
+  newWeeklyReportPath, useWeeklyBoard, useWeeklyList, weeklyReportPath,
+  type WeekDto, type WeeklyBoardDto, type WeeklyStripDto,
 } from '../../api/statusReportWeekly';
 import { extractError } from '../../lib/extractError';
 import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
-import { btnPrimary, btnSm, fieldStyle, selectStyle, statusPillStyle, viewAllLinkStyle } from '../../lib/uiStyles';
+import { btnPrimary, fieldStyle, selectStyle, statusPillStyle, viewAllLinkStyle } from '../../lib/uiStyles';
 import { WEEKLY_COUNTER_ORDER, STATE_COLOR, STATE_LABEL, WEEK_COLORS, WEEK_LABEL, WEEK_ORDER, WEEK_SHORT } from './statusReportUi';
 
 /** The search box waits for a pause in typing before asking the server. */
@@ -68,7 +68,6 @@ function Weekly({ data }: { data: WeeklyBoardDto }) {
 
   const list = useWeeklyList(projectId, q);
   if (list.isError && httpStatusOf(list.error) === 403) return <NotAuthorized />;
-  const fileable = new Set(data.projects.filter(p => p.canFile).map(p => p.projectId));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -106,7 +105,7 @@ function Weekly({ data }: { data: WeeklyBoardDto }) {
         )}
       </div>
 
-      <WeeklyReports list={list} fileable={fileable} searching={q !== ''} />
+      <WeeklyReports list={list} searching={q !== ''} />
     </div>
   );
 }
@@ -207,9 +206,7 @@ function WeekLegend() {
   );
 }
 
-function WeeklyReports({ list, fileable, searching }: { list: ReturnType<typeof useWeeklyList>; fileable: Set<number>; searching: boolean }) {
-  const navigate = useNavigate();
-  const copy = useCopyWeekly();
+function WeeklyReports({ list, searching }: { list: ReturnType<typeof useWeeklyList>; searching: boolean }) {
 
   if (list.isLoading) {
     return (
@@ -233,11 +230,9 @@ function WeeklyReports({ list, fileable, searching }: { list: ReturnType<typeof 
       : <EmptyState title="No weekly reports yet" hint="Weekly reports you file will appear here." />;
   }
 
-  const startFromReport = (r: WeeklyRowDto) => copy.mutate(r.id, { onSuccess: res => navigate(weeklyReportPath(res.id)) });
 
   return (
     <div>
-      {copy.isError && <div role="alert" style={{ marginBottom: 10, fontSize: 13, color: 'var(--risk)' }}>{extractError(copy.error)}</div>}
       <div style={tableCardStyle}>
         <div style={{ overflowX: 'auto' }}>
           <table className="nf-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -261,12 +256,6 @@ function WeeklyReports({ list, fileable, searching }: { list: ReturnType<typeof 
                   <td style={tableTdStyle}><span style={statusPillStyle(STATE_COLOR[r.state])}>{STATE_LABEL[r.state]}</span></td>
                   <td style={{ ...tableTdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <Link to={weeklyReportPath(r.id)} aria-label={`View ${r.title}`} style={viewAllLinkStyle}>View</Link>
-                    {fileable.has(r.projectId) && (
-                      <button
-                        type="button" className="nf-btn nf-btn--neutral" style={{ ...btnSm, marginLeft: 8 }} disabled={copy.isPending}
-                        aria-label={`Use ${r.title} as new`} onClick={() => startFromReport(r)}
-                      >Use as new</button>
-                    )}
                   </td>
                 </tr>
               ))}

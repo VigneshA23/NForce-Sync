@@ -90,7 +90,7 @@ describe('the month calendar', () => {
     expect(names(list)).toHaveLength(30);
     expect(list.querySelectorAll('li')).toHaveLength(36);                         // 6 + 30
     expect(list.style.gridTemplateColumns).toContain('repeat(7');
-    expect(screen.getByText('Next report needed for 2026-11-05')).toBeTruthy();
+    expect(screen.getByText('Next report needed for 05-11-2026')).toBeTruthy();
   });
 
   it('shows the state of each day with its words (not colour alone), from the board data', async () => {
@@ -98,9 +98,9 @@ describe('the month calendar', () => {
     renderPage();
     const c = await cal();
     expect(names(grid(c, 'November 2026')).slice(0, 10)).toEqual([
-      '2026-11-01: Approved', '2026-11-02: Pending TL approval', '2026-11-03: Draft', '2026-11-04: Rejected',
-      '2026-11-05: Missed', '2026-11-06: Due today', '2026-11-07: Excused', '2026-11-08: Weekend', '2026-11-09: Holiday',
-      '2026-11-10: Filed by a previous POC, file again',
+      '01-11-2026: Approved', '02-11-2026: Pending TL approval', '03-11-2026: Draft', '04-11-2026: Rejected',
+      '05-11-2026: Missed', '06-11-2026: Due today', '07-11-2026: Excused', '08-11-2026: Weekend', '09-11-2026: Holiday',
+      '10-11-2026: Filed by a previous POC, file again',
     ]);
   });
 
@@ -122,17 +122,17 @@ describe('the month calendar', () => {
     renderPage();
     const c = await cal();
     const ringed = Array.from(grid(c, 'November 2026').querySelectorAll('li > *')).filter((e: Element) => (e as HTMLElement).style.boxShadow !== '');
-    expect(ringed.map((e: Element) => e.getAttribute('aria-label'))).toEqual(['2026-11-27: no status shown']);
+    expect(ringed.map((e: Element) => e.getAttribute('aria-label'))).toEqual(['27-11-2026: no status shown']);
   });
 
   it('a day with a report opens it; a due or missed day starts a new one for that date (clicking navigates)', async () => {
     serve({ board: BOARD, list: [] });
     renderPage();
     const c = await cal();
-    expect(c.getByRole('link', { name: '2026-11-01: Approved' }).getAttribute('href')).toBe('/status-report/100');
-    expect(c.getByRole('link', { name: '2026-11-06: Due today' }).getAttribute('href')).toBe('/status-report/new?projectId=91&date=2026-11-06');
-    expect(c.getByRole('link', { name: '2026-11-05: Missed' }).getAttribute('href')).toBe('/status-report/new?projectId=91&date=2026-11-05');
-    fireEvent.click(c.getByRole('link', { name: '2026-11-06: Due today' }));
+    expect(c.getByRole('link', { name: '01-11-2026: Approved' }).getAttribute('href')).toBe('/status-report/100');
+    expect(c.getByRole('link', { name: '06-11-2026: Due today' }).getAttribute('href')).toBe('/status-report/new?projectId=91&date=2026-11-06');
+    expect(c.getByRole('link', { name: '05-11-2026: Missed' }).getAttribute('href')).toBe('/status-report/new?projectId=91&date=2026-11-05');
+    fireEvent.click(c.getByRole('link', { name: '06-11-2026: Due today' }));
     expect((await screen.findByTestId('where')).textContent).toBe('/status-report/new?projectId=91&date=2026-11-06');
   });
 
@@ -140,9 +140,9 @@ describe('the month calendar', () => {
     serve({ board: { ...BOARD, projects: [{ ...BOARD.projects[0], canFile: false }] }, list: [] });
     renderPage();
     const c = await cal();
-    expect(c.getByRole('link', { name: '2026-11-01: Approved' })).toBeTruthy();
-    expect(c.queryByRole('link', { name: '2026-11-05: Missed' })).toBeNull();
-    expect(c.queryByRole('link', { name: '2026-11-06: Due today' })).toBeNull();
+    expect(c.getByRole('link', { name: '01-11-2026: Approved' })).toBeTruthy();
+    expect(c.queryByRole('link', { name: '05-11-2026: Missed' })).toBeNull();
+    expect(c.queryByRole('link', { name: '06-11-2026: Due today' })).toBeNull();
   });
 
   it('Previous walks back to the month reporting started in (older days are plain, with a note); Next walks forward and stops at the current month', async () => {
@@ -169,7 +169,7 @@ describe('the month calendar', () => {
     fireEvent.click(next);
     expect(c.getByRole('heading', { name: 'November 2026' })).toBeTruthy();
     expect(next.disabled).toBe(true);
-    expect(names(grid(c, 'November 2026'))[0]).toBe('2026-11-01: Approved');
+    expect(names(grid(c, 'November 2026'))[0]).toBe('01-11-2026: Approved');
   });
 
   it('Previous is disabled when reporting started this month', async () => {
@@ -205,7 +205,7 @@ describe('the month calendar', () => {
     c = await cal('Beta Rollout');
     expect(screen.queryByRole('region', { name: 'Calendar of Alpha Platform' })).toBeNull();
     expect(c.getByRole('heading', { name: 'November 2026' })).toBeTruthy();       // a new project starts on the current month
-    expect(c.getByRole('link', { name: '2026-11-02: Approved' }).getAttribute('href')).toBe('/status-report/200');
+    expect(c.getByRole('link', { name: '02-11-2026: Approved' }).getAttribute('href')).toBe('/status-report/200');
     expect(c.queryByText(/Next report needed/)).toBeNull();                       // Beta has nothing owed
   });
 
@@ -264,17 +264,12 @@ describe('counters', () => {
 });
 
 describe('tabs', () => {
-  it('Daily is selected and Weekly is a real tab; Release and QBR still say they are coming soon', async () => {
+  it('has a Daily and a Weekly tab, and no placeholder tabs', async () => {
     serve({ board: BOARD, list: [], weeklyBoard: { today: '2026-11-27', thisWeekStart: '2026-11-23', counts: {}, projects: [] }, weeklyList: [] });
     renderPage();
     await screen.findByRole('group', { name: 'Your reports by state' });
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Daily', 'Weekly', 'ReleaseSoon', 'QBRSoon']);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Daily', 'Weekly']);
     expect(screen.getByRole('tab', { name: 'Daily' }).getAttribute('aria-selected')).toBe('true');
-    for (const name of ['Release', 'QBR']) {
-      fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^${name}`) }));
-      expect(screen.getByText(`${name} reports are coming soon`)).toBeTruthy();
-      expect(screen.queryByRole('group', { name: 'Your reports by state' })).toBeNull();
-    }
     fireEvent.click(screen.getByRole('tab', { name: 'Weekly' }));
     expect(await screen.findByRole('group', { name: 'Your weekly reports by state' })).toBeTruthy();   // the weekly tab, not a placeholder
     expect(screen.queryByText('Weekly reports are coming soon')).toBeNull();
@@ -300,16 +295,17 @@ describe('my status reports: stages, who decided, the rejection comment and the 
   ];
   const rowOf = (title: string) => screen.getByText(title).closest('tr') as HTMLElement;
 
-  it('each report shows its day, project, a stage word and who decided it', async () => {
+  it('each report shows its day, project, a stage word and who approved it', async () => {
     serve({ board: BOARD, list: MY_ROWS });
     renderPage();
     await screen.findByText('Report 201');
     const cells = (title: string) => within(rowOf(title)).getAllByRole('cell').map(c => c.textContent);
-    expect(cells('Report 201').slice(0, 6)).toEqual(['Report 201', 'Alpha Platform', 'You', '2026-11-02', 'Pending TL approvalWith Lead One', '—']);
+    expect(cells('Report 201').slice(0, 6)).toEqual(['Report 201', 'Alpha Platform', 'You', '02-11-2026', 'Pending TL approvalWith Lead One', '—']);
     expect(cells('Report 202')[4]).toBe('Escalated to PMWith PM One');
     expect(cells('Report 203')[4]).toBe('Pending PM approvalWith PM One');   // the Team Lead filed it, so the PM decides
     expect(cells('Report 204').slice(4, 6)).toEqual(['Approved', 'Lead One']);
-    expect(cells('Report 205').slice(4, 6)).toEqual(['Rejected', 'Lead One']);
+    expect(cells('Report 205').slice(4, 6)).toEqual(['Rejected', '—']);
+    expect(screen.getByRole('columnheader', { name: 'Approved by' })).toBeTruthy();   // a rejection names its reviewer in the row below, not here
     expect(cells('Report 206').slice(4, 6)).toEqual(['Draft', '—']);
   });
 
@@ -379,12 +375,12 @@ describe('my status reports: stages, who decided, the rejection comment and the 
     serve({ board: { ...BOARD, projects: [strip] }, list: [] });
     renderPage();
     const c = await cal();
-    expect(names(grid(c, 'November 2026')).slice(1, 3)).toEqual(['2026-11-02: Escalated to PM', '2026-11-03: Pending TL approval']);
+    expect(names(grid(c, 'November 2026')).slice(1, 3)).toEqual(['02-11-2026: Escalated to PM', '03-11-2026: Pending TL approval']);
   });
 });
 
 describe('the list', () => {
-  it('shows rows with View and Use as new, and renders report text as plain text', async () => {
+  it('shows rows with View, and renders report text as plain text', async () => {
     serve({ board: BOARD, list: ROWS });
     const { container } = renderPage();
     await screen.findByText('Alpha Platform — 2 Nov');
@@ -394,7 +390,7 @@ describe('the list', () => {
     expect(screen.getByText('You')).toBeTruthy();
     expect(screen.getByText('Ravi Example')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'View Alpha Platform — 2 Nov' }).getAttribute('href')).toBe('/status-report/101');
-    expect(screen.getAllByRole('button', { name: /^Use .* as new$/ })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /as new$/ })).toBeNull();   // there is no "Use as new"
   });
 
   it('asks the server to search after a pause, with the trimmed text, and says when nothing matches', async () => {
@@ -416,29 +412,29 @@ describe('the list', () => {
     await waitFor(() => expect(get).toHaveBeenCalledWith('/status-reports', { params: { projectId: 92 } }));
   });
 
-  it('Use as new copies the report and goes to the placeholder for the new one', async () => {
+  it('Clone copies the report and opens the copy, where the date is picked', async () => {
     serve({ board: BOARD, list: ROWS });
     post.mockResolvedValue({ data: { id: 555, version: 0 } } as never);
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Use Alpha Platform — 2 Nov as new' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clone Alpha Platform — 2 Nov' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/101/copy'));
     expect((await screen.findByTestId('where')).textContent).toBe('/status-report/555');
   });
 
-  it('Use as new that the server refuses shows the server\'s message and stays on the page', async () => {
+  it('a Clone the server refuses shows the server\'s message and stays on the page', async () => {
     serve({ board: BOARD, list: ROWS });
     post.mockRejectedValue(httpError(403, { error: 'You are not the filing POC of this project' }));
     renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Use Alpha Platform — 2 Nov as new' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clone Alpha Platform — 2 Nov' }));
     expect((await screen.findByRole('alert')).textContent).toBe('You are not the filing POC of this project');
     expect(screen.queryByTestId('where')).toBeNull();
   });
 
-  it('no Use as new for a project the caller no longer files for', async () => {
+  it('no Clone for a project the caller no longer files for', async () => {
     serve({ board: { ...BOARD, projects: [{ ...BOARD.projects[0], canFile: false }] }, list: ROWS });
     renderPage();
     await screen.findByText('Alpha Platform — 2 Nov');
-    expect(screen.queryByRole('button', { name: /as new$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Clone / })).toBeNull();
   });
 
   it('"New daily report" leads to the placeholder (with the project when there is only one)', async () => {

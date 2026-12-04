@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from './client';
 import { httpStatusOf, type ReadOnlyReason, type ReportState, type RulesCheckDto, type SaveResultDto } from './statusReport';
 import type { DailyBody } from '../lib/statusReport/dailyValidator';
@@ -121,10 +121,6 @@ export async function submitWeeklyReport(id: number): Promise<void> {
   await api.post(`/status-reports/weekly/${id}/submit`);
 }
 
-export async function copyWeeklyReport(id: number): Promise<SaveResultDto> {
-  return (await api.post<SaveResultDto>(`/status-reports/weekly/${id}/copy`)).data;
-}
-
 export async function checkWeeklyRules(body: DailyBody, excludeId: number | null): Promise<RulesCheckDto> {
   const params = excludeId === null ? undefined : { excludeId };
   return (await api.post<RulesCheckDto>('/status-reports/weekly/rules-check', body, params ? { params } : undefined)).data;
@@ -148,15 +144,6 @@ export function useWeeklyReport(id: number | null) {
     refetchOnWindowFocus: false,
     gcTime: 0,
     retry: (count, err) => ![403, 404].includes(httpStatusOf(err) ?? 0) && count < 1,
-  });
-}
-
-/** "Use as new": a fresh weekly Draft from an existing one. Refreshes every status-report query. */
-export function useCopyWeekly() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: copyWeeklyReport,
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['status-report'] }); },
   });
 }
 

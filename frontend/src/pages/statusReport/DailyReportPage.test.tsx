@@ -11,6 +11,7 @@ import { api } from '../../api/client';
 import type { BoardDto, ReportContextDto, ReportDto } from '../../api/statusReport';
 import DailyReportPage from './DailyReportPage';
 
+vi.mock('../../components/DatePicker', async () => import('../../lib/testStubs/DatePickerStub'));  // the real calendar has its own tests
 vi.mock('../../api/client', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn() } }));
 vi.mock('../../lib/auth', () => ({
   useAuth: () => ({
@@ -155,16 +156,65 @@ describe('a new report', () => {
     expect(label('Date').value).toBe('2026-11-12');
   });
 
-  it('with project, Prepared by and Date pre-filled the form shows 22 to fix (the bare empty form is 25: see the validator tests)', async () => {
-    // Prepared by, Project and Date are pre-filled, so 3 of the 8 Details are met: 5 + 4 + 7 + 5 + 1 = 22
+  it('a fresh form shows no red messages and no summary box; after a failed Submit every missing field says so under itself, in plain words', async () => {
     renderAt('/status-report/new');
-    const panel = await screen.findByRole('region', { name: 'To fix before submitting' });
-    expect(within(panel).getByRole('heading').textContent).toBe('22 to fix before submitting');
-    for (const [name, n] of [['Details', 5], ['Summary', 4], ['Test execution', 7], ['Defects raised today', 5], ['Plan for tomorrow', 1]] as const) {
-      expect(within(panel).getByText(`${name} (${n})`)).toBeTruthy();
+    await screen.findByRole('heading', { name: 'Details' });
+    await waitFor(() => expect(label(/^Reviewed by/).value).toBe('Lead Example'));
+    expect(screen.queryByText(/is required/)).toBeNull();                              // nothing alarming before the person tries to submit
+    expect(screen.queryByRole('region', { name: 'To fix before submitting' })).toBeNull();
+    expect(screen.queryByText(/Finish \d+ more section/)).toBeNull();
+
+    fireEvent.click(button('Submit for approval'));
+    expect((await screen.findByRole('alert')).textContent)
+      .toBe('21 fields need your attention before this report can be submitted. Please complete the fields marked in red below.');
+    // under the field itself, without the "(Test execution, Row 1)" tails
+    for (const msg of ['Sprint number is required', 'Sprint start is required', 'Sprint end is required', "Today's status is required",
+      'Summary is required', 'Scope is required', 'Dev Summary is required', 'QA Summary is required',
+      'Raised today is required', 'Closed today is required', 'Open now is required', 'Critical / High open is required', 'Comments is required',
+      'Plan for tomorrow: add at least one item']) {
+      expect(screen.getAllByText(msg, { selector: 'div' }).length, msg).toBeGreaterThan(0);
     }
+    expect(screen.queryByText(/\(Test execution, Row 1\)/)).toBeNull();
+    expect(screen.queryByText(/\(Defects raised today, Count\)/)).toBeNull();
+    // a table row gets ONE line, not one per cell
+    expect(screen.getByText('Row 1: every column is required.')).toBeTruthy();
+    expect(screen.queryByText('Planned is required')).toBeNull();
   });
 
+  it('a field is marked with the error as soon as it is left, and the message goes away when it is filled in', async () => {
+    renderAt('/status-report/new');
+    await screen.findByRole('heading', { name: 'Details' });
+    const scope = screen.getByLabelText(/^Scope/, { selector: 'textarea' }) as HTMLTextAreaElement;
+    expect(screen.queryByText('Scope is required')).toBeNull();
+    fireEvent.blur(scope);
+    expect(screen.getByText('Scope is required')).toBeTruthy();
+    expect(scope.getAttribute('aria-invalid')).toBe('true');
+    type(scope, 'The scope of this sprint');
+    expect(screen.queryByText('Scope is required')).toBeNull();
+  });
+
+  it('mandatory fields carry a red asterisk (drawn by CSS, so the label text is unchanged); automatic and optional ones do not', async () => {
+    renderAt('/status-report/new');
+    await screen.findByRole('heading', { name: 'Details' });
+    const star = (name: RegExp | string) => ((label(name) as HTMLInputElement).labels?.[0] as HTMLElement).classList.contains('nf-required');
+    for (const name of ['Project', /^Sprint number/, 'Sprint start', 'Sprint end', 'Date', /^Today's status/, /^Raised today/, /^Closed today/, /^Open now/, /^Critical \/ High open/, /^Comments/]) {
+      expect(star(name), String(name)).toBe(true);
+    }
+    for (const name of [/^Summary/, /^Scope/, /^Dev Summary/, /^QA Summary/]) {
+      expect(((screen.getByLabelText(name, { selector: 'textarea' }) as HTMLTextAreaElement).labels?.[0] as HTMLElement).classList.contains('nf-required')).toBe(true);
+    }
+    expect(star(/^Prepared by/)).toBe(false);                 // filled in by the server
+    expect(star(/^Reviewed by/)).toBe(false);
+    expect(screen.getByRole('heading', { name: 'Plan for tomorrow' }).classList.contains('nf-required')).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Blockers' }).classList.contains('nf-required')).toBe(false);   // optional
+    for (const h of ['Module', 'Planned', 'Executed', 'Passed', 'Failed', 'Blocked', 'Remarks']) {
+      expect(screen.getByRole('columnheader', { name: h }).classList.contains('nf-required'), h).toBe(true);
+    }
+    expect(screen.getByTestId('required-legend').textContent).toContain('Fields marked * are required.');
+    expect(label(/^Sprint number/).getAttribute('aria-required')).toBe('true');
+    expect(label(/^Prepared by/).getAttribute('aria-required')).toBeNull();
+    expect(label(/^Sprint number/).labels?.[0].textContent).toBe('Sprint number (such as 3)');   // the asterisk is not part of the text
+  });
   it('shows no field error until a field is left, then shows it', async () => {
     renderAt('/status-report/new');
     await screen.findByRole('heading', { name: 'Details' });
@@ -174,12 +224,6 @@ describe('a new report', () => {
     expect(label(/^Sprint number/).getAttribute('aria-invalid')).toBe('true');
   });
 
-  it('an item of the panel moves keyboard focus to its field', async () => {
-    renderAt('/status-report/new');
-    const panel = await screen.findByRole('region', { name: 'To fix before submitting' });
-    fireEvent.click(within(panel).getByRole('button', { name: 'Sprint number is required' }));
-    await waitFor(() => expect(document.activeElement).toBe(label(/^Sprint number/)));
-  });
 
   it('test totals and "x% of planned executed" follow the rows', async () => {
     renderAt('/status-report/new');
@@ -213,13 +257,14 @@ describe('a new report', () => {
   it('Submit with things left to fix does not ask to confirm: it says how many and focuses the first one', async () => {
     renderAt('/status-report/new');
     await screen.findByRole('heading', { name: 'Details' });
+    await waitFor(() => expect(label(/^Reviewed by/).value).toBe('Lead Example'));
     fireEvent.click(button('Submit for approval'));
-    expect((await screen.findByRole('alert')).textContent).toBe('22 to fix before this report can be submitted.');
+    expect((await screen.findByRole('alert')).textContent)
+      .toBe('21 fields need your attention before this report can be submitted. Please complete the fields marked in red below.');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(post.mock.calls.some(c => String(c[0]).endsWith('/submit'))).toBe(false);
     await waitFor(() => expect(document.activeElement).toBe(label(/^Sprint number/)));
   });
-
   it('a new report whose board answers 403 says you cannot file', async () => {
     boardAnswer = httpError(403);
     renderAt('/status-report/new');
@@ -247,9 +292,10 @@ describe('Review & preview', () => {
 describe('Submit', () => {
   beforeEach(() => { posts['/submit'] = () => ({ ok: true }); });
 
-  it('ready to submit: asks to confirm with focus on Cancel; Cancel sends nothing', async () => {
+  it('ready to submit: no messages, asks to confirm with focus on Cancel; Cancel sends nothing', async () => {
     renderAt('/status-report/7');
-    expect((await screen.findByRole('region', { name: 'To fix before submitting' })).textContent).toContain('Ready to submit');
+    await screen.findByRole('heading', { name: 'Details' });
+    expect(screen.queryByText(/is required/)).toBeNull();
     fireEvent.click(button('Submit for approval'));
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
@@ -257,7 +303,6 @@ describe('Submit', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(post.mock.calls.some(c => String(c[0]).endsWith('/submit'))).toBe(false);
   });
-
   it('confirming submits the saved report (nothing changed, so no save first)', async () => {
     renderAt('/status-report/7');
     await screen.findByRole('heading', { name: 'Details' });
@@ -412,8 +457,8 @@ describe('what the server answers to a save', () => {
   it('409 rules: shows every rule the server listed', async () => {
     put.mockRejectedValue(httpError(409, {
       error: 'x', reason: 'RULES',
-      rules: [{ code: 'weekend', message: 'Saturday 11/28/2026 is a weekend day. Reports are filed on working days only.', missing: null, existingReportId: null },
-        { code: 'duplicate', message: 'A daily report for Thursday 11/26/2026 already exists.', missing: null, existingReportId: 9 }],
+      rules: [{ code: 'weekend', message: 'Saturday 28-11-2026 is a weekend day. Reports are filed on working days only.', missing: null, existingReportId: null },
+        { code: 'duplicate', message: 'A daily report for Thursday 26-11-2026 already exists.', missing: null, existingReportId: 9 }],
     }));
     await edit();
     const panel = await screen.findByRole('region', { name: 'Date rules' });
@@ -442,14 +487,102 @@ describe('what the server answers to a save', () => {
   });
 });
 
+describe('the sprint plan on the report form', () => {
+  const planned = async () => { renderAt('/status-report/new'); await screen.findByRole('heading', { name: 'Details' }); await waitFor(() => expect(screen.getByTestId('sprint-hint')).toBeTruthy()); };
+
+  it('asks the server for the plan every time the form opens (a PM may just have changed it)', async () => {
+    await planned();
+    expect(get).toHaveBeenCalledWith('/status-reports/context', { params: { projectId: 91 } });
+  });
+
+  it('tells the POC to enter a sprint number, and that the dates will fill in and can be corrected', async () => {
+    await planned();
+    expect(screen.getByTestId('sprint-hint').textContent).toBe('Enter the sprint number. The planned start and end fill in automatically and you can correct them.');
+  });
+
+  it('fills the planned dates for a planned number typed as 4 or as Sprint 4, says so, and leaves the dates editable', async () => {
+    await planned();
+    type(label(/^Sprint number/), '4');
+    expect(label('Sprint start').value).toBe('2026-11-30');
+    expect(label('Sprint end').value).toBe('2026-12-11');
+    expect(screen.getByTestId('sprint-hint').textContent).toBe('Planned for sprint 4: 30-11-2026 to 11-12-2026. Correct the dates above if the sprint really started or ends on other days.');
+    type(label('Sprint start'), '2026-12-01');                               // the POC may correct a date
+    expect(label('Sprint start').value).toBe('2026-12-01');
+    expect(label('Sprint start').readOnly).toBe(false);
+    type(label(/^Sprint number/), 'Sprint 3');                                // the server accepts this spelling, so the form fills from it too
+    expect(label('Sprint start').value).toBe('2026-11-02');
+    expect(label('Sprint end').value).toBe('2026-11-27');
+  });
+
+  it('warns that a number outside the plan cannot be submitted, and names the planned sprints; the dates are left alone', async () => {
+    await planned();
+    type(label('Sprint start'), '2026-12-01');
+    type(label(/^Sprint number/), '9');
+    expect(screen.getByTestId('sprint-hint').textContent).toBe('Planned sprints for Alpha Platform: 3, 4. You can save a draft, but you cannot submit until the sprint is added.');
+    expect(label('Sprint start').value).toBe('2026-12-01');
+  });
+
+  it('tells the POC at once to ask the Project Manager to add an unplanned sprint, and does not let the report be submitted', async () => {
+    await planned();
+    type(label(/^Sprint number/), '9');
+    const msg = 'Sprint 9 has not been added to the sprint plan for this project. Please request your Project Manager to add it.';
+    expect(screen.getByText(msg)).toBeTruthy();                                   // under the field, without leaving it or pressing anything
+    expect(label(/^Sprint number/).getAttribute('aria-invalid')).toBe('true');
+    fireEvent.click(button('Submit for approval'));
+    expect(screen.queryByRole('dialog')).toBeNull();                              // no confirm step: it cannot be submitted
+    expect(post.mock.calls.some(c => String(c[0]).includes('/submit'))).toBe(false);
+    type(label(/^Sprint number/), '4');                                           // a planned number clears it
+    expect(screen.queryByText(msg)).toBeNull();
+  });
+
+  it('says there is no plan when the PM has not set one, and then fills nothing in', async () => {
+    contextAnswer = { ...CONTEXT, sprints: [] };
+    await planned();
+    type(label(/^Sprint number/), '4');
+    expect(screen.getByTestId('sprint-hint').textContent).toBe('No sprint plan has been set for this project, so the sprint dates are not filled in. Ask the Project Manager to add one.');
+    expect(label('Sprint start').value).toBe('');
+  });
+
+  it('shows nothing about the plan while it is still loading or when it cannot be loaded', async () => {
+    contextAnswer = httpError(500);
+    renderAt('/status-report/new');
+    await screen.findByRole('heading', { name: 'Details' });
+    type(label(/^Sprint number/), '4');
+    expect(screen.queryByTestId('sprint-hint')).toBeNull();
+    expect(label(/^Sprint number/).value).toBe('4');
+  });
+
+  it('asks the server about the typed sprint too, and shows the unplanned-sprint rule with the other rules', async () => {
+    posts['rules-check'] = () => ({ ok: false, today: '2026-11-27', issues: [{ code: 'sprint_unknown', message: 'Sprint 9 is not planned for Alpha Platform. Planned sprints: 3, 4. Ask the Project Manager to add it.', missing: null, existingReportId: null }] });
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
+    type(label(/^Sprint number/), '9');
+    const panel = await screen.findByRole('region', { name: 'Date rules' }, { timeout: 2000 });
+    expect(within(panel).getByText(/Sprint 9 is not planned for Alpha Platform/)).toBeTruthy();
+    const last = [...post.mock.calls].reverse().find(c => String(c[0]).includes('rules-check'))!;
+    expect(last[1]).toMatchObject({ projectId: 91, date: '2026-11-26', sprint: '9' });
+  });
+
+  it('a submit the server refuses for an unplanned sprint keeps the form and shows why', async () => {
+    posts['/submit'] = () => httpError(409, { error: 'Sprint 9 is not planned for Alpha Platform.', reason: 'RULES', rules: [{ code: 'sprint_unknown', message: 'Sprint 9 is not planned for Alpha Platform. Planned sprints: 3, 4. Ask the Project Manager to add it.', missing: null, existingReportId: null }] });
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
+    fireEvent.click(button('Submit for approval'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Submit' }));
+    const panel = await screen.findByRole('region', { name: 'Date rules' });
+    expect(within(panel).getByText(/Planned sprints: 3, 4\. Ask the Project Manager to add it\./)).toBeTruthy();
+    expect(label(/^Sprint number/).value).toBe('3');   // nothing typed was lost
+  });
+});
+
 describe('the server\'s day rules (rules-check)', () => {
   it('asks for the chosen project and date, excluding this report, and shows what comes back', async () => {
-    posts['rules-check'] = () => ({ ok: false, today: '2026-11-27', issues: [{ code: 'missed_days', message: 'Submit the missing daily reports first, in date order: Thursday 11/05/2026.', missing: ['2026-11-05'], existingReportId: null }] });
+    posts['rules-check'] = () => ({ ok: false, today: '2026-11-27', issues: [{ code: 'holiday', message: 'Thursday 26-11-2026 is a company holiday. Reports are filed on working days only.', missing: null, existingReportId: null }] });
     renderAt('/status-report/7');
     const panel = await screen.findByRole('region', { name: 'Date rules' });
-    expect(within(panel).getByText(/Submit the missing daily reports first/)).toBeTruthy();
+    expect(within(panel).getByText(/is a company holiday/)).toBeTruthy();
     const call = post.mock.calls.find(c => String(c[0]).includes('rules-check'))!;
-    expect(call[1]).toEqual({ projectId: 91, date: '2026-11-26' });
+    expect(call[1]).toEqual({ projectId: 91, date: '2026-11-26', sprint: '3' });
     expect(call[2]).toEqual({ params: { excludeId: 7 } });
   });
 
@@ -457,7 +590,7 @@ describe('the server\'s day rules (rules-check)', () => {
     posts['rules-check'] = () => ({ ok: true, today: '2026-11-27', issues: [] });
     renderAt('/status-report/7');
     await screen.findByRole('heading', { name: 'Details' });
-    posts['rules-check'] = () => ({ ok: false, today: '2026-11-27', issues: [{ code: 'weekend', message: 'Saturday 11/28/2026 is a weekend day.', missing: null, existingReportId: null }] });
+    posts['rules-check'] = () => ({ ok: false, today: '2026-11-27', issues: [{ code: 'weekend', message: 'Saturday 28-11-2026 is a weekend day.', missing: null, existingReportId: null }] });
     type(label('Date'), '2026-11-28');
     expect(await screen.findByText(/is a weekend day/, undefined, { timeout: 2000 })).toBeTruthy();
     type(label('Date'), '');
@@ -529,24 +662,47 @@ describe('who may edit a saved report', () => {
   });
 });
 
-describe('Use as new', () => {
+describe('Clone', () => {
   it('copies the report and opens the copy', async () => {
     reports[7] = REPORT({ editable: false, readOnlyReason: 'LOCKED', state: 'APPROVED' });
     reports[900] = REPORT({ id: 900, title: 'Alpha Platform — copy', version: 0 });
     posts['/copy'] = () => ({ id: 900, version: 0, issues: [] });
     renderAt('/status-report/7');
-    fireEvent.click(await screen.findByRole('button', { name: /Use as new/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clone' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/7/copy'));
     expect(await screen.findByText('Alpha Platform — copy')).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/status-reports/900');
   });
 
-  it('is not offered for a project the person no longer files for', async () => {
+  it('is not offered for a project the person no longer files for, nor on a report not saved yet', async () => {
     boardAnswer = { ...BOARD, projects: [] };
     reports[7] = REPORT({ editable: false, readOnlyReason: 'NOT_POC' });
     renderAt('/status-report/7');
     await screen.findByRole('note');
+    expect(screen.queryByRole('button', { name: 'Clone' })).toBeNull();
+  });
+
+  it('is not offered while the report is being written for the first time', async () => {
+    renderAt('/status-report/new');
+    await screen.findByRole('heading', { name: 'Details' });
+    expect(screen.queryByRole('button', { name: 'Clone' })).toBeNull();
+  });
+
+  it('there is no "Use as new" any more', async () => {
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
     expect(screen.queryByRole('button', { name: /Use as new/ })).toBeNull();
+  });
+});
+
+describe('a report the previous POC started', () => {
+  it('is editable by the new POC, who is told whose report it is', async () => {
+    reports[7] = REPORT({ ownedByMe: false, ownerName: 'Sai Ganesh', editable: true, readOnlyReason: null });
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
+    expect(screen.getByText(/Filed by Sai Ganesh/)).toBeTruthy();
+    expect((button('Save draft') as HTMLButtonElement).disabled).toBe(false);
+    expect((button('Submit for approval') as HTMLButtonElement).disabled).toBe(false);
   });
 });
 

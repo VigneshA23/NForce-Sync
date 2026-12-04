@@ -1,7 +1,9 @@
 import { Plus, Trash2 } from 'lucide-react';
+import { DatePicker } from '../../components/DatePicker';
+import { formatDate } from '../../lib/date';
 import {
   BLOCKER_STATUSES, MAX_BLOCKER_ROWS, MAX_ITEM, MAX_LONG, MAX_PLAN_ITEMS, MAX_SHORT, MAX_TEST_ROWS, STATUSES,
-  S_BLOCKERS, S_DEFECTS, S_DETAILS, S_PLAN, S_SUMMARY, S_TESTS,
+  S_BLOCKERS, S_DEFECTS, S_DETAILS, S_PLAN, S_SUMMARY, S_TESTS, parseSprint,
 } from '../../lib/statusReport/dailyValidator';
 import { W_DEFECTS, W_PLAN, W_STATUS } from '../../lib/statusReport/weeklyValidator';
 import { btnNeutral, btnSm, fieldLabelStyle, fieldStyle, selectStyle, textareaStyle } from '../../lib/uiStyles';
@@ -33,30 +35,82 @@ export interface FieldsProps {
   variant?: 'daily' | 'weekly';
 }
 
+/**
+ * What the sprint plan says about the sprint number typed on a Daily report. Shown only once the plan has been loaded (`plan` is
+ * undefined while it loads, and for a Weekly report). The server is the authority: an unplanned number is refused at submit.
+ */
+function SprintHint({ sprint, plan, projectName }: { sprint: string; plan: { number: number; startDate: string; endDate: string }[]; projectName: string }) {
+  const typed = sprint.trim();
+  const n = parseSprint(sprint);
+  let text: string;
+  let warn = false;
+  if (plan.length === 0) {
+    text = 'No sprint plan has been set for this project, so the sprint dates are not filled in. Ask the Project Manager to add one.';
+  } else if (typed === '') {
+    text = 'Enter the sprint number. The planned start and end fill in automatically and you can correct them.';
+  } else if (n === null) {
+    return null;   // not a number: the field's own message says so
+  } else {
+    const found = plan.find(s => s.number === n);
+    if (found) {
+      text = `Planned for sprint ${found.number}: ${formatDate(found.startDate)} to ${formatDate(found.endDate)}. Correct the dates above if the sprint really started or ends on other days.`;
+    } else {
+      warn = true;
+      text = `Planned sprints for ${projectName || 'this project'}: ${plan.map(s => s.number).join(', ')}. You can save a draft, but you cannot submit until the sprint is added.`;
+    }
+  }
+  return <p data-testid="sprint-hint" aria-live="polite" style={{ margin: '12px 0 0', fontSize: 12.5, lineHeight: 1.5, color: warn ? 'var(--warn)' : 'var(--txt-mut)' }}>{text}</p>;
+}
+
+/** "Planned is required (Test execution, Row 1)" -> "Planned is required": the field already says where it is, so the tail is noise. */
+const plain = (message: string) => message.replace(/\s*\((?:[^()]*,\s*)(?:Row \d+|Count)\)\s*$/, '');
+
+const joinAnd = (names: string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/**
+ * One short line per table row instead of one per cell: "Row 1: every column is required.", "Row 2: Planned and Executed are required.",
+ * or, when a value is wrong rather than empty, the validator's own sentence for it.
+ */
+function rowLines(rows: { label: string; message: string | undefined }[][]): string[] {
+  const out: string[] = [];
+  rows.forEach((cells, i) => {
+    const bad = cells.filter(c => c.message);
+    if (bad.length === 0) return;
+    const missing = bad.filter(c => /\bis required\b/.test(c.message as string));
+    if (missing.length === cells.length) out.push(`Row ${i + 1}: every column is required.`);
+    else if (missing.length > 0) {
+      const names = missing.length <= 3 ? joinAnd(missing.map(c => c.label)) : `${missing.slice(0, 3).map(c => c.label).join(', ')} and ${missing.length - 3} more`;
+      out.push(`Row ${i + 1}: ${names} ${missing.length === 1 ? 'is' : 'are'} required.`);
+    }
+    for (const c of bad) if (!missing.includes(c)) out.push(plain(c.message as string));
+  });
+  return out;
+}
+
 const errStyle: React.CSSProperties = { marginTop: 4, fontSize: 12, color: 'var(--risk)' };
 const cardStyle: React.CSSProperties = { background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: '16px 18px' };
 const h2Style: React.CSSProperties = { margin: '0 0 14px', fontSize: 15, fontWeight: 600, color: 'var(--txt)' };
 const gridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 };
 const invalidBorder = (bad: boolean): React.CSSProperties => (bad ? { borderColor: 'var(--risk)' } : {});
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Section({ title, hint, required, children }: { title: string; hint?: string; required?: boolean; children: React.ReactNode }) {
   const id = sectionDomId(title);
   return (
     <section id={id} aria-labelledby={`${id}-h`} style={cardStyle}>
-      <h2 id={`${id}-h`} tabIndex={-1} style={h2Style}>{title}</h2>
+      <h2 id={`${id}-h`} tabIndex={-1} style={h2Style} className={required ? 'nf-required' : undefined} data-required={required ? 'true' : undefined}>{title}</h2>
       {hint && <p style={{ margin: '-8px 0 12px', fontSize: 12.5, color: 'var(--txt-mut)' }}>{hint}</p>}
       {children}
     </section>
   );
 }
 
-function Labelled({ path, label, hint, error, children }: { path: string; label: string; hint?: string; error?: string; children: React.ReactNode }) {
+function Labelled({ path, label, hint, error, required, children }: { path: string; label: string; hint?: string; error?: string; required?: boolean; children: React.ReactNode }) {
   const id = fieldId(path);
   return (
     <div>
-      <label htmlFor={id} style={fieldLabelStyle}>{label}{hint ? <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}> ({hint})</span> : null}</label>
+      <label htmlFor={id} style={fieldLabelStyle} className={required ? 'nf-required' : undefined} data-required={required ? 'true' : undefined}>{label}{hint ? <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}> ({hint})</span> : null}</label>
       {children}
-      {error && <div id={`${id}-err`} style={errStyle}>{error}</div>}
+      {error && <div id={`${id}-err`} style={errStyle}>{plain(error)}</div>}
     </div>
   );
 }
@@ -65,23 +119,38 @@ export function DailyReportFields(p: FieldsProps) {
   const { values: v, errorFor, onTouch, onEdit, disabled } = p;
   const set = (patch: Partial<FormValues>, path: string) => { onEdit(path); p.onChange({ ...v, ...patch }); };
 
-  const text = (path: string, key: keyof FormValues, label: string, opts: { hint?: string; type?: string; multiline?: boolean; readOnly?: boolean } = {}) => {
+  const text = (path: string, key: keyof FormValues, label: string, opts: { hint?: string; type?: string; multiline?: boolean; readOnly?: boolean; required?: boolean; min?: string } = {}) => {
     const error = errorFor(path);
     const id = fieldId(path);
     const common = {
       id, value: v[key] as string, disabled,
+      'aria-required': opts.required ? true : undefined,
       'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `${id}-err` : undefined,
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         if (opts.readOnly) return;   // the server's to set (Prepared by / Reviewed by)
         const value = e.target.value;
         // Typing a sprint number that is in the project's plan fills the planned dates (they can still be changed).
-        const planned = key === 'sprint' ? p.sprintPlan?.find(s => String(s.number) === value.trim()) : undefined;
+        const typedNumber = key === 'sprint' ? parseSprint(value) : null;   // "3" and "Sprint 3" both mean 3, as on the server
+        const planned = typedNumber === null ? undefined : p.sprintPlan?.find(s => s.number === typedNumber);
         set(planned ? { sprint: value, sprintStart: planned.startDate, sprintEnd: planned.endDate } : ({ [key]: value } as Partial<FormValues>), path);
       },
       onBlur: () => onTouch(path),
     };
+    if (opts.type === 'date') {
+      // Sync's own calendar (shows DD-MM-YYYY whatever the browser's language), not the browser's native date box.
+      return (
+        <Labelled path={path} label={label} hint={opts.hint} error={error} required={opts.required}>
+          <DatePicker
+            id={id} value={v[key] as string} disabled={disabled} min={opts.min} quickNav
+            ariaRequired={opts.required} ariaInvalid={!!error} ariaDescribedBy={error ? `${id}-err` : undefined}
+            inputStyle={{ ...fieldStyle, ...invalidBorder(!!error) }}
+            onChange={iso => { set({ [key]: iso } as Partial<FormValues>, path); onTouch(path); }}
+          />
+        </Labelled>
+      );
+    }
     return (
-      <Labelled path={path} label={label} hint={opts.hint} error={error}>
+      <Labelled path={path} label={label} hint={opts.hint} error={error} required={opts.required}>
         {opts.multiline
           ? <textarea {...common} rows={4} className="nf-field" style={{ ...textareaStyle, ...invalidBorder(!!error) }} />
           : <input {...common} type={opts.type ?? 'text'} readOnly={opts.readOnly} aria-readonly={opts.readOnly ? true : undefined} className="nf-field" style={{ ...fieldStyle, ...invalidBorder(!!error), ...(opts.readOnly ? { opacity: 0.8, cursor: 'default' } : {}) }} />}
@@ -95,14 +164,18 @@ export function DailyReportFields(p: FieldsProps) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      <p data-testid="required-legend" style={{ margin: 0, fontSize: 12.5, color: 'var(--txt-mut)' }}>
+        <span aria-hidden="true" style={{ color: 'var(--risk)', fontWeight: 700 }}>*</span>{' '}
+        {weekly ? 'Fields marked * are required. Everything else is optional.' : 'Fields marked * are required.'}
+      </p>
       <Section title={S_DETAILS}>
         <div style={gridStyle}>
-          <Labelled path="details.project" label="Project" error={projectError}>
+          <Labelled path="details.project" label="Project" error={projectError} required>
             {p.projectLocked ? (
               <input id={fieldId('details.project')} value={p.projectName} disabled readOnly className="nf-field" style={fieldStyle} />
             ) : (
               <select
-                id={fieldId('details.project')} value={v.projectId} disabled={disabled} className="nf-field"
+                id={fieldId('details.project')} value={v.projectId} disabled={disabled} className="nf-field" aria-required="true"
                 aria-invalid={projectError ? true : undefined} aria-describedby={projectError ? `${fieldId('details.project')}-err` : undefined}
                 onChange={e => set({ projectId: e.target.value }, 'details.project')} onBlur={() => onTouch('details.project')}
                 style={{ ...selectStyle, ...invalidBorder(!!projectError) }}
@@ -112,15 +185,15 @@ export function DailyReportFields(p: FieldsProps) {
               </select>
             )}
           </Labelled>
-          {text('details.sprint', 'sprint', 'Sprint number', { hint: 'such as 3' })}
-          {text('details.sprintStart', 'sprintStart', 'Sprint start', { type: 'date' })}
-          {text('details.sprintEnd', 'sprintEnd', 'Sprint end', { type: 'date' })}
-          {text('details.date', 'date', weekly ? 'Week starting' : 'Date', { type: 'date', hint: weekly ? 'a Monday' : undefined })}
+          {text('details.sprint', 'sprint', 'Sprint number', { hint: 'such as 3', required: !weekly })}
+          {text('details.sprintStart', 'sprintStart', 'Sprint start', { type: 'date', required: !weekly })}
+          {text('details.sprintEnd', 'sprintEnd', 'Sprint end', { type: 'date', required: !weekly, min: v.sprintStart || undefined })}
+          {text('details.date', 'date', weekly ? 'Week starting' : 'Date', { type: 'date', hint: weekly ? 'a Monday' : undefined, required: true })}
           {text('details.preparedBy', 'preparedBy', 'Prepared by', weekly ? { hint: `max ${MAX_SHORT}` } : { hint: 'filled in automatically', readOnly: true })}
           {text('details.reviewedBy', 'reviewedBy', 'Reviewed by', weekly ? { hint: `max ${MAX_SHORT}` } : { hint: 'filled in automatically', readOnly: true })}
-          <Labelled path="details.status" label={weekly ? W_STATUS : "Today's status"} hint={weekly ? 'optional' : undefined} error={statusError}>
+          <Labelled path="details.status" label={weekly ? W_STATUS : "Today's status"} hint={weekly ? 'optional' : undefined} error={statusError} required={!weekly}>
             <select
-              id={fieldId('details.status')} value={v.status} disabled={disabled} className="nf-field"
+              id={fieldId('details.status')} value={v.status} disabled={disabled} className="nf-field" aria-required={weekly ? undefined : true}
               aria-invalid={statusError ? true : undefined} aria-describedby={statusError ? `${fieldId('details.status')}-err` : undefined}
               onChange={e => set({ status: e.target.value }, 'details.status')} onBlur={() => onTouch('details.status')}
               style={{ ...selectStyle, ...invalidBorder(!!statusError) }}
@@ -130,22 +203,23 @@ export function DailyReportFields(p: FieldsProps) {
             </select>
           </Labelled>
         </div>
+        {!weekly && p.sprintPlan !== undefined && <SprintHint sprint={v.sprint} plan={p.sprintPlan} projectName={p.projectName} />}
       </Section>
 
       <Section title={S_SUMMARY} hint={weekly ? 'Only the summary is required; everything else is optional.' : undefined}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {text('summaryBlock.summary', 'summary', 'Summary', { multiline: true, hint: `max ${MAX_LONG}` })}
-          {text('summaryBlock.scope', 'scope', 'Scope', { multiline: true, hint: `max ${MAX_LONG}` })}
-          {text('summaryBlock.devSummary', 'devSummary', 'Dev Summary', { multiline: true, hint: `max ${MAX_LONG}` })}
-          {text('summaryBlock.qaSummary', 'qaSummary', 'QA Summary', { multiline: true, hint: `max ${MAX_LONG}` })}
+          {text('summaryBlock.summary', 'summary', 'Summary', { multiline: true, hint: `max ${MAX_LONG}`, required: true })}
+          {text('summaryBlock.scope', 'scope', 'Scope', { multiline: true, hint: `max ${MAX_LONG}`, required: !weekly })}
+          {text('summaryBlock.devSummary', 'devSummary', 'Dev Summary', { multiline: true, hint: `max ${MAX_LONG}`, required: !weekly })}
+          {text('summaryBlock.qaSummary', 'qaSummary', 'QA Summary', { multiline: true, hint: `max ${MAX_LONG}`, required: !weekly })}
         </div>
       </Section>
 
-      <Section title={S_TESTS} hint={`${weekly ? 'Optional, up to' : 'Up to'} ${MAX_TEST_ROWS} rows. Whole numbers only.`}>
+      <Section title={S_TESTS} required={!weekly} hint={`${weekly ? 'Optional, up to' : 'Up to'} ${MAX_TEST_ROWS} rows. Whole numbers only.`}>
         <TestTable {...p} />
       </Section>
 
-      <Section title={weekly ? W_DEFECTS : S_DEFECTS}>
+      <Section title={weekly ? W_DEFECTS : S_DEFECTS} required={!weekly}>
         <DefectFields {...p} />
       </Section>
 
@@ -155,6 +229,7 @@ export function DailyReportFields(p: FieldsProps) {
 
       <Section
         title={weekly ? W_PLAN : S_PLAN}
+        required={!weekly}
         hint={weekly ? `Optional, up to ${MAX_PLAN_ITEMS} items, each up to ${MAX_ITEM} characters.` : `At least one item, up to ${MAX_PLAN_ITEMS}, each up to ${MAX_ITEM} characters.`}
       >
         <PlanList {...p} />
@@ -186,7 +261,7 @@ function TestTable(p: FieldsProps) {
     { key: 'failed', label: 'Failed', numeric: true }, { key: 'blocked', label: 'Blocked', numeric: true },
     { key: 'remarks', label: 'Remarks', numeric: false },
   ];
-  const messages = v.tests.flatMap((_, i) => cols.map(c => p.errorFor(`tests[${i}].${c.key}`))).filter((m): m is string => !!m);
+  const messages = rowLines(v.tests.map((_, i) => cols.map(c => ({ label: c.label, message: p.errorFor(`tests[${i}].${c.key}`) }))));
   const listLevel = p.errorFor('tests');
   return (
     <div id={fieldId('tests')}>
@@ -195,7 +270,7 @@ function TestTable(p: FieldsProps) {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
-                {cols.map(c => <th key={c.key} scope="col" style={tableThStyle}>{c.label}</th>)}
+                {cols.map(c => <th key={c.key} scope="col" style={tableThStyle} className={p.variant !== 'weekly' ? 'nf-required' : undefined} data-required={p.variant !== 'weekly' ? 'true' : undefined}>{c.label}</th>)}
                 <th scope="col" style={tableThStyle}><span className="sr-only">Remove row</span></th>
               </tr>
             </thead>
@@ -209,7 +284,7 @@ function TestTable(p: FieldsProps) {
                       <td key={c.key} style={{ ...tableTdStyle, padding: '8px 8px' }}>
                         <input
                           id={fieldId(path)} aria-label={`${c.label}, row ${i + 1}`} value={r[c.key]} disabled={disabled}
-                          inputMode={c.numeric ? 'numeric' : undefined} aria-invalid={err ? true : undefined}
+                          inputMode={c.numeric ? 'numeric' : undefined} aria-invalid={err ? true : undefined} aria-required={p.variant !== 'weekly' ? true : undefined}
                           className="nf-field" style={cellInput(!!err)}
                           onChange={e => setRow(i, c.key, e.target.value)} onBlur={() => p.onTouch(path)}
                         />
@@ -244,7 +319,7 @@ function TestTable(p: FieldsProps) {
           disabled={disabled || !canAddTestRow(v)} onClick={() => p.onChange({ ...v, tests: [...v.tests, emptyTestRow()] })}
         ><Plus size={13} aria-hidden="true" /> Add row</button>
       </div>
-      {listLevel && <div style={errStyle}>{listLevel}</div>}
+      {listLevel && <div style={errStyle}>{plain(listLevel)}</div>}
       <RowErrors messages={messages} />
     </div>
   );
@@ -259,13 +334,14 @@ function DefectFields(p: FieldsProps) {
     p.onChange({ ...v, defects: { ...v.defects, [key]: value } });
   };
   const one = (key: keyof DefectValues, label: string, numeric: boolean) => {
+    const required = p.variant !== 'weekly';
     const path = `defects[0].${key}`;
     const err = p.errorFor(path);
     const id = fieldId(path);
     return (
-      <Labelled path={path} label={label} error={err}>
+      <Labelled path={path} label={label} error={err} required={required}>
         <input
-          id={id} value={v.defects[key]} disabled={disabled} inputMode={numeric ? 'numeric' : undefined} className="nf-field"
+          id={id} value={v.defects[key]} disabled={disabled} inputMode={numeric ? 'numeric' : undefined} className="nf-field" aria-required={required ? true : undefined}
           aria-invalid={err ? true : undefined} aria-describedby={err ? `${id}-err` : undefined}
           style={{ ...fieldStyle, ...invalidBorder(!!err) }}
           onChange={e => set(key, e.target.value)} onBlur={() => p.onTouch(path)}
@@ -296,7 +372,7 @@ function BlockerTable(p: FieldsProps) {
     { key: 'blocker', label: 'Blocker' }, { key: 'owner', label: 'Owner' }, { key: 'raisedOn', label: 'Raised on' },
     { key: 'status', label: 'Status' }, { key: 'notes', label: 'Notes' },
   ];
-  const messages = v.blockers.flatMap((_, i) => cols.map(c => p.errorFor(`blockers[${i}].${c.key}`))).filter((m): m is string => !!m);
+  const messages = rowLines(v.blockers.map((_, i) => cols.map(c => ({ label: c.label, message: p.errorFor(`blockers[${i}].${c.key}`) }))));
   const listLevel = p.errorFor('blockers');
   return (
     <div id={fieldId('blockers')}>
@@ -387,7 +463,7 @@ function PlanList(p: FieldsProps) {
                   onChange={e => { p.onEdit('plan'); p.onChange({ ...v, plan: v.plan.map((x, j) => (j === i ? e.target.value : x)) }); }}
                   onBlur={() => p.onTouch('plan')}
                 />
-                {err && <div style={errStyle}>{err}</div>}
+                {err && <div style={errStyle}>{plain(err)}</div>}
               </div>
               <button
                 type="button" className="nf-btn nf-btn--neutral" style={{ ...removeBtn, height: 42 }}
@@ -404,7 +480,7 @@ function PlanList(p: FieldsProps) {
           disabled={disabled || !canAddPlanItem(v)} onClick={() => p.onChange({ ...v, plan: [...v.plan, ''] })}
         ><Plus size={13} aria-hidden="true" /> Add item</button>
       </div>
-      {listLevel && <div style={errStyle}>{listLevel}</div>}
+      {listLevel && <div style={errStyle}>{plain(listLevel)}</div>}
     </div>
   );
 }

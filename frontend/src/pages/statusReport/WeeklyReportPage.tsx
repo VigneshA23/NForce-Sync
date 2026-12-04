@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CalendarRange, Copy } from 'lucide-react';
+import { CalendarRange } from 'lucide-react';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { EmptyState } from '../../components/EmptyState';
 import { PageHeader } from '../../components/PageHeader';
@@ -11,11 +11,11 @@ import { useUnsavedChangesGuard } from '../../lib/useUnsavedChangesGuard';
 import { btnNeutral, btnPrimary, btnSecondary, statusPillStyle } from '../../lib/uiStyles';
 import { httpStatusOf, readRefusal, type RuleIssueDto } from '../../api/statusReport';
 import {
-  checkWeeklyRules, copyWeeklyReport, createWeeklyReport, submitWeeklyReport, updateWeeklyReport, useWeeklyBoard, useWeeklyReport, weeklyReportPath,
+  checkWeeklyRules, createWeeklyReport, submitWeeklyReport, updateWeeklyReport, useWeeklyBoard, useWeeklyReport, weeklyReportPath,
   type WeeklyReportDto,
 } from '../../api/statusReportWeekly';
-import { parseDate, type DailyIssue } from '../../lib/statusReport/dailyValidator';
-import { groupWeeklyBySection, isMonday, validateWeekly } from '../../lib/statusReport/weeklyValidator';
+import { parseDate } from '../../lib/statusReport/dailyValidator';
+import { isMonday, validateWeekly } from '../../lib/statusReport/weeklyValidator';
 import { DailyReportFields } from './DailyReportFields';
 import { ReportPreview } from './ReportPreview';
 import { bodyFromValues, emptyValues, fieldId, fingerprint, valuesFromBody, type FormValues } from './reportForm';
@@ -78,7 +78,7 @@ export default function WeeklyReportPage() {
     const week = search.get('week') ?? chosen?.nextRequired ?? board.data?.thisWeekStart ?? '';
     return (
       <ReportEditor
-        key={`new:${nonce}`} reportId={null} report={null} projects={projects} canUseAsNew={false}
+        key={`new:${nonce}`} reportId={null} report={null} projects={projects}
         initial={emptyValues(user?.name ?? '', chosen?.projectId ?? null, week)} onReload={async () => undefined} carriedNotice={null}
       />
     );
@@ -96,7 +96,6 @@ export default function WeeklyReportPage() {
   return (
     <ReportEditor
       key={`${r.id}:${nonce}`} reportId={r.id} report={r} projects={projects}
-      canUseAsNew={projects.some(p => p.projectId === r.projectId)}
       initial={valuesFromBody(r.body, r.projectId)} carriedNotice={carry}
       onReload={async (message) => { setCarry(message); await report.refetch(); setNonce(n => n + 1); }}
     />
@@ -134,13 +133,12 @@ interface EditorProps {
   report: WeeklyReportDto | null;
   initial: FormValues;
   projects: { projectId: number; projectName: string; nextRequired?: string | null }[];
-  canUseAsNew: boolean;
   carriedNotice: string | null;
   /** The saved report changed under us (409): fetch it again and start the form from it. The message is shown afterwards. */
   onReload: (message: string) => Promise<void>;
 }
 
-function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carriedNotice, onReload }: EditorProps) {
+function ReportEditor({ reportId, report, initial, projects, carriedNotice, onReload }: EditorProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
@@ -284,7 +282,7 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
     setShowAll(true);
     if (issues.length > 0) {
       setView('edit');
-      setBanner({ kind: 'error', text: `${issues.length} to fix before this report can be submitted.` });
+      setBanner({ kind: 'error', text: `${issues.length === 1 ? '1 field needs' : `${issues.length} fields need`} your attention before this report can be submitted. Please complete the fields marked in red below.` });
       const first = issues[0];
       setTimeout(() => focusPath(first.path), 0);
       return;
@@ -309,23 +307,8 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
     }
   }
 
-  async function copyThisReport() {
-    if (reportId === null) return;
-    setBusy(true);
-    try {
-      const res = await copyWeeklyReport(reportId);
-      void qc.invalidateQueries({ queryKey: ['status-report'] });
-      navigate(weeklyReportPath(res.id));
-    } catch (err) {
-      applyError(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const title = savedId === null ? 'New weekly report' : (report?.title || `Report ${savedId}`);
   const disabled = !canEdit || busy;
-  const groups = groupWeeklyBySection(issues);
   const reviewComment = report?.reviewComment?.trim() ? report.reviewComment : null;
   const weekLabel = values.date && isMonday(values.date) ? `Week of ${dmy(values.date)} to ${dmy(addDays(values.date, 4))}` : null;
 
@@ -344,11 +327,6 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
         ) : undefined}
         actions={(
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {canUseAsNew && (
-              <button type="button" className="nf-btn nf-btn--secondary" style={{ ...btnSecondary, display: 'inline-flex', alignItems: 'center', gap: 6 }} disabled={busy} onClick={() => void copyThisReport()}>
-                <Copy size={14} aria-hidden="true" /> Use as new
-              </button>
-            )}
             <Link to={BACK} className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>Back</Link>
           </div>
         )}
@@ -382,29 +360,6 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
               <button type="button" className="nf-btn nf-btn--secondary" style={{ ...btnSecondary, marginLeft: 10 }} onClick={banner.action.run}>{banner.action.label}</button>
             )}
           </div>
-        )}
-
-        {canEdit && (
-          <section aria-label="To fix before submitting" style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: '14px 18px' }}>
-            <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: issues.length === 0 ? 'var(--ok)' : 'var(--txt)' }}>
-              {issues.length === 0 ? 'Ready to submit' : `${issues.length} to fix before submitting`}
-            </h2>
-            {groups.map(g => (
-              <div key={g.section} style={{ marginTop: 10 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--txt-mut)' }}>{g.section} ({g.issues.length})</div>
-                <ul style={{ margin: '4px 0 0', padding: 0, listStyle: 'none' }}>
-                  {g.issues.map((i: DailyIssue, n) => (
-                    <li key={`${i.path}:${n}`}>
-                      <button type="button" onClick={() => { setView('edit'); setTimeout(() => focusPath(i.path), 0); }} style={issueButton}>{i.message}</button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--txt-mut)' }}>
-              A week can be submitted from its last working day. The POC can file any owed week, however long ago it was.
-            </p>
-          </section>
         )}
 
         {rules.length > 0 && (
@@ -445,6 +400,12 @@ function ReportEditor({ reportId, report, initial, projects, canUseAsNew, carrie
             <button type="button" className="nf-btn nf-btn--primary" style={btnPrimary} disabled={busy} onClick={askToSubmit}>Submit for approval</button>
           </div>
         )}
+
+        {canEdit && (
+          <p style={{ margin: 0, fontSize: 12, color: 'var(--txt-mut)' }}>
+            A week can be submitted from its last working day. The POC can file any owed week, however long ago it was.
+          </p>
+        )}
       </div>
 
       <ConfirmModal
@@ -469,7 +430,3 @@ const noticeStyle = (color: string): React.CSSProperties => ({
   borderRadius: 10, padding: '10px 14px', fontSize: 13, color: 'var(--txt)', lineHeight: 1.5,
 });
 
-const issueButton: React.CSSProperties = {
-  background: 'none', border: 'none', padding: '2px 0', cursor: 'pointer', textAlign: 'left',
-  fontFamily: 'inherit', fontSize: 12.5, color: 'var(--brand-bright)',
-};

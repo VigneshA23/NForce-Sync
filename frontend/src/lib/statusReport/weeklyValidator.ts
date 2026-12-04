@@ -59,7 +59,7 @@ function weekdayName(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const date = new Date(Date.UTC(y, m - 1, d));
-  return `${names[date.getUTCDay()]} ${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}/${y}`;
+  return `${names[date.getUTCDay()]} ${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}-${y}`;
 }
 
 /** Everything that refuses "Submit": the format issues plus the required fields. */

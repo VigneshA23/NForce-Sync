@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FileText } from 'lucide-react';
+import { DatePicker } from '../../components/DatePicker';
 import { EmptyState } from '../../components/EmptyState';
 import { PageHeader } from '../../components/PageHeader';
 import { NotAuthorized } from '../NotAuthorized';
@@ -144,11 +145,11 @@ export default function AdminStatusReports() {
             <Select id="sr-pm" label="PM" value={filters.pm} options={data?.options.pms} onChange={v => set('pm', num(v))} />
             <div>
               <label htmlFor="sr-from" style={fieldLabelStyle}>{type === 'weekly' ? 'Week ending from' : 'From'}</label>
-              <input id="sr-from" type="date" value={filters.from} max={filters.to || undefined} onChange={e => set('from', e.target.value)} style={fieldStyle} />
+              <DatePicker id="sr-from" inputStyle={fieldStyle} value={filters.from} max={filters.to || undefined} quickNav clearable onChange={v => set('from', v)} />
             </div>
             <div>
               <label htmlFor="sr-to" style={fieldLabelStyle}>{type === 'weekly' ? 'Week ending to' : 'To'}</label>
-              <input id="sr-to" type="date" value={filters.to} min={filters.from || undefined} onChange={e => set('to', e.target.value)} style={fieldStyle} />
+              <DatePicker id="sr-to" inputStyle={fieldStyle} value={filters.to} min={filters.from || undefined} quickNav clearable onChange={v => set('to', v)} />
             </div>
             <div>
               <label htmlFor="sr-q" style={fieldLabelStyle}>Search</label>

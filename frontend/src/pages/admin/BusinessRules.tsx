@@ -144,7 +144,7 @@ export default function BusinessRules() {
     queryKey: ['business-rules', 'audit', 'notifications'],
     queryFn: () => listAuditLog({
       entityType: 'BUSINESS_RULE',
-      entityNames: 'EOD Cutoff Time,Reminder Lead Time,Escalation SLA,Lockout Attempt Threshold,Lockout Duration Minutes',
+      entityNames: 'EOD Cutoff Time,Reminder Lead Time,Escalation SLA,Status Report Escalation SLA,Lockout Attempt Threshold,Lockout Duration Minutes',
       size: 1, page: 0,
     }),
   });
@@ -219,8 +219,14 @@ export default function BusinessRules() {
   // ── 7. Escalation SLA ───────────────────────────────────────────────────────
   const [slaDraft, setSlaDraft] = useState('');
   const [slaError, setSlaError] = useState<string | null>(null);
+  // The Status Report escalation time: how long a submitted report waits for its Team Lead before the PM may decide it too.
+  const [srSlaDraft, setSrSlaDraft] = useState('');
+  const [srSlaError, setSrSlaError] = useState<string | null>(null);
   useEffect(() => {
-    if (configQuery.data) setSlaDraft(String(configQuery.data.escalationSlaHours));
+    if (configQuery.data) {
+      setSlaDraft(String(configQuery.data.escalationSlaHours));
+      setSrSlaDraft(String(configQuery.data.statusReportEscalationSlaHours ?? 48));
+    }
   }, [configQuery.data]);
 
   // ── 7b. Account Lockout ─────────────────────────────────────────────────────
@@ -244,7 +250,7 @@ export default function BusinessRules() {
       invalidateConfig();
       queryClient.invalidateQueries({ queryKey: ['business-rules', 'audit', 'notifications'] });
       toast.showToast('success', 'Notifications & escalation updated');
-      setSlaError(null); setLockoutError(null);
+      setSlaError(null); setSrSlaError(null); setLockoutError(null);
     },
     onError: (err) => {
       const msg = extractApiError(err, 'Failed to update notifications & escalation.');
@@ -310,6 +316,7 @@ export default function BusinessRules() {
 
   function saveNotifications() {
     const escalationSlaHours  = Number(slaDraft);
+    const statusReportEscalationSlaHours = Number(srSlaDraft);
     const lockoutAttemptThreshold = Number(lockoutThresholdDraft);
     const lockoutDurationMinutes  = Number(lockoutDurationDraft);
 
@@ -319,6 +326,11 @@ export default function BusinessRules() {
       setSlaError('Enter a whole number of hours between 1 and 168.');
       invalid = true;
     } else setSlaError(null);
+
+    if (srSlaDraft.trim() === '' || !Number.isInteger(statusReportEscalationSlaHours) || statusReportEscalationSlaHours <= 0 || statusReportEscalationSlaHours > 168) {
+      setSrSlaError('Enter a whole number of hours between 1 and 168.');
+      invalid = true;
+    } else setSrSlaError(null);
 
     if (!Number.isInteger(lockoutAttemptThreshold) || lockoutAttemptThreshold < 3 || lockoutAttemptThreshold > 10) {
       setLockoutError('Enter a whole number of attempts between 3 and 10.');
@@ -331,6 +343,7 @@ export default function BusinessRules() {
     if (invalid) return;
     notificationsMutation.mutate({
       escalationSlaHours,
+      statusReportEscalationSlaHours,
       lockoutAttemptThreshold,
       lockoutDurationMinutes,
     });
@@ -512,14 +525,14 @@ export default function BusinessRules() {
           each shift's end, which is also what reminders now fire from. */}
       <RuleCard
         title="Notifications & Escalation"
-        description="Escalation and lockout timing for EOD submissions. The EOD cutoff, and the reminder that follows it, is set per shift below."
+        description="How long an approval waits before it escalates (EOD and Status Reports), and account lockout. The EOD cutoff, and the reminder that follows it, is set per shift below."
         icon={<Bell size={16} aria-hidden="true" />}
         accent="var(--warn)"
         footer={<LastUpdatedCaption info={notificationsUpdate} isReady={notificationsAudit.isSuccess} />}
       >
         <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginBottom: 16 }}>
           <div style={{ minWidth: 160 }}>
-            <label style={labelStyle} htmlFor="sla-input">Escalation SLA</label>
+            <label style={labelStyle} htmlFor="sla-input">EOD escalation</label>
             <UnitField unit="hrs">
               <input
                 id="sla-input"
@@ -533,6 +546,28 @@ export default function BusinessRules() {
               />
             </UnitField>
             <FieldError msg={slaError ?? undefined} />
+          </div>
+          {/* Status Report escalation — how many hours a submitted report waits for its Team Lead before it goes to the
+              Project Manager too. The PM and the TL are told when it does. Separate from the EOD time on purpose. */}
+          <div style={{ minWidth: 160 }}>
+            <label style={labelStyle} htmlFor="sr-sla-input">Status Report escalation</label>
+            <UnitField unit="hrs">
+              <input
+                id="sr-sla-input"
+                type="number"
+                min={1}
+                max={168}
+                step={1}
+                value={srSlaDraft}
+                onChange={(e) => setSrSlaDraft(e.target.value)}
+                aria-describedby="sr-sla-help"
+                style={{ ...inputStyle, paddingRight: 40 }}
+              />
+            </UnitField>
+            <FieldError msg={srSlaError ?? undefined} />
+            <p id="sr-sla-help" style={{ margin: '6px 0 0', fontSize: 11.5, color: 'var(--txt-mut)', maxWidth: 220, lineHeight: 1.4 }}>
+              A submitted report not decided by its Team Lead within this time goes to the Project Manager too.
+            </p>
           </div>
           {/* Account Lockout — how many consecutive failed sign-ins lock an account, and for
               how long. Enforced per account by the backend on every sign-in attempt. */}

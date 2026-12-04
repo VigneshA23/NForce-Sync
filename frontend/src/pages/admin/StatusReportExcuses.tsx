@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { CalendarOff } from 'lucide-react';
 import { ConfirmModal } from '../../components/ConfirmModal';
+import { DatePicker } from '../../components/DatePicker';
 import { EmptyState } from '../../components/EmptyState';
 import { PageHeader } from '../../components/PageHeader';
 import { NotAuthorized } from '../NotAuthorized';
 import { useAllProjects } from '../../api/projects';
 import { httpStatusOf, readRefusal } from '../../api/statusReport';
 import { MAX_EXCUSE_REASON, useAddExcuse, useExcuses, useRemoveExcuse, type ExcuseDto } from '../../api/statusReportReview';
+import { displayDate } from '../../lib/date';
 import { extractError } from '../../lib/extractError';
 import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
 import { btnNeutral, btnPrimary, btnSm, fieldLabelStyle, fieldStyle, selectStyle, textareaStyle } from '../../lib/uiStyles';
@@ -67,7 +69,7 @@ export default function StatusReportExcuses() {
 
   return (
     <div>
-      <PageHeader title="Report Excuses" subtitle="Excuse a missed Status Report day, with a reason, so it stops blocking the days after it." icon={CalendarOff} />
+      <PageHeader title="Report Excuses" subtitle="Excuse a missed Status Report day, with a reason, so it no longer counts as a missed day." icon={CalendarOff} />
 
       <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ maxWidth: 420 }}>
@@ -92,7 +94,7 @@ export default function StatusReportExcuses() {
               <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'var(--txt)' }}>Excuse a day</h2>
               <div style={{ maxWidth: 220 }}>
                 <label htmlFor="excuse-date" style={fieldLabelStyle}>Day</label>
-                <input id="excuse-date" type="date" value={date} onChange={e => setDate(e.target.value)} style={fieldStyle} />
+                <DatePicker id="excuse-date" inputStyle={fieldStyle} value={date} quickNav onChange={setDate} />
               </div>
               <div>
                 <label htmlFor="excuse-reason" style={fieldLabelStyle}>Reason <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>(required, max {MAX_EXCUSE_REASON})</span></label>
@@ -115,7 +117,7 @@ export default function StatusReportExcuses() {
       <ConfirmModal
         open={removing !== null} onClose={() => setRemoving(null)} onConfirm={confirmRemove} isPending={remove.isPending}
         title="Remove this excuse?" confirmLabel="Remove excuse" initialFocus="cancel"
-        message={removing ? `${removing.date} will count as a missed day again, and it will block the reports after it until it is filed or excused.` : ''}
+        message={removing ? `${displayDate(removing.date)} will count as a missed day again until its report is filed or it is excused.` : ''}
       />
     </div>
   );
@@ -155,7 +157,7 @@ function ExcuseList({ query, onRemove }: { query: ReturnType<typeof useExcuses>;
           <tbody>
             {query.data.map(e => (
               <tr key={e.date}>
-                <td style={{ ...tableTdStyle, color: 'var(--txt)', fontWeight: 600, whiteSpace: 'nowrap' }}>{e.date}</td>
+                <td style={{ ...tableTdStyle, color: 'var(--txt)', fontWeight: 600, whiteSpace: 'nowrap' }}>{displayDate(e.date)}</td>
                 <td style={{ ...tableTdStyle, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{e.reason}</td>
                 <td style={tableTdStyle}>{e.excusedByName}</td>
                 <td style={{ ...tableTdStyle, textAlign: 'right' }}>

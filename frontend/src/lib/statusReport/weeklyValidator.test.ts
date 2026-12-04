@@ -45,7 +45,7 @@ describe('the week', () => {
     expect(isMonday('2026-02-30')).toBe(false);
     expect(isMonday('')).toBe(false);
     const issues = weeklyFormatIssues(body({ date: '2026-11-24' }));
-    expect(issues).toEqual([{ path: 'details.date', section: 'Details', label: 'Week starting', message: 'The week must start on a Monday (Tuesday 11/24/2026 is not one).', format: true }]);
+    expect(issues).toEqual([{ path: 'details.date', section: 'Details', label: 'Week starting', message: 'The week must start on a Monday (Tuesday 24-11-2026 is not one).', format: true }]);
     expect(weeklyFormatIssues(body({ date: '' }))).toEqual([]);   // no week yet is a draft
   });
 });

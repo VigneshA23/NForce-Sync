@@ -45,7 +45,7 @@ function renderPage() {
 
 beforeEach(() => {
   api.getBusinessRuleConfig.mockResolvedValue({
-    workingHoursPerDay: 8, weekendRule: 'SAT_SUN', escalationSlaHours: 24,
+    workingHoursPerDay: 8, weekendRule: 'SAT_SUN', escalationSlaHours: 24, statusReportEscalationSlaHours: 48,
     lockoutAttemptThreshold: 5, lockoutDurationMinutes: 15, monthlyAdjustmentMinutes: 120,
   });
   api.listShifts.mockResolvedValue([

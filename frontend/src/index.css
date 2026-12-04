@@ -1180,3 +1180,6 @@ select.eod-form-field option { color: var(--txt); background: var(--eod-field-bg
 .eod-form-count[data-state="limit"] { color: var(--brand-bright); }
 .eod-form-actions { display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap; }
 .eod-form-actions button { min-height: 44px; }
+
+/* A mandatory field: the red asterisk is drawn by CSS, so the label's own text stays clean ("Project", not "Project*"). */
+.nf-required::after { content: '*'; margin-left: 3px; color: var(--risk); font-weight: 700; text-transform: none; letter-spacing: 0; }
