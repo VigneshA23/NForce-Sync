@@ -145,6 +145,14 @@ final class InMemoryStatusReportStore implements StatusReportStore {
     }
 
     @Override
+    public boolean reassignOwner(long id, long newOwnerId) {
+        Rec r = recs.get(id);
+        if (r == null || r.superseded || !r.type.equals("DAILY") || !(r.state.equals("DRAFT") || r.state.equals("SENT_BACK"))) return false;
+        r.ownerId = newOwnerId;
+        return true;
+    }
+
+    @Override
     public boolean decide(long id, int expectedVersion, String newState, long decidedBy, String comment) {
         Rec r = recs.get(id);
         if (r == null || r.version != expectedVersion || r.superseded || !r.state.equals("SUBMITTED")) return false;

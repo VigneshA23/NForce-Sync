@@ -354,9 +354,9 @@ launch endpoint and V120's table stay in the code but DORMANT (see EPIC-NOTES.md
   never to a Team Lead, link `/report-review?report=ID`; APPROVED / SENT_BACK go to the owner (comment included), link `/status-report?report=ID`.
 
 **Rules of the day (`DailyReportRules`, `DailyReportCalendar`, `ReportingWindow`)** — all dates from `BusinessClock`, never the JVM or database clock. Codes: `future`, `outside_window`, `weekend`,
-`holiday`, `duplicate`, `missed_days` (earlier owed days first). First day owed = the LATER of the project start and the cutover.
+`holiday`, `duplicate`. There is NO "earlier days first" rule: the POC may file and submit any owed working day in any order; days nobody has filed still show as missed on the calendar (information only, nothing is blocked). First day owed = the LATER of the project start and the cutover.
 - CUTOVER CONFIG: `app.status-report.cutover-date` (env `APP_STATUS_REPORT_CUTOVER_DATE`, ISO `yyyy-MM-dd`, unset by default = nothing owed retroactively). An invalid value FAILS at startup. Read per process.
-- Excuses: an Admin / Super Admin excuses a missed day (for example while a project was On Hold: nobody files while it is not ACTIVE) with a required reason; an excused day stops counting as missing.
+- Excuses: an Admin / Super Admin excuses a missed day (for example while a project was On Hold: nobody files while it is not ACTIVE) with a required reason; an excused day stops counting as missing (it shows as Excused and leaves the "Next report needed" list; it never blocked filing a later day).
 
 **Shared validator cases**: `backend/src/test/resources/statusreport/daily-validator-cases.json` is read by BOTH `DailyReportValidatorSharedCasesTest` (Java) and
 `frontend/src/lib/statusReport/dailyValidator.test.ts` (the front end's copy of the validator). Change a rule in one validator and you must change the other and regenerate the cases; both suites then agree.

@@ -161,8 +161,18 @@ public final class DailyReportContent {
                 null, null, b.scope(), null, null, b.tests(), b.defects(), b.blockers(), b.plan(), null);
     }
 
-    /** "Daily - Sync - 2026-11-25", or "Daily - Sync" while the date is not typed yet. */
+    /**
+     * "Clone": a copy of a saved Daily report with EVERYTHING kept (sprint, status, summaries, scope, test rows, defects, blockers, plan)
+     * except the date, which the POC picks for the new report. Nobody retypes what is still true; the identical-content check at submit
+     * still makes them update it with the new day's real information.
+     */
+    public static DailyReportBody cloneOf(DailyReportBody b) {
+        return new DailyReportBody(b.projectId(), b.sprint(), b.sprintStart(), b.sprintEnd(), null, b.preparedBy(), b.reviewedBy(),
+                b.status(), b.summary(), b.scope(), b.devSummary(), b.qaSummary(), b.tests(), b.defects(), b.blockers(), b.plan(), null);
+    }
+
+    /** "Daily - Sync - 25-11-2026" (the date as Sync writes dates), or "Daily - Sync" while the date is not typed yet. */
     public static String title(String projectName, String isoDate) {
-        return isoDate == null ? "Daily - " + projectName : "Daily - " + projectName + " - " + isoDate;
+        return isoDate == null ? "Daily - " + projectName : "Daily - " + projectName + " - " + DailyReportRules.dmy(isoDate);
     }
 }

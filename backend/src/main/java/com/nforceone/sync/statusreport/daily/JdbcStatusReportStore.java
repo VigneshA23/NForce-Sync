@@ -158,6 +158,12 @@ public class JdbcStatusReportStore implements StatusReportStore {
     }
 
     @Override
+    public boolean reassignOwner(long id, long newOwnerId) {
+        return jdbc.update("UPDATE status_report SET owner_id = ?, updated_at = NOW() "
+                + "WHERE id = ? AND report_type = 'DAILY' AND superseded_at IS NULL AND state IN ('DRAFT', 'SENT_BACK')", newOwnerId, id) == 1;
+    }
+
+    @Override
     public boolean decide(long id, int expectedVersion, String newState, long decidedBy, String comment) {
         return jdbc.update("UPDATE status_report SET state = ?, decided_at = NOW(), decided_by = ?, review_comment = ?, "
                 + "version = version + 1, updated_at = NOW() "

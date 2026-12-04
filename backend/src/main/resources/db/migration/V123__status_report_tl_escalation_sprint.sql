@@ -1,19 +1,13 @@
--- V123 (PROPOSED, not applied): Status Report approval by the Team Lead, 48h escalation to the PM, and a per-project sprint plan.
+-- V123: Status Report approval by the Team Lead, escalation to the PM after a limit, and a per-project sprint plan.
 --
--- PROPOSED ONLY: lives in backend/db-proposed, NOT in db/migration, until the team has confirmed which environments share a
--- database (aws-dev, main / Railway, local all read SPRING_DATASOURCE_URL from the environment). Moving it into db/migration makes
--- Flyway apply it at the next backend start of ANY environment pointing at that database.
---
--- Numbering: the shared database's Flyway history already holds V122 ("status report period start", the Weekly Status Report work,
--- applied 2026-12-01 from a file that is not on this branch). This file is therefore V123: Flyway refuses a pending migration numbered
--- BELOW the highest applied one, and two files with the same version stop it outright. Re-check the history right before applying:
---   SELECT version, description FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 5;
--- and bring V122 into this branch first, or the backend will not start against that database.
+-- Numbering: V122 (status report period start, the Weekly Status Report work) was already applied to the shared database, so this is
+-- V123. Flyway refuses a pending migration numbered below the highest applied one, and two files with one version stop it outright.
 --
 -- Additive only (new nullable columns, one NOT NULL column with a default, one new table): code that does not know about these
 -- columns keeps working, so the database can be migrated before the new backend is deployed.
 --
--- Rollback (only if nothing has written to them yet):
+-- Rollback (only if nothing has written to them yet; Flyway does not undo a migration, so also remove this version's row from
+-- flyway_schema_history or fix forward with a V124 that does the same):
 --   ALTER TABLE status_report DROP COLUMN approver_id, DROP COLUMN escalated_at, DROP COLUMN escalated_to_id;
 --   ALTER TABLE business_rule_config DROP COLUMN status_report_escalation_sla_hours;
 --   DROP TABLE project_sprint;

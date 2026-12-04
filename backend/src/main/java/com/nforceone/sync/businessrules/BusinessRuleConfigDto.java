@@ -11,6 +11,8 @@ public record BusinessRuleConfigDto(
         BigDecimal workingHoursPerDay,
         String weekendRule,
         Integer escalationSlaHours,
+        /** Hours a submitted Status Report waits for its Team Lead before it escalates to the PM (V123). */
+        Integer statusReportEscalationSlaHours,
         Integer lockoutAttemptThreshold,
         Integer lockoutDurationMinutes,
         BigDecimal underutilizedThresholdPct,
@@ -25,6 +27,7 @@ public record BusinessRuleConfigDto(
                 c.getWorkingHoursPerDay(),
                 c.getWeekendRule().name(),
                 c.getEscalationSlaHours(),
+                c.getStatusReportEscalationSlaHours(),
                 c.getLockoutAttemptThreshold(),
                 c.getLockoutDurationMinutes(),
                 c.getUnderutilizedThresholdPct(),

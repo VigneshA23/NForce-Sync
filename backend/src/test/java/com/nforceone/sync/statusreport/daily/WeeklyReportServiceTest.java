@@ -330,7 +330,7 @@ class WeeklyReportServiceTest {
         List<StatusReportNotice> notices = w.published.stream().filter(StatusReportNotice.class::isInstance).map(StatusReportNotice.class::cast).toList();
         assertEquals(1, notices.size());
         assertTrue(notices.get(0).weekly());
-        assertEquals("Weekly - P1 - 2026-11-23 to 2026-11-27", notices.get(0).title());
+        assertEquals("Weekly - P1 - 23-11-2026 to 27-11-2026", notices.get(0).title());
 
         // the weekly queue holds it with its Monday; the daily queue does not
         var weeklyQueue = w.review.queue(w.pm1.getEmail(), "weekly", null, null, null);

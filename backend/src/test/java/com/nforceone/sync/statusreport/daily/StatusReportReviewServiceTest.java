@@ -55,7 +55,7 @@ class StatusReportReviewServiceTest {
         assertEquals("APPROVED", state(first));
         assertEquals(w.lead1.getId(), w.store.recs.get(first).decidedBy);
         assertEquals(1 + 1, version(first));
-        assertTrue(w.store.events.contains("APPROVE:10:" + first + ":" + w.lead1.getId() + ":tl:Daily - P1 - 2026-11-23"), w.store.events.toString());
+        assertTrue(w.store.events.contains("APPROVE:10:" + first + ":" + w.lead1.getId() + ":tl:Daily - P1 - 23-11-2026"), w.store.events.toString());
 
         w.review.sendBack(w.lead1.getEmail(), second, (long) version(second), "  Add the failed test ids.  ");
         assertEquals("SENT_BACK", state(second));
@@ -77,13 +77,9 @@ class StatusReportReviewServiceTest {
         w.published.clear();
         assertThrows(StatusReportRejection.class, () -> w.service.submit(w.a.getEmail(), id)); // incomplete
         assertEquals(List.of(), notices());
-        w.store.excuse(10, java.time.LocalDate.of(2026, 11, 23)); // so the 24th can be started
-        long ok = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-24")).id();
-        w.store.unexcuse(10, java.time.LocalDate.of(2026, 11, 23));
-        assertThrows(StatusReportRejection.class, () -> w.service.submit(w.a.getEmail(), ok)); // 23 Nov is missing again: refused
-        assertEquals(List.of(), notices());
-        w.store.excuse(10, java.time.LocalDate.of(2026, 11, 23));
-        w.service.submit(w.a.getEmail(), ok);
+        // completing the same report makes the submit succeed, and only then is its notice published
+        w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected(0L));
+        w.service.submit(w.a.getEmail(), id);
         assertEquals(1, notices().size());
         assertEquals(StatusReportNotice.Kind.SUBMITTED, notices().get(0).kind());
         assertEquals(w.a.getId(), notices().get(0).ownerId());
@@ -125,8 +121,8 @@ class StatusReportReviewServiceTest {
             assertStatus(403, () -> w.review.sendBack(no.getEmail(), id, (long) version(id), "x"));
         }
         // admins still see it
-        assertEquals("Daily - P1 - 2026-11-23", w.service.get(w.admin.getEmail(), id).title());
-        assertEquals("Daily - P1 - 2026-11-23", w.service.get(w.superAdmin.getEmail(), id).title());
+        assertEquals("Daily - P1 - 23-11-2026", w.service.get(w.admin.getEmail(), id).title());
+        assertEquals("Daily - P1 - 23-11-2026", w.service.get(w.superAdmin.getEmail(), id).title());
         // an inactive Team Lead cannot decide
         w.lead1.setStatus(AppUser.Status.INACTIVE);
         assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), id, (long) version(id)));
@@ -403,6 +399,6 @@ class StatusReportReviewServiceTest {
         assertStatus(403, () -> w.review.approve(w.superAdmin.getEmail(), id, (long) version(id)));   // PM of P2, not of P1
         w.review.approve(w.admin.getEmail(), id, (long) version(id));
         assertEquals("APPROVED", state(id));
-        assertTrue(w.store.events.contains("APPROVE:10:" + id + ":" + w.admin.getId() + ":pm:Daily - P1 - 2026-11-23"));
+        assertTrue(w.store.events.contains("APPROVE:10:" + id + ":" + w.admin.getId() + ":pm:Daily - P1 - 23-11-2026"));
     }
 }

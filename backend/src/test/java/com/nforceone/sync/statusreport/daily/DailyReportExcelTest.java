@@ -109,6 +109,11 @@ class DailyReportExcelTest {
 
             assertEquals("Alpha Platform", valueNextTo(s, "Project").getStringCellValue());
             assertEquals(3.0, valueNextTo(s, "Sprint number").getNumericCellValue());
+            // dates are real Excel dates shown as dd-mm-yyyy (not dd-mmm-yyyy, not month first)
+            for (String label : new String[]{"Sprint start", "Sprint end", "Date"}) {
+                assertEquals("dd-mm-yyyy", valueNextTo(s, label).getCellStyle().getDataFormatString(), label);
+            }
+            assertEquals("dd-mm-yyyy", rowWithFirstCell(s, "API is down").getCell(3).getCellStyle().getDataFormatString());
             assertEquals(java.time.LocalDate.of(2026, 11, 2), valueNextTo(s, "Sprint start").getLocalDateTimeCellValue().toLocalDate());
             assertEquals(java.time.LocalDate.of(2026, 11, 27), valueNextTo(s, "Sprint end").getLocalDateTimeCellValue().toLocalDate());
             assertEquals(java.time.LocalDate.of(2026, 11, 24), valueNextTo(s, "Date").getLocalDateTimeCellValue().toLocalDate());

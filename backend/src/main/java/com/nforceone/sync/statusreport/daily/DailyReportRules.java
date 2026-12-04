@@ -5,7 +5,6 @@ import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -13,8 +12,11 @@ import java.util.Set;
  * "daily" (status-app commit 75521a8, policy.ts), minus the permission requests (replaced by Admin excuses) and the membership
  * window (replaced by the POC rule and the reporting start). Pure; {@code today} comes from BusinessClock.
  *
- * <p>Codes: {@code future}, {@code outside_window}, {@code weekend}, {@code holiday}, {@code duplicate}, {@code missed_days}.
+ * <p>Codes: {@code future}, {@code outside_window}, {@code weekend}, {@code holiday}, {@code duplicate}.
  * The service turns a non-empty list into a 409 carrying every reason.
+ *
+ * <p>There is deliberately NO "earlier days first" rule: the POC may file any owed working day, in any order, without first filing
+ * the days before it. Days not yet filed still show as missed on the calendar (see {@link DailyReportCalendar}); they just do not block anything.
  */
 public final class DailyReportRules {
 
@@ -27,14 +29,11 @@ public final class DailyReportRules {
     /**
      * @param date      the report's day
      * @param from      first day owed (later of project start and cutover)
-     * @param before    live reports of the project for [from, date-1], any owner
      * @param holder    the live report that already holds {@code date} (other than the one being saved), or null
      * @param pocId     the current filing POC
-     * @param quick     only what is needed to SAVE (future, window, weekend/holiday, duplicate), not "earlier days first"
      */
-    public static List<RuleIssue> check(LocalDate date, LocalDate today, LocalDate from, Set<LocalDate> holidays, Set<LocalDate> excused,
-                                        Map<LocalDate, DailyReportCalendar.Filed> before, DailyReportCalendar.Filed holder,
-                                        long pocId, boolean quick) {
+    public static List<RuleIssue> check(LocalDate date, LocalDate today, LocalDate from, Set<LocalDate> holidays,
+                                        DailyReportCalendar.Filed holder, long pocId) {
         List<RuleIssue> issues = new ArrayList<>();
         if (date.isAfter(today)) {
             issues.add(RuleIssue.of("future", "You cannot create a report for a future date (" + describe(date) + ")."));
@@ -54,30 +53,27 @@ public final class DailyReportRules {
         }
 
         // A Draft / Sent-back report left by a previous POC does not hold the day: the new report supersedes it.
-        if (holder != null && !DailyReportCalendar.isOrphan(holder, pocId)) {
+        if (holder != null && !DailyReportCalendar.isDailyOrphan(holder, pocId)) {
             issues.add(new RuleIssue("duplicate",
                     "A daily report for " + describe(date) + " already exists. Open that report instead of creating another.", null, holder.id()));
         }
 
-        if (!quick) {
-            List<LocalDate> missing = new ArrayList<>();
-            for (LocalDate d = from; d.isBefore(date); d = d.plusDays(1)) {
-                if (!DailyReportCalendar.isWorkingDay(d, holidays) || excused.contains(d)) continue;
-                if (!DailyReportCalendar.counts(before.get(d))) missing.add(d);
-            }
-            if (!missing.isEmpty()) {
-                StringBuilder sb = new StringBuilder("Submit the missing daily reports first, in date order: ");
-                for (int i = 0; i < Math.min(6, missing.size()); i++) sb.append(i > 0 ? ", " : "").append(describe(missing.get(i)));
-                if (missing.size() > 6) sb.append(" and ").append(missing.size() - 6).append(" more");
-                issues.add(new RuleIssue("missed_days", sb.append('.').toString(), missing, null));
-            }
-        }
         return issues;
     }
 
-    /** "Thursday 11/26/2026" */
+    /** "Thursday 26-11-2026": the weekday and the date as Sync writes dates everywhere (dd-MM-yyyy). */
     public static String describe(LocalDate d) {
-        return d.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " "
-                + String.format("%02d/%02d/%d", d.getMonthValue(), d.getDayOfMonth(), d.getYear());
+        return d.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " " + dmy(d);
+    }
+
+    /** "26-11-2026": a date as people read it in Sync. The wire and database formats stay yyyy-MM-dd. */
+    public static String dmy(LocalDate d) {
+        return d == null ? "" : String.format("%02d-%02d-%d", d.getDayOfMonth(), d.getMonthValue(), d.getYear());
+    }
+
+    /** "2026-11-26" -> "26-11-2026"; anything that is not an ISO date is returned as it came. */
+    public static String dmy(String iso) {
+        LocalDate d = DailyReportValidator.parseDate(iso);
+        return d == null ? iso : dmy(d);
     }
 }

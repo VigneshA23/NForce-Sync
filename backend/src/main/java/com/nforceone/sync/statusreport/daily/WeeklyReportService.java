@@ -79,7 +79,7 @@ public class WeeklyReportService {
 
     /** "Weekly - Sync - 2026-11-23 to 2026-11-27", or "Weekly - Sync" while the week is not chosen yet. */
     public static String title(String projectName, LocalDate monday) {
-        return monday == null ? "Weekly - " + projectName : "Weekly - " + projectName + " - " + monday + " to " + monday.plusDays(4);
+        return monday == null ? "Weekly - " + projectName : "Weekly - " + projectName + " - " + DailyReportRules.dmy(monday) + " to " + DailyReportRules.dmy(monday.plusDays(4));
     }
 
     /* ----------------------------------------------------------------------------------------------- reads */

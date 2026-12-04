@@ -237,7 +237,7 @@ public final class DailyReportExcel {
             put(row, 1, 8, "Details", with(fill(BRAND_BLACK), true, WHITE, 11, null, null, false, null, 1));
             put(row, 10, 2, "Status", with(fill(STATUS_HEADER), true, WHITE, 12, HorizontalAlignment.CENTER, null, false, null, null));
             row++;
-            String date = "dd-mmm-yyyy";
+            String date = "dd-mm-yyyy";
             Spec value = fill(WHITE);
             Object[][] left = {{"Project", projectName}, {"Sprint number", number(b.sprint())}, {"Sprint start", day(b.sprintStart())}, {"Sprint end", day(b.sprintEnd())}};
             Object[][] right = {{"Date", day(b.date())}, {"Prepared by", text(b.preparedBy())}, {"Reviewed by", text(b.reviewedBy())}, {"Today's status", text(b.status())}};
@@ -351,7 +351,7 @@ public final class DailyReportExcel {
                 put(row, 1, 2, blocker, alt);
                 put(row, 3, 1, owner, alt);
                 LocalDate raised = day(r.raisedOn());
-                put(row, 4, 1, raised != null ? raised : text(r.raisedOn()), raised != null ? with(alt, null, null, null, HorizontalAlignment.LEFT, null, null, "dd-mmm-yyyy", null) : alt);
+                put(row, 4, 1, raised != null ? raised : text(r.raisedOn()), raised != null ? with(alt, null, null, null, HorizontalAlignment.LEFT, null, null, "dd-mm-yyyy", null) : alt);
                 put(row, 5, 1, text(r.status()), alt);
                 put(row, 6, 3, notes, alt);
                 row++;

@@ -90,23 +90,21 @@ class StatusReportExcuseServiceTest {
     }
 
     @Test
-    void anExcusedDayShowsAsExcusedStopsBlockingAndBlocksAgainWhenTakenBack() {
-        // 23 Nov is missing: the 24th cannot be filed
-        assertEquals("missed_days", ruleCode(() -> w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-24"))));
+    void anExcusedDayShowsAsExcusedAndNoLongerCountsAsOwed_butNeverBlockedAnything() {
+        // 23 Nov is missing, and the 24th can be filed anyway (there is no "earlier days first" rule)
         assertEquals("missed", day(w.service.board(w.a.getEmail(), null), 23));
+        long first = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-24")).id();
+        w.service.submit(w.a.getEmail(), first);
+        assertEquals("SUBMITTED", w.store.recs.get(first).state);
 
         w.excuses.excuse(w.admin.getEmail(), req(10, "2026-11-23", "Project was On Hold"));
         Board board = w.service.board(w.a.getEmail(), null);
         assertEquals("excused", day(board, 23));
-        assertEquals(2, board.projects().get(0).missing().size()); // 24 and 25 are still owed
-        assertEquals(LocalDate.of(2026, 11, 24), board.projects().get(0).nextRequired());
-        long id = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-24")).id(); // now allowed
-        w.service.submit(w.a.getEmail(), id);
-        assertEquals("SUBMITTED", w.store.recs.get(id).state);
+        assertEquals(1, board.projects().get(0).missing().size());                     // only the 25th is still owed
+        assertEquals(LocalDate.of(2026, 11, 25), board.projects().get(0).nextRequired());
 
         w.excuses.unexcuse(w.admin.getEmail(), 10, "2026-11-23");
         assertEquals("missed", day(w.service.board(w.a.getEmail(), null), 23));
-        assertEquals("missed_days", ruleCode(() -> w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-25"))));
     }
 
     @Test

@@ -58,9 +58,17 @@ public final class DailyReportCalendar {
         return !isWeekend(d) && !holidays.contains(d);
     }
 
-    /** A Draft or Sent-back live report owned by someone who is not the current POC. */
+    /** A Draft or Sent-back live report owned by someone who is not the current POC. (Weekly reports still use this; Daily no longer does.) */
     public static boolean isOrphan(Filed f, long currentPocId) {
         return f != null && ("DRAFT".equals(f.state()) || "SENT_BACK".equals(f.state())) && f.ownerId() != currentPocId;
+    }
+
+    /**
+     * Daily reports have no orphans: a Draft or Sent-back report a previous POC left is the CURRENT POC's to finish (they open, edit and
+     * submit it; see StatusReportService#takeOver), so on the calendar it is an ordinary draft, not a day to "file again".
+     */
+    static boolean isDailyOrphan(Filed f, long currentPocId) {
+        return false;
     }
 
     /** Submitted or Approved: the day counts as filed. */
@@ -88,7 +96,7 @@ public final class DailyReportCalendar {
             if (!isWorkingDay(d, holidays) || excused.contains(d)) continue;
             Filed f = filed.get(d);
             if (counts(f)) continue;
-            boolean orphan = isOrphan(f, currentPocId);
+            boolean orphan = isDailyOrphan(f, currentPocId);
             String status = f == null ? "missed" : orphan ? "previous_poc" : "DRAFT".equals(f.state()) ? "draft" : "sent_back";
             missing.add(new MissingDay(d, status, f == null ? null : f.id(), orphan));
         }
@@ -98,7 +106,7 @@ public final class DailyReportCalendar {
     private static Day day(LocalDate d, LocalDate today, Set<LocalDate> holidays, Set<LocalDate> excused, Filed f, long pocId) {
         String weekday = d.getDayOfWeek().name().substring(0, 1) + d.getDayOfWeek().name().substring(1, 3).toLowerCase(Locale.ROOT);
         if (f != null) {
-            if (isOrphan(f, pocId)) return new Day(d, weekday, "previous_poc", f.id(), true, PREVIOUS_POC_NOTE);
+            if (isDailyOrphan(f, pocId)) return new Day(d, weekday, "previous_poc", f.id(), true, PREVIOUS_POC_NOTE);
             return new Day(d, weekday, stateName(f), f.id(), false, null);
         }
         if (holidays.contains(d)) return new Day(d, weekday, "holiday", null, false, null);

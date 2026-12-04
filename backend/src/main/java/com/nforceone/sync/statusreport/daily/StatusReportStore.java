@@ -55,6 +55,12 @@ public interface StatusReportStore {
     boolean markSubmitted(long id, int expectedVersion, Long approverId);
 
     /**
+     * Hands a Daily DRAFT or SENT_BACK report to {@code newOwnerId} (the project's new POC taking over what the previous POC left).
+     * Does not change the version, so the editor that is open keeps its place. False when the report is not live or not editable.
+     */
+    boolean reassignOwner(long id, long newOwnerId);
+
+    /**
      * SUBMITTED -> APPROVED or SENT_BACK for a LIVE report at {@code expectedVersion}; false when nothing matched (wrong state,
      * superseded, or a stale version). {@code comment} is stored for a send-back and cleared for an approval.
      */

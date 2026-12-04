@@ -69,8 +69,28 @@ class DailyReportContentTest {
     }
 
     @Test
+    void cloneKeepsEverythingExceptTheDate() {
+        DailyReportBody src = base();
+        DailyReportBody c = DailyReportContent.cloneOf(src);
+        assertNull(c.date());                                    // the POC picks the new day
+        assertNull(c.expectedVersion());
+        assertEquals(src.projectId(), c.projectId()); assertEquals(src.sprint(), c.sprint());
+        assertEquals(src.sprintStart(), c.sprintStart()); assertEquals(src.sprintEnd(), c.sprintEnd());
+        assertEquals(src.preparedBy(), c.preparedBy()); assertEquals(src.reviewedBy(), c.reviewedBy());
+        assertEquals(src.status(), c.status()); assertEquals(src.summary(), c.summary());
+        assertEquals(src.scope(), c.scope()); assertEquals(src.devSummary(), c.devSummary()); assertEquals(src.qaSummary(), c.qaSummary());
+        assertEquals(src.tests(), c.tests()); assertEquals(src.defects(), c.defects()); assertEquals(src.blockers(), c.blockers()); assertEquals(src.plan(), c.plan());
+    }
+
+    @Test
+    void theTitleCarriesTheDateDayMonthYear() {
+        assertEquals("Daily - Sync - 05-01-2027", DailyReportContent.title("Sync", "2027-01-05"));
+        assertEquals("Daily - Sync", DailyReportContent.title("Sync", null));
+    }
+
+    @Test
     void theTitleReadsLikeTheCheckpoint() {
-        assertEquals("Daily - Sync - 2026-11-25", DailyReportContent.title("Sync", "2026-11-25"));
+        assertEquals("Daily - Sync - 25-11-2026", DailyReportContent.title("Sync", "2026-11-25"));
         assertEquals("Daily - Sync", DailyReportContent.title("Sync", null));
     }
 }

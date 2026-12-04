@@ -62,7 +62,7 @@ class StatusReportNotifierTest {
     }
 
     private StatusReportNotice submitted(long actor) {
-        return new StatusReportNotice(StatusReportNotice.Kind.SUBMITTED, 55, 10, actor, "Emp A", 1, "Emp A", "Daily - P1 - 2026-11-23", null);
+        return new StatusReportNotice(StatusReportNotice.Kind.SUBMITTED, 55, 10, actor, "Emp A", 1, "Emp A", "Daily - P1 - 23-11-2026", null);
     }
 
     private Set<Long> sentTo() {
@@ -72,32 +72,32 @@ class StatusReportNotifierTest {
     @Test
     void aSubmitWithNoStoredApproverFallsBackToTheProjectsLeadElseItsPm() {
         notifier.deliver(submitted(1));
-        verify(notifications).send(eq(3L), eq("STATUS_REPORT_SUBMITTED"), eq("Report awaiting approval: Daily - P1 - 2026-11-23"),
-                eq("Emp A submitted \"Daily - P1 - 2026-11-23\" for approval."), eq("/report-review?report=55"));
+        verify(notifications).send(eq(3L), eq("STATUS_REPORT_SUBMITTED"), eq("Report awaiting approval: Daily - P1 - 23-11-2026"),
+                eq("Emp A submitted \"Daily - P1 - 23-11-2026\" for approval."), eq("/report-review?report=55"));
         assertEquals(Set.of(3L), sentTo());
     }
 
     private StatusReportNotice weekly(StatusReportNotice.Kind kind, long actor, String comment) {
-        return new StatusReportNotice(kind, 56, 10, actor, "PM One", 1, "Emp A", "Weekly - P1 - 2026-11-23 to 2026-11-27", comment, true);
+        return new StatusReportNotice(kind, 56, 10, actor, "PM One", 1, "Emp A", "Weekly - P1 - 23-11-2026 to 27-11-2026", comment, true);
     }
 
     @Test
     void aWeeklyReportSaysWeeklyInItsWordsAndLinksToTheWeeklyPages() {
         // submitted: to the PM, with the weekly wording and the review link carrying the type
         notifier.deliver(weekly(StatusReportNotice.Kind.SUBMITTED, 1, null));
-        verify(notifications).send(eq(3L), eq("STATUS_REPORT_SUBMITTED"), eq("Weekly report awaiting approval: Weekly - P1 - 2026-11-23 to 2026-11-27"),
-                eq("Emp A submitted \"Weekly - P1 - 2026-11-23 to 2026-11-27\" for approval."), eq("/report-review?report=56&type=weekly"));
+        verify(notifications).send(eq(3L), eq("STATUS_REPORT_SUBMITTED"), eq("Weekly report awaiting approval: Weekly - P1 - 23-11-2026 to 27-11-2026"),
+                eq("Emp A submitted \"Weekly - P1 - 23-11-2026 to 27-11-2026\" for approval."), eq("/report-review?report=56&type=weekly"));
         // approved / sent back: to the owner, linking to the weekly report
         notifier.deliver(weekly(StatusReportNotice.Kind.APPROVED, 3, null));
-        verify(notifications).send(eq(1L), eq("STATUS_REPORT_APPROVED"), eq("Weekly report approved: Weekly - P1 - 2026-11-23 to 2026-11-27"),
-                eq("PM One approved \"Weekly - P1 - 2026-11-23 to 2026-11-27\"."), eq("/status-report/weekly/56"));
+        verify(notifications).send(eq(1L), eq("STATUS_REPORT_APPROVED"), eq("Weekly report approved: Weekly - P1 - 23-11-2026 to 27-11-2026"),
+                eq("PM One approved \"Weekly - P1 - 23-11-2026 to 27-11-2026\"."), eq("/status-report/weekly/56"));
         notifier.deliver(weekly(StatusReportNotice.Kind.SENT_BACK, 3, "Add the risks"));
-        verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), eq("Weekly report sent back: Weekly - P1 - 2026-11-23 to 2026-11-27"),
-                eq("PM One sent \"Weekly - P1 - 2026-11-23 to 2026-11-27\" back: Add the risks"), eq("/status-report/weekly/56"));
+        verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), eq("Weekly report sent back: Weekly - P1 - 23-11-2026 to 27-11-2026"),
+                eq("PM One sent \"Weekly - P1 - 23-11-2026 to 27-11-2026\" back: Add the risks"), eq("/status-report/weekly/56"));
     }
 
     private StatusReportNotice submittedTo(long actor, long approverId) {
-        return new StatusReportNotice(StatusReportNotice.Kind.SUBMITTED, 55, 10, actor, "Emp A", 1, "Emp A", "Daily - P1 - 2026-11-23", null, approverId);
+        return new StatusReportNotice(StatusReportNotice.Kind.SUBMITTED, 55, 10, actor, "Emp A", 1, "Emp A", "Daily - P1 - 23-11-2026", null, approverId);
     }
 
     private AppUser teamLead() {
@@ -111,8 +111,8 @@ class StatusReportNotifierTest {
         teamLead();
         notifier.deliver(submittedTo(1, 20));
         assertEquals(Set.of(20L, 3L), sentTo());
-        verify(notifications).send(eq(20L), eq("STATUS_REPORT_SUBMITTED"), eq("Report awaiting approval: Daily - P1 - 2026-11-23"),
-                eq("Emp A submitted \"Daily - P1 - 2026-11-23\" for approval."), eq("/report-review?report=55"));
+        verify(notifications).send(eq(20L), eq("STATUS_REPORT_SUBMITTED"), eq("Report awaiting approval: Daily - P1 - 23-11-2026"),
+                eq("Emp A submitted \"Daily - P1 - 23-11-2026\" for approval."), eq("/report-review?report=55"));
     }
 
     @Test
@@ -130,8 +130,8 @@ class StatusReportNotifierTest {
         notifier.deliver(submitted(7)); // admin1 happens to be the actor; the project has no Team Lead and its PM is inactive
         assertEquals(Set.of(8L, 9L), sentTo());
         for (long id : new long[]{8L, 9L}) {
-            verify(notifications).send(eq(id), eq("STATUS_REPORT_NO_PM"), eq("Report cannot be decided: Daily - P1 - 2026-11-23"),
-                    eq("\"Daily - P1 - 2026-11-23\" is Pending and cannot be decided: project P1 has no active PM. Assign a PM for P1."), eq("/admin/projects"));
+            verify(notifications).send(eq(id), eq("STATUS_REPORT_NO_PM"), eq("Report cannot be decided: Daily - P1 - 23-11-2026"),
+                    eq("\"Daily - P1 - 23-11-2026\" is Pending and cannot be decided: project P1 has no active PM. Assign a PM for P1."), eq("/admin/projects"));
         }
         // nobody is ever sent the "awaiting approval" notice or a /report-review link: Admins cannot decide it
         verify(notifications, never()).send(anyLong(), eq("STATUS_REPORT_SUBMITTED"), anyString(), anyString(), anyString());
@@ -141,8 +141,8 @@ class StatusReportNotifierTest {
     void aPmWhoIsTheSubmitterMeansAnInformationalNoticeToThePool_andAPmOfAnySystemRoleStillDecides() {
         notifier.deliver(submitted(3)); // the PM filed it themselves (no Team Lead): they cannot approve it and Admins cannot either
         assertEquals(Set.of(7L, 8L, 9L), sentTo());
-        verify(notifications).send(eq(7L), eq("STATUS_REPORT_NO_PM"), eq("Report cannot be decided: Daily - P1 - 2026-11-23"),
-                eq("\"Daily - P1 - 2026-11-23\" is Pending and cannot be decided: its PM submitted it, and nobody else can decide it. Assign a PM for P1."), eq("/admin/projects"));
+        verify(notifications).send(eq(7L), eq("STATUS_REPORT_NO_PM"), eq("Report cannot be decided: Daily - P1 - 23-11-2026"),
+                eq("\"Daily - P1 - 23-11-2026\" is Pending and cannot be decided: its PM submitted it, and nobody else can decide it. Assign a PM for P1."), eq("/admin/projects"));
         verify(notifications, never()).send(anyLong(), eq("STATUS_REPORT_SUBMITTED"), anyString(), anyString(), anyString());
 
         org.mockito.Mockito.clearInvocations(notifications);
@@ -176,12 +176,12 @@ class StatusReportNotifierTest {
     @Test
     void anEscalationAsksThePmToDecideAndTellsTheTeamLeadItMoved_butNeverTheOwnerOrAnAdmin() {
         teamLead();
-        StatusReportNotice n = new StatusReportNotice(StatusReportNotice.Kind.ESCALATED, 55, 10, -1L, "System", 1, "Emp A", "Daily - P1 - 2026-11-23", null, 20L);
+        StatusReportNotice n = new StatusReportNotice(StatusReportNotice.Kind.ESCALATED, 55, 10, -1L, "System", 1, "Emp A", "Daily - P1 - 23-11-2026", null, 20L);
         notifier.deliver(n);
         assertEquals(Set.of(3L, 20L), sentTo());
-        verify(notifications).send(eq(3L), eq("STATUS_REPORT_ESCALATED"), eq("Report escalated to you: Daily - P1 - 2026-11-23"),
+        verify(notifications).send(eq(3L), eq("STATUS_REPORT_ESCALATED"), eq("Report escalated to you: Daily - P1 - 23-11-2026"),
                 anyString(), eq("/report-review?report=55"));
-        verify(notifications).send(eq(20L), eq("STATUS_REPORT_ESCALATED"), eq("Report escalated to the PM: Daily - P1 - 2026-11-23"),
+        verify(notifications).send(eq(20L), eq("STATUS_REPORT_ESCALATED"), eq("Report escalated to the PM: Daily - P1 - 23-11-2026"),
                 anyString(), eq("/report-review?report=55"));
     }
 
@@ -196,12 +196,12 @@ class StatusReportNotifierTest {
 
     @Test
     void approvedAndSentBackGoToTheOwnerWithTheCommentOnASendBack() {
-        notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.APPROVED, 55, 10, 3, "PM One", 1, "Emp A", "Daily - P1 - 2026-11-23", null));
-        verify(notifications).send(eq(1L), eq("STATUS_REPORT_APPROVED"), eq("Report approved: Daily - P1 - 2026-11-23"),
-                eq("PM One approved \"Daily - P1 - 2026-11-23\"."), eq("/status-report?report=55"));
-        notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.SENT_BACK, 56, 10, 3, "PM One", 1, "Emp A", "Daily - P1 - 2026-11-24", "Add the failed ids"));
-        verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), eq("Report sent back: Daily - P1 - 2026-11-24"),
-                eq("PM One sent \"Daily - P1 - 2026-11-24\" back: Add the failed ids"), eq("/status-report?report=56"));
+        notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.APPROVED, 55, 10, 3, "PM One", 1, "Emp A", "Daily - P1 - 23-11-2026", null));
+        verify(notifications).send(eq(1L), eq("STATUS_REPORT_APPROVED"), eq("Report approved: Daily - P1 - 23-11-2026"),
+                eq("PM One approved \"Daily - P1 - 23-11-2026\"."), eq("/status-report?report=55"));
+        notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.SENT_BACK, 56, 10, 3, "PM One", 1, "Emp A", "Daily - P1 - 24-11-2026", "Add the failed ids"));
+        verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), eq("Report sent back: Daily - P1 - 24-11-2026"),
+                eq("PM One sent \"Daily - P1 - 24-11-2026\" back: Add the failed ids"), eq("/status-report?report=56"));
     }
 
     @Test

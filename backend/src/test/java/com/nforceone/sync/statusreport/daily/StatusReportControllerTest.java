@@ -47,11 +47,11 @@ class StatusReportControllerTest {
 
     @Test
     void theExcelDownloadIsAnAttachmentWithTheWorkbookTypeAndTheRightName() throws Exception {
-        when(service.excel(eq("a@example.test"), eq(7L))).thenReturn(new DailyReportDtos.ExcelFile("Daily-Report-Alpha-2026-11-24.xlsx", new byte[]{1, 2, 3}));
+        when(service.excel(eq("a@example.test"), eq(7L))).thenReturn(new DailyReportDtos.ExcelFile("Daily-Report-Alpha-24-11-2026.xlsx", new byte[]{1, 2, 3}));
         mvc.perform(get("/api/status-reports/7/excel")).andExpect(status().isOk())
                 .andExpect(header().string("Content-Type", DailyReportExcel.XLSX_TYPE))
                 .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("attachment")))
-                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("Daily-Report-Alpha-2026-11-24.xlsx")))
+                .andExpect(header().string("Content-Disposition", org.hamcrest.Matchers.containsString("Daily-Report-Alpha-24-11-2026.xlsx")))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
                 .andExpect(content().bytes(new byte[]{1, 2, 3}));
     }

@@ -98,52 +98,67 @@ class StatusReportServiceTest {
     }
 
     @Test
-    void afterAPocChangeTheOldPocsDraftIsReadOnlyAndTheNewPocCannotEditItEither() {
+    void afterAPocChangeTheNewPocCanViewEditAndSubmitTheOldPocsDraft_andBecomesItsOwner() {
         long id = draft(w.a, "2026-11-23");
         w.setPoc(w.p1, w.b);
         w.allocate(w.p1, w.b);
         String a = w.a.getEmail(), b = w.b.getEmail();
+        // the old POC is no longer the POC: they cannot file, submit or delete, but can still read what they started
         assertStatus(403, () -> w.service.create(a, DailyFixtures.valid(10L, "2026-11-24")));
         assertStatus(403, () -> w.service.submit(a, id));
         assertStatus(403, () -> w.service.delete(a, id));
-        assertStatus(403, () -> w.service.copy(a, id));
-        Report asOwner = w.service.get(a, id); // the owner still sees it
+        Report asOwner = w.service.get(a, id);
         assertTrue(asOwner.ownedByMe());
         assertFalse(asOwner.editable());
         assertEquals("NOT_POC", asOwner.readOnlyReason());
-        Report asPoc = w.service.get(b, id); // the new POC may read it, not touch it
-        assertFalse(asPoc.editable());
-        assertEquals("NOT_OWNER", asPoc.readOnlyReason());
-        assertStatus(403, () -> w.service.submit(b, id));
-        assertStatus(403, () -> w.service.delete(b, id));
+        // the new POC is responsible for it now: they see it and may edit it, whoever started it
+        Report asPoc = w.service.get(b, id);
+        assertFalse(asPoc.ownedByMe());
+        assertTrue(asPoc.editable());
+        assertNull(asPoc.readOnlyReason());
+        assertTrue(w.service.list(b, null, null).get(0).editable());
+        assertEquals(w.a.getId(), w.store.recs.get(id).ownerId);          // viewing changes nothing
+        // saving it hands it to them: filed, prepared and (once submitted) answered for by the new POC
+        DailyReportBody v = DailyFixtures.valid(10L, "2026-11-23");
+        w.service.update(b, id, new DailyReportBody(10L, v.sprint(), v.sprintStart(), v.sprintEnd(), v.date(), v.preparedBy(), v.reviewedBy(), v.status(),
+                "carried on by the new POC", v.scope(), v.devSummary(), v.qaSummary(), v.tests(), v.defects(), v.blockers(), v.plan(), 0L));
+        assertEquals(w.b.getId(), w.store.recs.get(id).ownerId);
+        assertTrue(w.store.events.stream().anyMatch(e -> e.startsWith("TAKEOVER:10:" + id)));
+        assertTrue(w.service.get(b, id).ownedByMe());
+        w.service.submit(b, id);
+        assertEquals("SUBMITTED", w.store.recs.get(id).state);
+        assertEquals(w.b.getFullName(), w.store.recs.get(id).body.preparedBy());
+        assertStatus(403, () -> w.service.update(a, id, v));              // and the old POC still cannot touch it
+    }
+
+    @Test
+    void theNewPocCanDeleteAnOldPocsDraft() {
+        long id = draft(w.a, "2026-11-23");
+        w.setPoc(w.p1, w.b);
+        w.allocate(w.p1, w.b);
+        w.service.delete(w.b.getEmail(), id);
+        assertStatus(404, () -> w.service.get(w.b.getEmail(), id));
     }
 
     /* ----------------------------------------------------------------------------------------- orphaned days */
 
     @Test
-    void anOrphanedDayShowsFileAgainAndTheNewPocCanFileItWhichSupersedesTheOrphan() {
-        long orphan = draft(w.a, "2026-11-23");
+    void aDraftLeftByAPreviousPocShowsAsADraftOnTheNewPocsBoard_andAnotherReportForThatDayIsADuplicate() {
+        long left = draft(w.a, "2026-11-23");
         w.setPoc(w.p1, w.b);
         w.allocate(w.p1, w.b);
 
         Board board = w.service.board(w.b.getEmail(), null);
         DailyReportCalendar.Day day = board.projects().get(0).days().stream().filter(d -> d.date().equals(LocalDate.of(2026, 11, 23))).findFirst().orElseThrow();
-        assertEquals("previous_poc", day.status());
-        assertTrue(day.orphaned());
-        assertEquals("Filed by a previous POC, file again", day.note());
+        assertEquals("draft", day.status());
+        assertFalse(day.orphaned());
+        assertEquals(left, day.reportId());
         assertEquals(LocalDate.of(2026, 11, 23), board.projects().get(0).nextRequired());
 
-        long fresh = w.service.create(w.b.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id(); // not a duplicate
-        assertTrue(w.store.recs.get(orphan).superseded);
-        assertEquals(w.a.getId(), w.store.recs.get(orphan).ownerId); // original owner kept
-        assertFalse(w.store.recs.get(fresh).superseded);
-        assertTrue(w.store.events.stream().anyMatch(e -> e.startsWith("SUPERSEDE:10:" + orphan)));
-
-        Report old = w.service.get(w.a.getEmail(), orphan); // still readable by its owner, read-only
-        assertTrue(old.superseded());
-        assertFalse(old.editable());
-        assertEquals("SUPERSEDED", old.readOnlyReason());
-        assertStatus(403, () -> w.service.submit(w.b.getEmail(), orphan)); // not b's report: only the owner submits
+        StatusReportRejection rej = rejection(() -> w.service.create(w.b.getEmail(), DailyFixtures.valid(10L, "2026-11-23")));
+        assertEquals(List.of("duplicate"), ruleCodes(rej));
+        assertEquals(left, rej.getExistingReportId());
+        assertFalse(w.store.recs.get(left).superseded);
     }
 
     @Test
@@ -159,27 +174,43 @@ class StatusReportServiceTest {
     /* ---------------------------------------------------------------------------- identical-content check */
 
     @Test
-    void theNewPocWhoCopiesAPreviousPocsSentBackReportIsNotBlocked() {
+    void theNewPocResubmitsAPreviousPocsSentBackReportAfterFixingIt() {
         long source = w.service.create(w.a.getEmail(), fixed(10L, "2026-11-23")).id();
         w.service.submit(w.a.getEmail(), source);
         w.store.force(source, "SENT_BACK"); // (sending back arrives in Phase 2)
         w.setPoc(w.p1, w.b);
         w.allocate(w.p1, w.b);
+        assertTrue(w.service.get(w.b.getEmail(), source).editable());
+        DailyReportBody v = fixed(10L, "2026-11-23");
+        long version = w.store.recs.get(source).version;
+        w.service.update(w.b.getEmail(), source, new DailyReportBody(10L, v.sprint(), v.sprintStart(), v.sprintEnd(), v.date(), v.preparedBy(), v.reviewedBy(),
+                v.status(), "fixed after the rejection", v.scope(), v.devSummary(), v.qaSummary(), v.tests(), v.defects(), v.blockers(), v.plan(), version));
+        w.service.submit(w.b.getEmail(), source);
+        assertEquals("SUBMITTED", w.store.recs.get(source).state);
+        assertEquals(w.b.getId(), w.store.recs.get(source).ownerId);
+    }
 
-        long copy = w.service.copy(w.b.getEmail(), source).id();
-        DailyReportBody copied = w.service.get(w.b.getEmail(), copy).body();
-        assertNull(copied.date());                    // cleared on copy
-        assertNull(copied.summary());
-        // the new POC fills the same date, status and texts again: exactly the same content as the sent-back original
-        DailyReportBody refilled = fixed(10L, "2026-11-23");
-        w.service.update(w.b.getEmail(), copy, new DailyReportBody(10L, refilled.sprint(), refilled.sprintStart(), refilled.sprintEnd(), refilled.date(),
-                refilled.preparedBy(), refilled.reviewedBy(), refilled.status(), refilled.summary(), refilled.scope(), refilled.devSummary(), refilled.qaSummary(),
-                refilled.tests(), refilled.defects(), refilled.blockers(), refilled.plan(), 0L));
-        // identical content (the server's own Prepared by / Reviewed by aside, which differ by POC)...
-        assertEquals(DailyReportContent.hash(refilled.withPeople(w.a.getFullName(), w.lead1.getFullName())), w.store.recs.get(source).hash);
-        w.service.submit(w.b.getEmail(), copy);                                            // ...and it is not blocked
-        assertEquals("SUBMITTED", w.store.recs.get(copy).state);
-        assertTrue(w.store.recs.get(source).superseded); // the day's orphan was superseded when the copy was dated
+    @Test
+    void cloneMakesADraftWithAllTheContentAndNoDate_thePocThenPicksTheDay() {
+        long source = filed(w.a, "2026-11-23");
+        long copy = w.service.copy(w.a.getEmail(), source).id();
+        Report c = w.service.get(w.a.getEmail(), copy);
+        Report o = w.service.get(w.a.getEmail(), source);
+        assertEquals("DRAFT", c.state());
+        assertNull(c.body().date());                                  // to be picked
+        assertEquals(o.body().summary(), c.body().summary());         // nothing to retype
+        assertEquals(o.body().devSummary(), c.body().devSummary());
+        assertEquals(o.body().status(), c.body().status());
+        assertEquals(o.body().tests(), c.body().tests());
+        assertEquals("SUBMITTED", w.store.recs.get(source).state);    // the source is untouched
+        assertTrue(w.store.events.stream().anyMatch(e -> e.startsWith("CLONE:10:" + copy)));
+        // the new day, same words: saved as a draft, then the identical-content rule asks for the day's real information at submit
+        DailyReportBody v = DailyFixtures.valid(10L, "2026-11-24");
+        long version = w.store.recs.get(copy).version;
+        w.service.update(w.a.getEmail(), copy, new DailyReportBody(10L, c.body().sprint(), c.body().sprintStart(), c.body().sprintEnd(), "2026-11-24",
+                c.body().preparedBy(), c.body().reviewedBy(), c.body().status(), c.body().summary(), c.body().scope(), c.body().devSummary(),
+                c.body().qaSummary(), c.body().tests(), c.body().defects(), c.body().blockers(), c.body().plan(), version));
+        assertEquals("2026-11-24", w.service.get(w.a.getEmail(), copy).body().date());
     }
 
     @Test
@@ -192,7 +223,7 @@ class StatusReportServiceTest {
         assertEquals("DUPLICATE_CONTENT", r.getCode());
         assertEquals(409, r.getStatusCode().value());
         assertEquals(first, r.getExistingReportId());
-        assertTrue(r.getReason().contains("Daily - P1 - 2026-11-23"));
+        assertTrue(r.getReason().contains("Daily - P1 - 23-11-2026"));
         assertEquals("DRAFT", w.store.recs.get(second).state);
         // one real change and it goes through
         DailyReportBody changed = fixed(10L, "2026-11-24");
@@ -207,7 +238,7 @@ class StatusReportServiceTest {
         filed(w.a, "2026-11-23");
         // a live sent-back report by someone else, same project, carrying content X
         DailyReportBody x = fixed(10L, "2026-11-25");
-        long other = w.store.insert(10, 99, "Daily - P1 - 2026-11-25", x, DailyReportContent.hash(x));
+        long other = w.store.insert(10, 99, "Daily - P1 - 25-11-2026", x, DailyReportContent.hash(x));
         w.store.force(other, "SENT_BACK");
         long mine = w.service.create(w.a.getEmail(), fixed(10L, "2026-11-24")).id();
         w.service.submit(w.a.getEmail(), mine); // content X again, but only SUBMITTED / APPROVED reports are compared
@@ -263,13 +294,13 @@ class StatusReportServiceTest {
     void theListIsOwnPlusPocProjectsAndSearchableByProjectOrDate() {
         draft(w.a, "2026-11-23");
         assertEquals(1, w.service.list(w.a.getEmail(), null, "P1").size());
-        assertEquals(1, w.service.list(w.a.getEmail(), null, "2026-11-23").size());
+        assertEquals(1, w.service.list(w.a.getEmail(), null, "23-11-2026").size());
         assertEquals(0, w.service.list(w.a.getEmail(), null, "nothing").size());
         assertTrue(w.service.list(w.a.getEmail(), null, null).get(0).editable());
         w.setPoc(w.p1, w.b);
         w.allocate(w.p1, w.b);
         assertEquals(1, w.service.list(w.b.getEmail(), null, null).size());              // the new POC sees the project's reports
-        assertFalse(w.service.list(w.b.getEmail(), null, null).get(0).editable());
+        assertTrue(w.service.list(w.b.getEmail(), null, null).get(0).editable());        // and may edit it: they are responsible now
         assertFalse(w.service.list(w.a.getEmail(), null, null).get(0).editable());       // the old POC sees their own, read-only
     }
 
@@ -327,12 +358,27 @@ class StatusReportServiceTest {
     }
 
     @Test
-    void earlierDaysMustBeFiledFirstAndAnAdminExcuseClearsAGap() {
-        assertEquals(List.of("missed_days"), ruleCodes(rejection(() -> draft(w.a, "2026-11-24"))));
-        w.store.excuse(10, LocalDate.of(2026, 11, 23));   // e.g. the project was On Hold that day
-        long id = draft(w.a, "2026-11-24");
-        w.store.unexcuse(10, LocalDate.of(2026, 11, 23)); // gone again: the submit re-checks everything
-        assertEquals(List.of("missed_days"), ruleCodes(rejection(() -> w.service.submit(w.a.getEmail(), id))));
+    void anyOwedDayCanBeFiledAndSubmittedInAnyOrder_earlierUnfiledDaysBlockNothing() {
+        // 23, 24 and 25 Nov have nothing filed, and the 26th (today) is submitted first
+        long thursday = filed(w.a, "2026-11-26");
+        assertEquals("SUBMITTED", w.store.recs.get(thursday).state);
+        // then a day in the middle, and only afterwards the first one: no order is required
+        long tuesday = filed(w.a, "2026-11-24");
+        long monday = filed(w.a, "2026-11-23");
+        for (long id : new long[]{thursday, tuesday, monday}) assertEquals("SUBMITTED", w.store.recs.get(id).state);
+        // the other day rules still hold: a second report for a held day, a future day, a weekend
+        assertEquals(List.of("duplicate"), ruleCodes(rejection(() -> draft(w.a, "2026-11-24"))));
+        assertEquals(List.of("future"), ruleCodes(rejection(() -> draft(w.a, "2026-11-27"))));
+        // the calendar still shows the day nobody has filed as missed (information only, it blocks nothing)
+        assertEquals("missed", w.service.board(w.a.getEmail(), null).projects().get(0).days().stream()
+                .filter(d -> d.date().equals(LocalDate.of(2026, 11, 25))).findFirst().orElseThrow().status());
+    }
+
+    @Test
+    void theLiveRulesCheckDoesNotMentionEarlierDays() {
+        var check = w.service.rulesCheck(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-26"), null);
+        assertEquals(true, check.ok());
+        assertEquals(List.of(), check.issues());
     }
 
     /* --------------------------------------------------------------------------------- validation and states */
@@ -419,6 +465,75 @@ class StatusReportServiceTest {
         String zone = w.service.get(w.a.getEmail(), id).businessZone();
         assertEquals(w.clock.zone().getId(), zone);
         assertTrue(zone != null && !zone.isBlank());
+    }
+
+    /* ------------------------------------------------------------------ the sprint plan: an unplanned sprint number blocks the SUBMIT */
+
+    private void plan(Long projectId, int... numbers) {
+        java.util.List<DailyReportDtos.Sprint> sprints = new java.util.ArrayList<>();
+        for (int n : numbers) sprints.add(new DailyReportDtos.Sprint(n, LocalDate.of(2026, 11, 2).plusDays(n * 20L), LocalDate.of(2026, 11, 2).plusDays(n * 20L + 13)));
+        w.store.sprints.put(projectId, sprints);
+    }
+
+    private DailyReportBody withSprint(String sprint) {
+        DailyReportBody b = DailyFixtures.valid(10L, "2026-11-23");
+        return new DailyReportBody(b.projectId(), sprint, b.sprintStart(), b.sprintEnd(), b.date(), b.preparedBy(), b.reviewedBy(), b.status(), b.summary(),
+                b.scope(), b.devSummary(), b.qaSummary(), b.tests(), b.defects(), b.blockers(), b.plan(), null);
+    }
+
+    @Test
+    void aSprintNumberNotInThePlanRefusesTheSubmitWithThePlannedNumbers() {
+        plan(10L, 3, 4);
+        long id = w.service.create(w.a.getEmail(), withSprint("5")).id();
+        StatusReportRejection r = rejection(() -> w.service.submit(w.a.getEmail(), id));
+        assertEquals(409, r.getStatusCode().value());
+        assertEquals(List.of("sprint_unknown"), ruleCodes(r));
+        assertEquals("Sprint 5 has not been added to the sprint plan for P1 (planned: 3, 4). Please request your Project Manager to add it.", ((RuleIssue) r.getRules().get(0)).message());
+        assertEquals("DRAFT", w.store.recs.get(id).state);
+    }
+
+    @Test
+    void aDraftWithAnUnplannedNumberStillSaves_soItCanBeTypedFreely() {
+        plan(10L, 3, 4);
+        long id = w.service.create(w.a.getEmail(), withSprint("5")).id();
+        w.service.update(w.a.getEmail(), id, withSprint("6").withExpected(0L));
+        assertEquals("6", w.service.get(w.a.getEmail(), id).body().sprint());
+    }
+
+    @Test
+    void aPlannedNumberSubmitsWhetherTypedAs3OrSprint3() {
+        plan(10L, 3, 4);
+        long a = w.service.create(w.a.getEmail(), withSprint("Sprint 3")).id();
+        w.service.submit(w.a.getEmail(), a);
+        assertEquals("SUBMITTED", w.store.recs.get(a).state);
+    }
+
+    @Test
+    void aProjectWithNoPlanAcceptsAnySprintNumber() {
+        long id = w.service.create(w.a.getEmail(), withSprint("42")).id();
+        w.service.submit(w.a.getEmail(), id);
+        assertEquals("SUBMITTED", w.store.recs.get(id).state);
+    }
+
+    @Test
+    void anotherProjectsPlanDoesNotMatter() {
+        plan(20L, 7);                                   // P2 has a plan, P1 has none
+        long id = w.service.create(w.a.getEmail(), withSprint("3")).id();
+        w.service.submit(w.a.getEmail(), id);
+        assertEquals("SUBMITTED", w.store.recs.get(id).state);
+    }
+
+    @Test
+    void theLiveRulesCheckReportsTheUnplannedSprintToo_evenBeforeADateIsTyped() {
+        plan(10L, 3, 4);
+        var check = w.service.rulesCheck(w.a.getEmail(), withSprint("5"), null);
+        assertEquals(false, check.ok());
+        assertEquals(List.of("sprint_unknown"), check.issues().stream().map(DailyReportRules.RuleIssue::code).toList());
+        var noDate = w.service.rulesCheck(w.a.getEmail(), withSprint("5").withDate(null), null);
+        assertEquals(List.of("sprint_unknown"), noDate.issues().stream().map(DailyReportRules.RuleIssue::code).toList());
+        assertEquals(true, w.service.rulesCheck(w.a.getEmail(), withSprint("4"), null).ok());
+        assertEquals(true, w.service.rulesCheck(w.a.getEmail(), withSprint("not a number"), null).ok(), "that is the validator's business");
+        assertEquals(true, w.service.rulesCheck(w.a.getEmail(), withSprint(null), null).ok());
     }
 
     /* ------------------------------------------------------------------ SYNC-703: my status reports */
@@ -527,7 +642,7 @@ class StatusReportServiceTest {
     void theExcelIsPrivateWhileADraftAndOpenToTheReviewersOnceSubmitted() throws Exception {
         long id = draft(w.a, "2026-11-23");
         var own = w.service.excel(w.a.getEmail(), id);
-        assertEquals("Daily-Report-P1-2026-11-23.xlsx", own.filename());
+        assertEquals("Daily-Report-P1-23-11-2026.xlsx", own.filename());
         try (var wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(own.bytes()))) {
             assertEquals(DailyReportExcel.SHEET_NAME, wb.getSheetAt(0).getSheetName());
         }
@@ -542,8 +657,8 @@ class StatusReportServiceTest {
 
     @Test
     void theExcelFileNameIsSafeWhateverTheProjectIsCalled() {
-        assertEquals("Daily-Report-Alpha-Platform-2026-11-24.xlsx", StatusReportService.excelFilename("Alpha Platform", "2026-11-24", 5));
-        assertEquals("Daily-Report-A-B-2026-11-24.xlsx", StatusReportService.excelFilename("../A\"; B\r\n", "2026-11-24", 5));
+        assertEquals("Daily-Report-Alpha-Platform-24-11-2026.xlsx", StatusReportService.excelFilename("Alpha Platform", "2026-11-24", 5));
+        assertEquals("Daily-Report-A-B-24-11-2026.xlsx", StatusReportService.excelFilename("../A\"; B\r\n", "2026-11-24", 5));
         assertEquals("Daily-Report-Project-report-5.xlsx", StatusReportService.excelFilename("   ", null, 5));
         assertEquals("Daily-Report-X-report-5.xlsx", StatusReportService.excelFilename("X", "not a date", 5));
         assertTrue(StatusReportService.excelFilename("x".repeat(300), "2026-11-24", 5).length() < 80);

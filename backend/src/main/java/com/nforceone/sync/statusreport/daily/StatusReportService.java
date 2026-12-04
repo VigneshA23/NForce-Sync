@@ -124,7 +124,8 @@ public class StatusReportService {
         Map<Long, String> names = new java.util.HashMap<>();
         return store.list(user.getId(), pocIds, projectId, query).stream().map(r -> {
             boolean mine = r.ownerId() == user.getId();
-            boolean editable = mine && pocSet.contains(r.projectId()) && ("DRAFT".equals(r.state()) || "SENT_BACK".equals(r.state()));
+            // the project's current POC may edit a draft or a sent-back report, whoever started it (a previous POC's work carries on)
+            boolean editable = pocSet.contains(r.projectId()) && ("DRAFT".equals(r.state()) || "SENT_BACK".equals(r.state()));
             Project p = projectCache.computeIfAbsent(r.projectId(), pid -> projects.findById(pid).orElse(null));
             String stage = stage(r.state(), r.escalatedAt() != null, isPm(p, r.approverId()));
             String approver = "SUBMITTED".equals(r.state()) && r.approverId() != null
@@ -157,11 +158,11 @@ public class StatusReportService {
         return new ExcelFile(excelFilename(r.projectName(), r.body().date(), id), DailyReportExcel.render(r.body(), r.projectName()));
     }
 
-    /** "Daily-Report-Alpha-Platform-2026-11-24.xlsx": letters, digits and dashes only, so it is safe in a header and on any file system. */
+    /** "Daily-Report-Alpha-Platform-24-11-2026.xlsx": letters, digits and dashes only, so it is safe in a header and on any file system. */
     static String excelFilename(String projectName, String date, long id) {
         String project = projectName == null ? "" : projectName.replaceAll("[^A-Za-z0-9]+", "-").replaceAll("^-+|-+$", "");
         if (project.length() > 40) project = project.substring(0, 40).replaceAll("-+$", "");
-        String day = date != null && date.matches("\\d{4}-\\d{2}-\\d{2}") ? date : "report-" + id;
+        String day = date != null && date.matches("\\d{4}-\\d{2}-\\d{2}") ? DailyReportRules.dmy(date) : "report-" + id;
         return "Daily-Report-" + (project.isEmpty() ? "Project" : project) + "-" + day + ".xlsx";
     }
 
@@ -183,8 +184,8 @@ public class StatusReportService {
         Project project = filingProject(user, body.projectId());
         LocalDate date = DailyReportValidator.parseDate(body.date());
         LocalDate today = clock.today();
-        if (date == null) return new RulesCheck(true, List.of(), today);
-        List<RuleIssue> issues = ruleIssues(user, project, date, excludeId, false);
+        List<RuleIssue> issues = new ArrayList<>(date == null ? List.of() : ruleIssues(user, project, date, excludeId));
+        issues.addAll(sprintIssues(project, body.sprint()));
         return new RulesCheck(issues.isEmpty(), issues, today);
     }
 
@@ -197,7 +198,7 @@ public class StatusReportService {
         body = withPeople(body, user, project);
         refuseUnstorable(body);
         LocalDate date = DailyReportValidator.parseDate(body.date());
-        if (date != null) supersedeOrphanOrRefuse(user, project, date, null, false);
+        if (date != null) supersedeOrphanOrRefuse(user, project, date, null);
         long id;
         try {
             id = store.insert(project.getId(), user.getId(), DailyReportContent.title(project.getName(), iso(date)), body, DailyReportContent.hash(body));
@@ -214,6 +215,7 @@ public class StatusReportService {
         StoredReport r = load(id);
         Project project = ownFilingProject(user, r);
         requireEditable(r);
+        r = takeOver(user, project, r);
         if (body.projectId() != null && body.projectId() != r.projectId()) {
             throw StatusReportRejection.unprocessable("PROJECT_FIXED", "A report cannot be moved to another project. Create a new report instead.");
         }
@@ -223,7 +225,7 @@ public class StatusReportService {
         DailyReportBody normalized = withPeople(withProject(body, r.projectId()), user, project);
         refuseUnstorable(normalized);
         LocalDate date = DailyReportValidator.parseDate(normalized.date());
-        if (date != null) supersedeOrphanOrRefuse(user, project, date, id, date.equals(r.periodDate()));
+        if (date != null) supersedeOrphanOrRefuse(user, project, date, id);
         boolean saved;
         try {
             saved = store.update(id, body.expectedVersion().intValue(), DailyReportContent.title(project.getName(), iso(date)), normalized,
@@ -245,7 +247,7 @@ public class StatusReportService {
         store.addEvent(project.getId(), null, user.getId(), "DELETE", null, r.title());
     }
 
-    /** "Use as new": a fresh Draft from a saved report, with the time-specific fields cleared. The source is not touched. */
+    /** "Clone": a fresh Draft with all the content of a saved report and no date (see {@link DailyReportContent#cloneOf}). The source is not touched. */
     public SaveResult copy(String email, long id) {
         store.requireSchema();
         AppUser user = actor(email);
@@ -254,9 +256,9 @@ public class StatusReportService {
         policy.requireFilingPoc(user, project);
         policy.requireCanRead(user, project, source.ownerId());
         if (!policy.canRead(user, project, source.ownerId(), source.state())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
-        DailyReportBody copy = withPeople(DailyReportContent.copyForReuse(withProject(source.body(), source.projectId())), user, project);
+        DailyReportBody copy = withPeople(DailyReportContent.cloneOf(withProject(source.body(), source.projectId())), user, project);
         long newId = store.insert(project.getId(), user.getId(), DailyReportContent.title(project.getName(), null), copy, DailyReportContent.hash(copy));
-        store.addEvent(project.getId(), newId, user.getId(), "COPY", null, "from report " + id);
+        store.addEvent(project.getId(), newId, user.getId(), "CLONE", null, "from report " + id);
         return new SaveResult(newId, 0, DailyReportValidator.validate(copy));
     }
 
@@ -266,6 +268,7 @@ public class StatusReportService {
         StoredReport r = load(id);
         Project project = ownFilingProject(user, r);
         requireEditable(r);
+        r = takeOver(user, project, r);
 
         // The approver is fixed here: a later change of Team Lead does not move a pending report.
         AppUser approver = policy.approverFor(project, user.getId());
@@ -285,7 +288,8 @@ public class StatusReportService {
         if (!issues.isEmpty()) throw StatusReportRejection.validation(issues);
 
         LocalDate date = DailyReportValidator.parseDate(r.body().date());
-        List<RuleIssue> rules = ruleIssues(user, project, date, id, false);
+        List<RuleIssue> rules = new ArrayList<>(ruleIssues(user, project, date, id));
+        rules.addAll(sprintIssues(project, r.body().sprint()));
         if (!rules.isEmpty()) throw StatusReportRejection.rules(rules);
 
         // Identical content: see DailyReportContent. Only LIVE, SUBMITTED / APPROVED reports of this project count.
@@ -332,12 +336,25 @@ public class StatusReportService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
     }
 
-    /** For a report that exists: the caller must be the project's valid filing POC AND the report's owner. */
+    /**
+     * For a report that exists: the caller must be the project's valid filing POC. Whoever started the report does not matter: when the
+     * POC changes, the new POC is responsible for what the previous one left (see {@link #takeOver}).
+     */
     private Project ownFilingProject(AppUser user, StoredReport r) {
         Project project = projects.findById(r.projectId()).orElseThrow(() -> forbidden(StatusReportPolicy.NOT_POC));
         policy.requireFilingPoc(user, project);
-        if (r.ownerId() != user.getId()) throw forbidden(StatusReportPolicy.NOT_POC);
         return project;
+    }
+
+    /**
+     * The current POC saving or submitting a report another person started becomes its owner, so it is filed, prepared and (once
+     * submitted) answered for by them, and nobody ends up approving what they filed. Viewing alone changes nothing. Recorded as an event.
+     */
+    private StoredReport takeOver(AppUser user, Project project, StoredReport r) {
+        if (r.ownerId() == user.getId()) return r;
+        if (!store.reassignOwner(r.id(), user.getId())) return r;
+        store.addEvent(project.getId(), r.id(), user.getId(), "TAKEOVER", null, "from " + r.ownerName());
+        return load(r.id());
     }
 
     private static void requireEditable(StoredReport r) {
@@ -388,27 +405,40 @@ public class StatusReportService {
         return holidays.findByHolidayDateBetween(from, to).stream().map(Holiday::getHolidayDate).collect(Collectors.toSet());
     }
 
-    /** Runs the day rules for {@code date}; {@code quick} skips "earlier days first". */
-    private List<RuleIssue> ruleIssues(AppUser user, Project project, LocalDate date, Long excludeId, boolean quick) {
-        LocalDate today = clock.today();
-        LocalDate from = reportingFrom(project, today);
-        LocalDate until = date.isBefore(today) ? date : today;
-        Set<LocalDate> hol = holidayDates(from.isBefore(date) ? from : date, date);
-        Set<LocalDate> excused = from.isAfter(until) ? Set.of() : store.excusedDates(project.getId(), from, until);
-        Map<LocalDate, DailyReportCalendar.Filed> before = from.isAfter(date.minusDays(1)) ? Map.of() : store.liveStates(project.getId(), from, date.minusDays(1));
-        DailyReportCalendar.Filed holder = store.liveHolder(project.getId(), date, excludeId).orElse(null);
-        return DailyReportRules.check(date, today, from, hol, excused, before, holder, user.getId(), quick);
+    /**
+     * The sprint number must be one the Project Manager planned, once the project has a sprint plan (then {@code sprint_unknown}, a 409
+     * that refuses the SUBMIT; a draft may still be saved while the number is being typed). A project with no plan accepts any number,
+     * and a sprint field that is not a number is the validator's business, not this rule's.
+     */
+    List<RuleIssue> sprintIssues(Project project, String sprint) {
+        Integer number = DailyReportValidator.parseSprint(sprint);
+        if (number == null) return List.of();
+        List<DailyReportDtos.Sprint> plan = store.sprintPlan(project.getId());
+        if (plan.isEmpty() || plan.stream().anyMatch(p -> p.number() == number)) return List.of();
+        String planned = plan.stream().map(p -> String.valueOf(p.number())).collect(Collectors.joining(", "));
+        return List.of(RuleIssue.of("sprint_unknown", "Sprint " + number + " has not been added to the sprint plan for " + project.getName()
+                + " (planned: " + planned + "). Please request your Project Manager to add it."));
     }
 
-    /** Runs the rules for a dated save; if the only thing holding the day is an orphan, supersedes it. */
-    private void supersedeOrphanOrRefuse(AppUser user, Project project, LocalDate date, Long selfId, boolean unchangedDay) {
-        List<RuleIssue> rules = ruleIssues(user, project, date, selfId, unchangedDay);
+    /**
+     * Runs the day rules for {@code date}: not in the future, not before reporting started, a working day, and not already held by another
+     * report. Any owed day may be filed in any order: earlier days that are still unfiled do not block it.
+     */
+    private List<RuleIssue> ruleIssues(AppUser user, Project project, LocalDate date, Long excludeId) {
+        LocalDate today = clock.today();
+        LocalDate from = reportingFrom(project, today);
+        Set<LocalDate> hol = holidayDates(from.isBefore(date) ? from : date, date);
+        DailyReportCalendar.Filed holder = store.liveHolder(project.getId(), date, excludeId).orElse(null);
+        return DailyReportRules.check(date, today, from, hol, holder, user.getId());
+    }
+
+    /**
+     * Runs the day rules for a dated save. A day already held by another live report (whoever started it, a previous POC included)
+     * is a duplicate: the POC opens that report instead of starting another.
+     */
+    private void supersedeOrphanOrRefuse(AppUser user, Project project, LocalDate date, Long selfId) {
+        List<RuleIssue> rules = ruleIssues(user, project, date, selfId);
         if (!rules.isEmpty()) throw StatusReportRejection.rules(rules);
-        DailyReportCalendar.Filed holder = store.liveHolder(project.getId(), date, selfId).orElse(null);
-        if (holder != null) { // by the rules above it can only be an orphan (previous POC's Draft / Sent back)
-            store.supersede(holder.id());
-            store.addEvent(project.getId(), holder.id(), user.getId(), "SUPERSEDE", null, "replaced for " + date);
-        }
     }
 
     /** Who approved or sent the report back (null while it is undecided): the reviewer's full name as it is now. */
@@ -422,8 +452,7 @@ public class StatusReportService {
         String reason = null;
         if (r.superseded()) reason = "SUPERSEDED";
         else if (!"DRAFT".equals(r.state()) && !"SENT_BACK".equals(r.state())) reason = "LOCKED";
-        else if (!mine) reason = "NOT_OWNER";
-        else if (!poc) reason = "NOT_POC";
+        else if (!poc) reason = "NOT_POC";   // the project's current POC may edit it, whoever started it
         String approver = "SUBMITTED".equals(r.state()) && r.approverId() != null ? nameOf(r.approverId()) : null;
         return new Report(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), mine, r.state(), r.title(), r.version(),
                 r.superseded(), reason == null, reason, r.body(), r.reviewComment(), r.submittedAt(), r.decidedAt(), decidedByName(r), clock.zone().getId(), r.updatedAt(),

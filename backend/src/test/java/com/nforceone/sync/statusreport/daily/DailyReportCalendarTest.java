@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -91,26 +92,21 @@ class DailyReportCalendarTest {
     }
 
     @Test
-    void aDayLeftByAPreviousPocIsShownAsFileAgainAndStillBlocks() {
+    void aDayLeftByAPreviousPocIsAnOrdinaryDraftOrSentBackDayForTheCurrentPoc() {
         Map<LocalDate, Filed> filed = new HashMap<>();
         filed.put(d(23), new Filed(5, "SENT_BACK", OLD_POC));
         filed.put(d(24), new Filed(6, "DRAFT", OLD_POC));
-        filed.put(d(25), new Filed(8, "SUBMITTED", OLD_POC)); // submitted by the old POC: counts as filed, not an orphan
+        filed.put(d(25), new Filed(8, "SUBMITTED", OLD_POC));
         Strip s = DailyReportCalendar.build(TODAY, d(23), Set.of(), Set.of(), filed, POC);
         Day a = s.days().stream().filter(x -> x.date().equals(d(23))).findFirst().orElseThrow();
-        assertEquals("previous_poc", a.status());
-        assertTrue(a.orphaned());
-        assertEquals("Filed by a previous POC, file again", a.note());
+        assertEquals("sent_back", a.status());           // the current POC finishes it: not a day to "file again"
+        assertFalse(a.orphaned());
+        assertNull(a.note());
         assertEquals(5L, a.reportId());
-        assertEquals("previous_poc", status(s, d(24)));
+        assertEquals("draft", status(s, d(24)));
         assertEquals("submitted", status(s, d(25)));
         assertEquals(List.of(d(23), d(24)), s.missing().stream().map(DailyReportCalendar.MissingDay::date).toList());
-        assertTrue(s.missing().get(0).orphaned());
-        // the same rows are ordinary Draft / Sent back for their own owner
-        Strip own = DailyReportCalendar.build(TODAY, d(23), Set.of(), Set.of(), filed, OLD_POC);
-        assertEquals("sent_back", status(own, d(23)));
-        assertEquals("draft", status(own, d(24)));
-        assertNull(own.days().get(0).note());
+        assertFalse(s.missing().get(0).orphaned());
     }
 
     @Test
