@@ -58,6 +58,15 @@ public final class DailyReportCalendar {
         return !isWeekend(d) && !holidays.contains(d);
     }
 
+    /**
+     * THE definition of "a report is owed for this day": on or after the project's first owed day, a working day (not a weekend or a
+     * company holiday) and not excused. Used by the missing-days list and the Admin "Missing today" count.
+     * (Whether anyone may FILE it, the valid POC, is a separate question: {@code PocValidity}.)
+     */
+    public static boolean isOwed(LocalDate day, LocalDate from, Set<LocalDate> holidays, Set<LocalDate> excused) {
+        return !day.isBefore(from) && isWorkingDay(day, holidays) && !excused.contains(day);
+    }
+
     /** A Draft or Sent-back live report owned by someone who is not the current POC. (Weekly reports still use this; Daily no longer does.) */
     public static boolean isOrphan(Filed f, long currentPocId) {
         return f != null && ("DRAFT".equals(f.state()) || "SENT_BACK".equals(f.state())) && f.ownerId() != currentPocId;
@@ -93,7 +102,7 @@ public final class DailyReportCalendar {
 
         List<MissingDay> missing = new ArrayList<>();
         for (LocalDate d = from; d.isBefore(today); d = d.plusDays(1)) {
-            if (!isWorkingDay(d, holidays) || excused.contains(d)) continue;
+            if (!isOwed(d, from, holidays, excused)) continue;
             Filed f = filed.get(d);
             if (counts(f)) continue;
             boolean orphan = isDailyOrphan(f, currentPocId);

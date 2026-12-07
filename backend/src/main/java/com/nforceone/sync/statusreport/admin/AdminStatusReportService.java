@@ -4,6 +4,7 @@ import com.nforceone.sync.statusreport.admin.AdminStatusReportDtos.ExportRequest
 import com.nforceone.sync.statusreport.admin.AdminStatusReportDtos.Filters;
 import com.nforceone.sync.statusreport.admin.AdminStatusReportDtos.ListResponse;
 import com.nforceone.sync.statusreport.admin.AdminStatusReportDtos.Row;
+import com.nforceone.sync.config.BusinessClock;
 import com.nforceone.sync.statusreport.admin.AdminStatusReportExporter.Item;
 import com.nforceone.sync.statusreport.daily.StatusReportStore;
 import com.nforceone.sync.statusreport.daily.StatusReportStore.StoredReport;
@@ -44,15 +45,18 @@ public class AdminStatusReportService {
     private final AdminStatusReportRepository repository;
     private final AdminStatusReportExporter exporter;
     private final StatusReportStore store;
+    private final BusinessClock clock;
     private final int maxExport;
     private final boolean escalatedEnabled;
 
     public AdminStatusReportService(AdminStatusReportRepository repository, AdminStatusReportExporter exporter, StatusReportStore store,
+                                    BusinessClock clock,
                                     @Value("${app.status-reports.export.max-reports:500}") int maxExport,
                                     @Value("${app.status-reports.escalated-enabled:false}") boolean escalatedEnabled) {
         this.repository = repository;
         this.exporter = exporter;
         this.store = store;
+        this.clock = clock;
         this.maxExport = Math.max(1, maxExport);
         this.escalatedEnabled = escalatedEnabled;
     }
@@ -154,7 +158,14 @@ public class AdminStatusReportService {
     }
 
     /** Parses the dates up front so a malformed one is a clean 400, not a database error. */
-    private static Filters checked(Filters f) {
+    /** Validated filters with, when "submitted today" is on, today's business-day bounds from BusinessClock (never from the request). */
+    private Filters checked(Filters f) {
+        Filters v = validated(f);
+        return v.isSubmittedToday() ? v.withToday(BusinessDayBounds.of(clock.today(), clock.zone())) : v.withToday(null);
+    }
+
+    /** Dates and state are well-formed; shared with the summary so both reject the same bad input the same way. */
+    static Filters validated(Filters f) {
         if (f == null) return new Filters(null, null, null, null, null, null, null, null);
         try {
             if (f.from() != null && !f.from().isBlank()) LocalDate.parse(f.from());

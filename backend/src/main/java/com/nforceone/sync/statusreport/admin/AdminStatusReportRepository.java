@@ -12,6 +12,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -79,8 +80,19 @@ public class AdminStatusReportRepository {
             // ESCALATED (or anything unknown) matches nothing rather than everything.
             if (s == null) sql.append(" AND FALSE"); else { sql.append(" AND r.state = ?"); args.add(s); }
         }
-        if (f.from() != null && !f.from().isBlank()) { sql.append(" AND r.period_date >= ?"); args.add(LocalDate.parse(f.from())); }
-        if (f.to() != null && !f.to().isBlank()) { sql.append(" AND r.period_date <= ?"); args.add(LocalDate.parse(f.to())); }
+        if (f.isSubmittedToday()) {
+            // "Submitted today" REPLACES the date range. The bounds are absolute instants chosen by the service from BusinessClock, so the
+            // database session's time zone never decides which day a submission belongs to. No bounds (never from a request) matches nothing.
+            if (f.todayStart() == null || f.todayEnd() == null) sql.append(" AND FALSE");
+            else {
+                sql.append(" AND r.submitted_at >= ? AND r.submitted_at < ?");
+                args.add(OffsetDateTime.ofInstant(f.todayStart(), ZoneOffset.UTC));
+                args.add(OffsetDateTime.ofInstant(f.todayEnd(), ZoneOffset.UTC));
+            }
+        } else {
+            if (f.from() != null && !f.from().isBlank()) { sql.append(" AND r.period_date >= ?"); args.add(LocalDate.parse(f.from())); }
+            if (f.to() != null && !f.to().isBlank()) { sql.append(" AND r.period_date <= ?"); args.add(LocalDate.parse(f.to())); }
+        }
         if (f.q() != null && !f.q().isBlank()) {
             String like = "%" + f.q().trim().toLowerCase().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
             sql.append(" AND (LOWER(p.name) LIKE ? ESCAPE '!' OR LOWER(u.full_name) LIKE ? ESCAPE '!' OR LOWER(COALESCE(tl.full_name, '')) LIKE ? ESCAPE '!' "
@@ -120,6 +132,49 @@ public class AdminStatusReportRepository {
         sql.append(" GROUP BY r.state");
         jdbc.query(sql.toString(), rs -> { out.put(shown(rs.getString(1)), rs.getInt(2)); }, args.toArray());
         return out;
+    }
+
+    /**
+     * The "Submitted today" tile: the SAME base and the SAME {@link #where} as {@link #list}, so the count and the list it opens cannot
+     * drift apart. {@code f} must already carry the day bounds ({@link Filters#forSubmittedToday}); its state is ignored.
+     */
+    public int countSubmittedToday(String type, Filters f) {
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*)").append(FROM).append(base(type));
+        where(f, false, sql, args);
+        Integer n = jdbc.queryForObject(sql.toString(), Integer.class, args.toArray());
+        return n == null ? 0 : n;
+    }
+
+    /**
+     * Projects with a Status Report POC set, narrowed by the project / POC / Team Lead / PM filters (search is ignored: a missing report
+     * has no text to search). Whether each one OWES today's report is decided in Java by the existing owed rules, not here.
+     */
+    public List<AdminStatusReportDtos.MissingProject> missingCandidates(Filters f) {
+        List<Object> args = new ArrayList<>();
+        StringBuilder sql = new StringBuilder("SELECT p.id, p.name, p.status_report_poc_id, poc.full_name, tl.full_name, pm.full_name "
+                + "FROM project p JOIN app_user poc ON poc.id = p.status_report_poc_id "
+                + "LEFT JOIN app_user tl ON tl.id = p.lead_id LEFT JOIN app_user pm ON pm.id = p.pm_id "
+                + "WHERE p.status_report_poc_id IS NOT NULL");
+        if (f != null) {
+            if (f.project() != null) { sql.append(" AND p.id = ?"); args.add(f.project()); }
+            if (f.poc() != null) { sql.append(" AND p.status_report_poc_id = ?"); args.add(f.poc()); }
+            if (f.tl() != null) { sql.append(" AND p.lead_id = ?"); args.add(f.tl()); }
+            if (f.pm() != null) { sql.append(" AND p.pm_id = ?"); args.add(f.pm()); }
+        }
+        sql.append(" ORDER BY p.name, p.id");
+        return jdbc.query(sql.toString(), (rs, i) -> new AdminStatusReportDtos.MissingProject(rs.getLong(1), rs.getString(2), rs.getLong(3),
+                rs.getString(4), rs.getString(5), rs.getString(6)), args.toArray());
+    }
+
+    /**
+     * The projects that already have a LIVE Daily report for {@code day} that was submitted, approved or sent back (the same states the
+     * page lists). A draft is not in this set, so a draft-only project still counts as missing.
+     */
+    public java.util.Set<Long> projectIdsWithFiledDailyOn(LocalDate day) {
+        List<Long> ids = jdbc.query("SELECT DISTINCT r.project_id FROM status_report r " + base("DAILY") + " AND r.period_date = ?",
+                (rs, i) -> rs.getLong(1), day);
+        return new java.util.HashSet<>(ids);
     }
 
     /** Dropdown choices: everyone who appears on at least one submitted report, unaffected by the current filters. */

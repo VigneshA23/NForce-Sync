@@ -54,16 +54,18 @@ export interface AdminReportFilters {
   tl: number | null;
   pm: number | null;
   state: AdminReportState | '';
+  /** Only reports submitted today (business zone). While on, the date range is not used: the server ignores it and the page clears it. */
+  submittedToday: boolean;
   from: string;
   to: string;
   q: string;
 }
 
-export const EMPTY_ADMIN_FILTERS: AdminReportFilters = { project: null, poc: null, tl: null, pm: null, state: '', from: '', to: '', q: '' };
+export const EMPTY_ADMIN_FILTERS: AdminReportFilters = { project: null, poc: null, tl: null, pm: null, state: '', from: '', to: '', q: '', submittedToday: false };
 
 /** The query-string / body form of the filters: only what is set. */
-export function filterParams(f: AdminReportFilters): Record<string, string | number> {
-  const p: Record<string, string | number> = {};
+export function filterParams(f: AdminReportFilters): Record<string, string | number | boolean> {
+  const p: Record<string, string | number | boolean> = {};
   if (f.project !== null) p.project = f.project;
   if (f.poc !== null) p.poc = f.poc;
   if (f.tl !== null) p.tl = f.tl;
@@ -72,6 +74,7 @@ export function filterParams(f: AdminReportFilters): Record<string, string | num
   if (f.from) p.from = f.from;
   if (f.to) p.to = f.to;
   if (f.q.trim()) p.q = f.q.trim();
+  if (f.submittedToday) p.submittedToday = true;
   return p;
 }
 
@@ -106,4 +109,71 @@ export async function exportAdminReports(
   const response = await api.post('/admin/status-reports/export', body, { responseType: 'blob' })
     .catch(async (err: unknown) => { throw await toExportError(err); });
   downloadBlob(response.data as Blob, filenameFromResponse(response.headers['content-disposition'], `status-reports_${type}.${format}`));
+}
+
+// ── Status summary (Daily tab only): the tiles above the filters ────────────────────────────────────────────────
+
+/** GET /api/admin/status-reports/summary. Counting only. `asOf` is an instant; `zone` is the business zone ("Asia/Kolkata"). */
+export interface AdminSummary {
+  asOf: string;
+  zone: string;
+  /** Escalated / Pending-with-TL tiles show only when this is true (no TL or escalation flow exists, so both are 0). */
+  escalatedEnabled: boolean;
+  /** False on a weekend or a company holiday: nothing is owed, so Missing today is 0. */
+  workingDay: boolean;
+  submittedToday: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  escalated: number;
+  pendingWithTl: number;
+  missingToday: number;
+}
+
+export interface AdminMissingProject { projectId: number; projectName: string; pocId: number; pocName: string; tlName: string | null; pmName: string | null }
+
+/** GET /api/admin/status-reports/missing-today: a missing report has no row, so the projects that owe one are its list. */
+export interface AdminMissingToday { asOf: string; zone: string; workingDay: boolean; projects: AdminMissingProject[] }
+
+/**
+ * What the summary is asked: the SAME filters as the list (so each tile equals the list it opens) minus the state and "submitted
+ * today", which are what the tiles themselves choose between.
+ */
+export function summaryParams(f: AdminReportFilters): Record<string, string | number | boolean> {
+  const p = filterParams({ ...f, state: '', submittedToday: false });
+  return { type: 'daily', ...p };
+}
+
+/** Missing today honours the project, POC, Team Lead and PM filters only (no date range, no search, no state). */
+export function missingParams(f: AdminReportFilters): Record<string, string | number> {
+  const p: Record<string, string | number> = { type: 'daily' };
+  if (f.project !== null) p.project = f.project;
+  if (f.poc !== null) p.poc = f.poc;
+  if (f.tl !== null) p.tl = f.tl;
+  if (f.pm !== null) p.pm = f.pm;
+  return p;
+}
+
+export const adminSummaryKey = (f: AdminReportFilters) => ['status-report', 'admin', 'summary', summaryParams(f)] as const;
+export const adminMissingKey = (f: AdminReportFilters) => ['status-report', 'admin', 'missing-today', missingParams(f)] as const;
+
+export function useAdminSummary(f: AdminReportFilters, enabled: boolean) {
+  return useQuery({
+    queryKey: adminSummaryKey(f),
+    queryFn: async () => (await api.get<AdminSummary>('/admin/status-reports/summary', { params: summaryParams(f) })).data,
+    enabled,
+    placeholderData: keepPreviousData,
+    retry: (count, err) => httpStatusOf(err) !== 403 && count < 1,
+  });
+}
+
+/** Only fetched while the Missing today tile is open. */
+export function useAdminMissingToday(f: AdminReportFilters, enabled: boolean) {
+  return useQuery({
+    queryKey: adminMissingKey(f),
+    queryFn: async () => (await api.get<AdminMissingToday>('/admin/status-reports/missing-today', { params: missingParams(f) })).data,
+    enabled,
+    placeholderData: keepPreviousData,
+    retry: (count, err) => httpStatusOf(err) !== 403 && count < 1,
+  });
 }

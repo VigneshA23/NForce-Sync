@@ -38,7 +38,7 @@ class AdminStatusReportTest {
     AdminStatusReportRepository repo = mock(AdminStatusReportRepository.class);
     StatusReportStore store = mock(StatusReportStore.class);
     AdminStatusReportService service(int cap) {
-        return new AdminStatusReportService(repo, new AdminStatusReportExporter(), store, cap, false);
+        return new AdminStatusReportService(repo, new AdminStatusReportExporter(), store, new com.nforceone.sync.config.BusinessClock(java.time.ZoneId.of("Asia/Kolkata"), java.time.Clock.fixed(Instant.parse("2026-11-26T05:00:00Z"), java.time.ZoneOffset.UTC)), cap, false);
     }
 
     @Test

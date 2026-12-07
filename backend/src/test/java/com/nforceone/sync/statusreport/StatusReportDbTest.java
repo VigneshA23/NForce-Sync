@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -445,6 +446,75 @@ class StatusReportDbTest {
         assertTrue(repo.byIds("DAILY", List.of(w1)).isEmpty());          // a weekly id is not found through the daily tab
         assertEquals(1, repo.byIds("WEEKLY", List.of(w1)).size());
         assertEquals(1, repo.options("WEEKLY").projects().stream().filter(o -> o.id() == p).count());
+    }
+
+    /**
+     * The Daily "Status summary" tiles against real rows (needs the database; skipped without it). One report of each kind, a draft and a
+     * superseded report that must never count, and submission instants around midnight IST. The boundary must hold in ANY database
+     * session time zone, so the counts are repeated with the session set to three very different zones.
+     */
+    @Test
+    void theStatusSummaryCountsAreExactAndSubmittedTodayIsTheBusinessDayInAnySessionTimeZone() {
+        long owner = user("EMPLOYEE"), pm = user("PM"), p = project(pm), p2 = project(pm);
+        long pending = insert(p, owner, "2026-11-23", "pending");
+        long approved = insert(p, owner, "2026-11-24", "approved");
+        long rejected = insert(p, owner, "2026-11-25", "rejected");
+        long draft = insert(p, owner, "2026-11-26", "draft stays out");
+        long superseded = insert(p, owner, "2026-11-27", "superseded stays out");
+        long other = insert(p2, owner, "2026-11-26", "another project, sent back for today");
+        String update = "UPDATE status_report SET state = ?, submitted_at = ? WHERE id = ?";
+        // today is Thursday 26 Nov IST = [2026-11-25T18:30Z, 2026-11-26T18:30Z)
+        jdbc.update(update, "SUBMITTED", OffsetDateTime.parse("2026-11-26T18:29:00Z"), pending);     // 23:59 IST on the 26th: today
+        jdbc.update(update, "APPROVED", OffsetDateTime.parse("2026-11-26T18:31:00Z"), approved);     // 00:01 IST on the 27th: NOT today
+        jdbc.update(update, "SENT_BACK", OffsetDateTime.parse("2026-11-25T20:00:00Z"), rejected);    // 01:30 IST on the 26th: today
+        jdbc.update(update, "SENT_BACK", OffsetDateTime.parse("2026-11-26T05:00:00Z"), other);       // today, other project
+        jdbc.update(update, "SUBMITTED", OffsetDateTime.parse("2026-11-26T10:00:00Z"), superseded);
+        jdbc.update("UPDATE status_report SET superseded_at = NOW() WHERE id = ?", superseded);
+
+        var bounds = com.nforceone.sync.statusreport.admin.BusinessDayBounds.of(LocalDate.of(2026, 11, 26), java.time.ZoneId.of("Asia/Kolkata"));
+        for (String zone : List.of("UTC", "America/Los_Angeles", "Pacific/Auckland")) {
+            org.springframework.jdbc.datasource.SingleConnectionDataSource ds =
+                    new org.springframework.jdbc.datasource.SingleConnectionDataSource(db.jdbcUrl(), db.user(), db.password(), true);
+            try {
+                JdbcTemplate session = new JdbcTemplate(ds);
+                session.execute("SET TIME ZONE '" + zone + "'");
+                var repo = new com.nforceone.sync.statusreport.admin.AdminStatusReportRepository(session);
+                var all = new com.nforceone.sync.statusreport.admin.AdminStatusReportDtos.Filters(null, null, null, null, null, null, null, null);
+                var forP = new com.nforceone.sync.statusreport.admin.AdminStatusReportDtos.Filters(p, null, null, null, null, null, null, null);
+
+                // Submitted today (all projects): pending 23:59, rejected 01:30 and the other project's = 3; approved at 00:01 IST the next day is out
+                assertEquals(3, repo.countSubmittedToday("DAILY", all.forSubmittedToday(bounds)), zone);
+                assertEquals(2, repo.countSubmittedToday("DAILY", forP.forSubmittedToday(bounds)), zone);          // honours the project filter
+                assertEquals(List.of(pending, rejected).stream().sorted().toList(),
+                        repo.list("DAILY", forP.forSubmittedToday(bounds), 100).stream().map(r -> r.id()).sorted().toList(), zone);
+                // the tile equals the list it opens, for the all-projects and the one-project case
+                assertEquals(3, repo.list("DAILY", all.forSubmittedToday(bounds), 100).size(), zone);
+                assertEquals(2, repo.list("DAILY", forP.forSubmittedToday(bounds), 100).size(), zone);
+                // a date range on the opened list is ignored, as on the tile
+                var ranged = new com.nforceone.sync.statusreport.admin.AdminStatusReportDtos.Filters(p, null, null, null, null, "2026-11-01", "2026-11-02", null, true, bounds.start(), bounds.end());
+                assertEquals(2, repo.list("DAILY", ranged, 100).size(), zone);
+
+                // Pending / Approved / Rejected: one each for project p; the draft and the superseded report are in none of them
+                var counts = repo.counts("DAILY", forP);
+                assertEquals(1, counts.get("PENDING"), zone);
+                assertEquals(1, counts.get("APPROVED"), zone);
+                assertEquals(1, counts.get("REJECTED"), zone);
+                for (String state : List.of("PENDING", "APPROVED", "REJECTED")) {
+                    var f = new com.nforceone.sync.statusreport.admin.AdminStatusReportDtos.Filters(p, null, null, null, state, null, null, null);
+                    assertEquals(counts.get(state), repo.list("DAILY", f, 100).size(), zone + " " + state);
+                }
+                var ids = repo.list("DAILY", forP, 100).stream().map(r -> r.id()).toList();
+                assertFalse(ids.contains(draft), zone);
+                assertFalse(ids.contains(superseded), zone);
+
+                // Missing today: p has only a DRAFT for the 26th (not filed); p2 has a SENT_BACK one (filed)
+                var filed = repo.projectIdsWithFiledDailyOn(LocalDate.of(2026, 11, 26));
+                assertFalse(filed.contains(p), zone);
+                assertTrue(filed.contains(p2), zone);
+            } finally {
+                ds.destroy();
+            }
+        }
     }
 
     @Test

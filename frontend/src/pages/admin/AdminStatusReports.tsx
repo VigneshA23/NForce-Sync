@@ -10,6 +10,8 @@ import {
   type AdminReportFilters, type AdminReportRow, type AdminReportState, type AdminReportType, type ExportFormat, type ExportScope,
 } from '../../api/adminStatusReports';
 import { httpStatusOf } from '../../api/statusReport';
+import { MissingTodayTable } from './MissingTodayTable';
+import { StatusSummaryTiles, type TileState } from './StatusSummaryTiles';
 import { REPORT_REVIEW_PATH } from '../../lib/nav';
 import { exportErrorMessage } from '../../lib/exportError';
 import { extractError } from '../../lib/extractError';
@@ -61,6 +63,8 @@ export default function AdminStatusReports() {
   const [ticked, setTicked] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
+  /** The "Missing today" tile is open: a small table of projects replaces the list (a missing report has no row). Daily only. */
+  const [missingOpen, setMissingOpen] = useState(false);
   const query = useAdminReports(type, filters);
 
   // The search box is sent half a second after the typing stops, not on every key.
@@ -80,13 +84,27 @@ export default function AdminStatusReports() {
 
   if (query.isError && httpStatusOf(query.error) === 403) return <NotAuthorized />;
 
-  const set = <K extends keyof AdminReportFilters>(k: K, v: AdminReportFilters[K]) => { setFilters(f => ({ ...f, [k]: v })); };
+  // Choosing a date after "Submitted today" was clicked means the person wants that date range: the tile is deselected (it replaced the range).
+  const set = <K extends keyof AdminReportFilters>(k: K, v: AdminReportFilters[K]) => {
+    setFilters(f => ({ ...f, [k]: v, ...((k === 'from' || k === 'to') && f.submittedToday ? { submittedToday: false } : {}) }));
+  };
   const num = (v: string) => (v === '' ? null : Number(v));
 
   function switchTab(next: AdminReportType) {
     if (next === type) return;
     // Ids and names differ per type, so nothing carries over.
-    setType(next); setFilters(EMPTY_ADMIN_FILTERS); setSearch(''); setTicked(new Set()); setNotice(null);
+    setType(next); setFilters(EMPTY_ADMIN_FILTERS); setSearch(''); setTicked(new Set()); setNotice(null); setMissingOpen(false);
+  }
+
+  // The tiles. Each opens the list below filtered to exactly what it counts, keeping the other filters (project, POC, TL, PM, search).
+  function pickSubmittedToday() {
+    setMissingOpen(false);
+    // "Submitted today" replaces the date range: the dates are cleared (the server ignores them anyway); clicking it again turns it off
+    setFilters(f => (f.submittedToday ? { ...f, submittedToday: false } : { ...f, submittedToday: true, state: '', from: '', to: '' }));
+  }
+  function pickState(s: TileState) {
+    setMissingOpen(false);
+    setFilters(f => (!f.submittedToday && f.state === s && !missingOpen ? { ...f, state: '' } : { ...f, state: s, submittedToday: false }));
   }
 
   async function download(format: ExportFormat, scope: ExportScope, ids: number[]) {
@@ -108,6 +126,7 @@ export default function AdminStatusReports() {
   const states: (AdminReportState | '')[] = ['', 'PENDING', ...(data?.escalatedEnabled ? ['ESCALATED' as const] : []), 'APPROVED', 'REJECTED'];
   const count = (s: AdminReportState | '') => data?.counts[s === '' ? 'ALL' : s] ?? 0;
   const filtersActive = JSON.stringify({ ...filters, state: '' }) !== JSON.stringify(EMPTY_ADMIN_FILTERS);
+  const missingView = type === 'daily' && missingOpen;
 
   return (
     <div>
@@ -127,6 +146,15 @@ export default function AdminStatusReports() {
         </div>
 
         <div id="sr-panel" role="tabpanel" aria-labelledby={`sr-tab-${type}`} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Status summary: Daily only, read-only counts above the filters. The Weekly tab has none. */}
+          {type === 'daily' && (
+            <StatusSummaryTiles
+              filters={filters} missingOpen={missingView} onSubmittedToday={pickSubmittedToday} onState={pickState}
+              onMissing={() => setMissingOpen(o => !o)}
+            />
+          )}
+
+          {!missingView && (
           <div role="group" aria-label="State" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {states.map(s => (
               <button
@@ -137,6 +165,7 @@ export default function AdminStatusReports() {
               </button>
             ))}
           </div>
+          )}
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 12 }}>
             <Select id="sr-project" label="Project" value={filters.project} options={data?.options.projects} onChange={v => set('project', num(v))} />
@@ -160,10 +189,18 @@ export default function AdminStatusReports() {
             </div>
           </div>
 
+          {missingView ? (
+            <>
+              <div role="note" style={noticeStyle('var(--info)')}>
+                Missing today uses the project, POC, Team Lead and PM filters only. The date range, status and search do not apply to it.
+              </div>
+              <MissingTodayTable filters={filters} />
+            </>
+          ) : (<>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <button
               type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }}
-              disabled={!filtersActive && filters.state === ''} onClick={() => { setFilters(EMPTY_ADMIN_FILTERS); setSearch(''); }}
+              disabled={!filtersActive && filters.state === ''} onClick={() => { setFilters(EMPTY_ADMIN_FILTERS); setSearch(''); setMissingOpen(false); }}
             >Clear filters</button>
             <span style={{ flex: 1 }} />
             <button
@@ -271,6 +308,7 @@ export default function AdminStatusReports() {
               </div>
             </div>
           )}
+          </>)}
         </div>
       </div>
     </div>

@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { api } from '../../api/client';
-import type { AdminReportList, AdminReportRow } from '../../api/adminStatusReports';
+import type { AdminMissingToday, AdminReportList, AdminReportRow, AdminSummary } from '../../api/adminStatusReports';
 import AdminStatusReports from './AdminStatusReports';
 
 vi.mock('../../api/client', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
@@ -36,6 +36,20 @@ const list = (type: 'daily' | 'weekly', rows: AdminReportRow[], over: Partial<Ad
 
 let answers: { daily: AdminReportList | Error; weekly: AdminReportList | Error };
 
+const summaryOf = (over: Partial<AdminSummary> = {}): AdminSummary => ({
+  asOf: '2026-11-26T05:00:00Z', zone: 'Asia/Kolkata', escalatedEnabled: false, workingDay: true,
+  submittedToday: 2, pending: 1, approved: 1, rejected: 1, escalated: 0, pendingWithTl: 0, missingToday: 2, ...over,
+});
+const missingOf = (over: Partial<AdminMissingToday> = {}): AdminMissingToday => ({
+  asOf: '2026-11-26T05:00:00Z', zone: 'Asia/Kolkata', workingDay: true,
+  projects: [
+    { projectId: 91, projectName: 'Alpha Platform', pocId: 7, pocName: 'Olu Poc', tlName: 'Tara Lead', pmName: 'Pat Manager' },
+    { projectId: 92, projectName: 'Beta Portal', pocId: 8, pocName: 'Bea Poc', tlName: null, pmName: 'Pat Manager' },
+  ], ...over,
+});
+let summaryAnswer: AdminSummary | Error;
+let missingAnswer: AdminMissingToday | Error;
+
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   return render(<MemoryRouter><QueryClientProvider client={client}><AdminStatusReports /></QueryClientProvider></MemoryRouter>);
@@ -47,8 +61,12 @@ beforeEach(() => {
       row(3, { state: 'REJECTED', rejectionComment: 'Add ticket numbers', periodStart: '2026-11-20', periodDate: '2026-11-20' })]),
     weekly: list('weekly', []),
   };
+  summaryAnswer = summaryOf();
+  missingAnswer = missingOf();
   get.mockReset(); post.mockReset(); download.mockReset();
   get.mockImplementation((url: string, config?: unknown) => {
+    if (url === '/admin/status-reports/summary') return respond(summaryAnswer);
+    if (url === '/admin/status-reports/missing-today') return respond(missingAnswer);
     if (url !== '/admin/status-reports') return respond(httpError(500));
     const type = (config as { params: { type: 'daily' | 'weekly' } }).params.type;
     return respond(answers[type]);
@@ -56,7 +74,8 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const lastParams = () => (get.mock.calls.at(-1)?.[1] as { params: Record<string, unknown> }).params;
+/** The params of the last LIST request (the summary and missing-today calls are separate URLs). */
+const lastParams = () => (get.mock.calls.filter(c => c[0] === '/admin/status-reports').at(-1)?.[1] as { params: Record<string, unknown> }).params;
 
 describe('the Daily tab', () => {
   it('asks the server for daily reports and shows the rows, the state counts and no Escalated chip while the flag is off', async () => {
