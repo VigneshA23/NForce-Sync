@@ -53,6 +53,7 @@ public class BusinessRuleController {
     public BusinessRuleConfigDto updateNotifications(@Valid @RequestBody UpdateNotificationsRequest request) {
         return businessRuleService.updateNotifications(
                 request.escalationSlaHours(),
+                request.statusReportEscalationSlaHours(),
                 request.lockoutAttemptThreshold(),
                 request.lockoutDurationMinutes(),
                 actingEmail());

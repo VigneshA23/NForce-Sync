@@ -2,7 +2,7 @@ import {
   LayoutDashboard, ClipboardList, BarChart3, Activity,
   ClipboardCheck, AlertOctagon, Inbox,
   FolderKanban, Users,
-  Lock, Settings, Bot, ScrollText, Building2, UserCheck,
+  Lock, Settings, Bot, ScrollText, Building2, UserCheck, CalendarOff, FileText,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Role } from './types';
@@ -69,6 +69,48 @@ export type RoleNav = NavSection[];
 
 /** The Project Manager's "Status Report POC" page (Story 1) — the parent of every project's /projects/:id/settings. */
 export const STATUS_REPORT_POC_PATH = '/projects/status-report-poc';
+
+/** Admin / Super Admin: the read-only list of projects with no usable Status Report POC. */
+export const ADMIN_POC_COVERAGE_PATH = '/admin/status-report-poc';
+
+/** Admin / Super Admin: excuse a missed Status Report day (with a reason) and take the excuse back. */
+export const ADMIN_EXCUSES_PATH = '/admin/status-report-excuses';
+
+/** Admin / Super Admin: every submitted Status Report across all projects (Daily and Weekly tabs, filters, PDF / Excel downloads). */
+export const ADMIN_STATUS_REPORTS_PATH = '/admin/status-reports';
+/**
+ * The "Project Status" section, gated here (what the menu shows) and on the server (the server's 403 is the authority):
+ *  - "Status Report" (filing, NATIVE page): shown whenever `pocProjectIds` is not empty (a filing POC of any role, Super Admin
+ *    included), independent of statusAppConfigured, enforcement, STATUS_APP_URL and the old per-role rule (`statusReportMenuVisible`
+ *    is no longer read here). Distinct from the Story 1 "Status Report POC" item.
+ *  - "Report Review" (NATIVE page): shown when the server says `statusReviewVisible`: an Admin / Super Admin, a PM with a project, or a Team Lead
+ *    (who only reads). Independent of statusAppConfigured and of the old per-role flag. The server stays the authority (a 403 shows not-authorized).
+ *  - "Project Workspace": the checkpoint's per-role rule (commit 75521a8), unchanged and independent of the Status Report POC flag:
+ *    Employee and Super Admin. Admin and Project Manager do not have it.
+ * Only Project Workspace (still the legacy app in a frame) needs the connection (`statusAppConfigured`).
+ * The whole section is hidden whenever it would be empty.
+ */
+export const STATUS_REPORT_PATH = '/status-report';
+export const REPORT_REVIEW_PATH = '/report-review';
+export const PROJECT_WORKSPACE_PATH = '/project-workspace';
+export const PROJECT_STATUS_SECTION = 'Project Status';
+const PROJECT_WORKSPACE_ROLES: readonly Role[] = ['employee', 'superadmin'];
+const STATUS_REPORT_ITEM: NavItem = { key: 'status-report', label: 'Status Report', path: STATUS_REPORT_PATH, icon: ClipboardList };
+const REPORT_REVIEW_ITEM: NavItem = { key: 'report-review', label: 'Report Review', path: REPORT_REVIEW_PATH, icon: ClipboardCheck };
+const PROJECT_WORKSPACE_ITEM: NavItem = { key: 'project-workspace', label: 'Project Workspace', path: PROJECT_WORKSPACE_PATH, icon: FolderKanban };
+
+/** The Project Status section for this user, or null when it has nothing to show (not connected, or no item applies). */
+export function projectStatusSection(role: Role, capabilities: ServerUserCapabilities): NavSection | null {
+  const items: NavItem[] = [];
+  // The native Status Report: a pure POC rule (the server's pocProjectIds), independent of the connection to the legacy app,
+  // of enforcement, of STATUS_APP_URL and of the role. The server stays the authority on every call the page makes.
+  if ((capabilities.pocProjectIds?.length ?? 0) > 0) items.push(STATUS_REPORT_ITEM);
+  // The native Report Review: the server's own answer (statusReviewVisible), computed with the review queue's scope; not the role alone.
+  if (capabilities.statusReviewVisible) items.push(REPORT_REVIEW_ITEM);
+  // Project Workspace is still the legacy app in a frame, so it still needs the connection.
+  if (capabilities.statusAppConfigured && PROJECT_WORKSPACE_ROLES.includes(role)) items.push(PROJECT_WORKSPACE_ITEM);
+  return items.length > 0 ? { section: PROJECT_STATUS_SECTION, items } : null;
+}
 
 export const ROLE_COLORS: Record<Role, string> = {
   employee:   '#4C8DD6',
@@ -173,6 +215,10 @@ export const NAV: Record<Role, RoleNav> = {
         { key: 'business-rules', label: 'Business Rules',       path: '/admin/rules',        icon: Settings },
         { key: 'role-mgmt',      label: 'Roles & Access',       path: '/admin/roles',        icon: Lock },
         { key: 'audit',          label: 'Audit Log',            path: '/admin/audit',        icon: ScrollText },
+        // Read-only: projects with no usable Status Report POC (Admin and Super Admin; the server enforces the same).
+        { key: 'poc-coverage',   label: 'Status Report POC',    path: ADMIN_POC_COVERAGE_PATH, icon: UserCheck },
+        { key: 'sr-admin',       label: 'Status Reports',       path: ADMIN_STATUS_REPORTS_PATH, icon: FileText },
+        { key: 'sr-excuses',     label: 'Report Excuses',       path: ADMIN_EXCUSES_PATH,      icon: CalendarOff },
       ],
     },
   ],
@@ -195,6 +241,9 @@ export const NAV: Record<Role, RoleNav> = {
         { key: 'org-masters',    label: 'Organization Masters', path: '/admin/org-masters',  icon: Building2 },
         { key: 'business-rules', label: 'Business Rules',       path: '/admin/rules',        icon: Settings },
         { key: 'ai-settings',    label: 'AI & Automation',  path: '/admin/ai',           icon: Bot },
+        { key: 'poc-coverage',   label: 'Status Report POC', path: ADMIN_POC_COVERAGE_PATH, icon: UserCheck },
+        { key: 'sr-admin',       label: 'Status Reports',    path: ADMIN_STATUS_REPORTS_PATH, icon: FileText },
+        { key: 'sr-excuses',     label: 'Report Excuses',    path: ADMIN_EXCUSES_PATH,      icon: CalendarOff },
       ],
     },
     {
@@ -405,6 +454,10 @@ export function getNavSections(role: Role, capabilities: ServerUserCapabilities)
     sections = relabelEodSubmit(sections, DAILY_LOG_LABEL);
   }
 
+  // Last, so it sits at the bottom of the menu. Only the server's flags decide it: nothing here is derived from the role alone.
+  const projectStatus = projectStatusSection(role, capabilities);
+  if (projectStatus) sections = [...sections, projectStatus];
+
   return sections;
 }
 
@@ -442,6 +495,13 @@ const NAV_DETAIL_ROUTES: { pattern: RegExp; parent: string; /** a third breadcru
   // "Sync / Status Report POC / Project settings". The dashboard's row link and filter button lead here too. The server's own
   // project-scoped check is the real authority.
   { pattern: /^\/projects\/\d+\/settings$/, parent: STATUS_REPORT_POC_PATH, crumb: 'Project settings' },
+  // A report or a new report (placeholder until the editor exists): allowed exactly when the Status Report item is.
+  { pattern: /^\/status-report\/\d+$/, parent: STATUS_REPORT_PATH, crumb: 'Report' },
+  { pattern: /^\/status-report\/new$/, parent: STATUS_REPORT_PATH, crumb: 'New daily report' },
+  // The weekly report: governed by the same "Status Report" item (allowed exactly when it is), so a weekly page is never reachable
+  // by anyone who cannot see the Status Report item. The server's own project-scoped check stays the authority.
+  { pattern: /^\/status-report\/weekly\/\d+$/, parent: STATUS_REPORT_PATH, crumb: 'Weekly report' },
+  { pattern: /^\/status-report\/weekly\/new$/, parent: STATUS_REPORT_PATH, crumb: 'New weekly report' },
 ];
 
 /** The extra breadcrumb level for a registered detail route (e.g. "Project settings"), if it has one. */

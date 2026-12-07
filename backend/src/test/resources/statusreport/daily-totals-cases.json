@@ -1,0 +1,33 @@
+{
+  "_about": "Shared by DailyReportExcelTest (Java: the Excel export) and reportForm.test.ts (TypeScript: the page's preview). The totals row and the '% of planned executed' text must come out the same in both. Rounding is half up in whole-number arithmetic: floor((200*executed + planned) / (2*planned)). Change a rule in BOTH places and here.",
+  "cases": [
+    { "name": "nothing filled in", "tests": [ {} ],
+      "totals": { "planned": 0, "executed": 0, "passed": 0, "failed": 0, "blocked": 0 }, "summary": "No tests planned" },
+    { "name": "one row", "tests": [ { "planned": "10", "executed": "8", "passed": "6", "failed": "1", "blocked": "1" } ],
+      "totals": { "planned": 10, "executed": 8, "passed": 6, "failed": 1, "blocked": 1 }, "summary": "80% of planned executed" },
+    { "name": "two rows are summed", "tests": [ { "planned": "10", "executed": "8", "passed": "6", "failed": "1", "blocked": "1" }, { "planned": "5", "executed": "5", "passed": "5", "failed": "0", "blocked": "0" } ],
+      "totals": { "planned": 15, "executed": 13, "passed": 11, "failed": 1, "blocked": 1 }, "summary": "87% of planned executed" },
+    { "name": "12.5 rounds up to 13", "tests": [ { "planned": "8", "executed": "1" } ],
+      "totals": { "planned": 8, "executed": 1, "passed": 0, "failed": 0, "blocked": 0 }, "summary": "13% of planned executed" },
+    { "name": "37.5 rounds up to 38", "tests": [ { "planned": "8", "executed": "3" } ],
+      "totals": { "planned": 8, "executed": 3, "passed": 0, "failed": 0, "blocked": 0 }, "summary": "38% of planned executed" },
+    { "name": "14.5 exactly (floating point would say 14)", "tests": [ { "planned": "200", "executed": "29" } ],
+      "totals": { "planned": 200, "executed": 29, "passed": 0, "failed": 0, "blocked": 0 }, "summary": "15% of planned executed" },
+    { "name": "text that is not a number adds nothing", "tests": [ { "planned": "abc", "executed": "5", "passed": "x", "failed": "", "blocked": null } ],
+      "totals": { "planned": 0, "executed": 5, "passed": 0, "failed": 0, "blocked": 0 }, "summary": "No tests planned" },
+    { "name": "negative and fractional cells add nothing, the rest still counts", "tests": [ { "planned": "-3", "executed": "1.5" }, { "planned": "10", "executed": "7", "passed": "7" } ],
+      "totals": { "planned": 10, "executed": 7, "passed": 7, "failed": 0, "blocked": 0 }, "summary": "70% of planned executed" },
+    { "name": "an exponent spelling of a whole number counts", "tests": [ { "planned": "1e2", "executed": "50" } ],
+      "totals": { "planned": 100, "executed": 50, "passed": 0, "failed": 0, "blocked": 0 }, "summary": "50% of planned executed" },
+    { "name": "spaces around a number are ignored", "tests": [ { "planned": " 7 ", "executed": " 7 " } ],
+      "totals": { "planned": 7, "executed": 7, "passed": 0, "failed": 0, "blocked": 0 }, "summary": "100% of planned executed" },
+    { "name": "a cell above the limit adds nothing", "tests": [ { "planned": "10000000", "executed": "10000001" } ],
+      "totals": { "planned": 10000000, "executed": 0, "passed": 0, "failed": 0, "blocked": 0 }, "summary": "0% of planned executed" },
+    { "name": "more executed than planned is over 100", "tests": [ { "planned": "4", "executed": "5" } ],
+      "totals": { "planned": 4, "executed": 5, "passed": 0, "failed": 0, "blocked": 0 }, "summary": "125% of planned executed" },
+    { "name": "planned zero", "tests": [ { "planned": "0", "executed": "0" } ],
+      "totals": { "planned": 0, "executed": 0, "passed": 0, "failed": 0, "blocked": 0 }, "summary": "No tests planned" },
+    { "name": "totals are plain sums even when the outcomes do not add up", "tests": [ { "planned": "10", "executed": "3", "passed": "9", "failed": "2", "blocked": "4" } ],
+      "totals": { "planned": 10, "executed": 3, "passed": 9, "failed": 2, "blocked": 4 }, "summary": "30% of planned executed" }
+  ]
+}

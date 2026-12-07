@@ -81,6 +81,27 @@ class PocValidityTest {
         org.mockito.Mockito.verifyNoMoreInteractions(allocations);   // only the setUp stubbing; no query was made
     }
 
+    // ---- the FILING rule: the retention rule plus "the project is ACTIVE" (an On Hold project keeps its POC but nobody files)
+
+    @Test
+    void filingNeedsAnActiveProjectWhileRetentionAlsoAcceptsOnHold() {
+        assertTrue(validity.isFilingValid(project, user, TODAY));
+        project.setStatus(Project.Status.ON_HOLD);
+        assertEquals(Optional.empty(), validity.failure(project, user, TODAY), "retention keeps an On Hold POC");
+        org.junit.jupiter.api.Assertions.assertFalse(validity.isFilingValid(project, user, TODAY), "but filing does not");
+        project.setStatus(Project.Status.COMPLETED);
+        org.junit.jupiter.api.Assertions.assertFalse(validity.isFilingValid(project, user, TODAY));
+    }
+
+    @Test
+    void filingStillNeedsAnActiveAllocatedPerson() {
+        user.setStatus(AppUser.Status.INACTIVE);
+        org.junit.jupiter.api.Assertions.assertFalse(validity.isFilingValid(project, user, TODAY));
+        user.setStatus(AppUser.Status.ACTIVE);
+        when(allocations.isAllocatedOn(7L, 2L, TODAY)).thenReturn(false);
+        org.junit.jupiter.api.Assertions.assertFalse(validity.isFilingValid(project, user, TODAY));
+    }
+
     @Test
     void todayIsTheBusinessDayNotTheJvmDay() {
         assertEquals(TODAY, validity.today());

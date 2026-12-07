@@ -95,22 +95,41 @@ public class BusinessRuleService {
      * the shift in V58, so EodReminderScheduler fires off {@code ShiftSchedule.cutoffAt} instead.
      * The column stays on the row (unread) so the audit history that names it still resolves.
      */
+    public BusinessRuleConfigDto updateNotifications(Integer escalationSlaHours,
+                                                     Integer lockoutAttemptThreshold,
+                                                     Integer lockoutDurationMinutes,
+                                                     String actingEmail) {
+        return updateNotifications(escalationSlaHours, null, lockoutAttemptThreshold, lockoutDurationMinutes, actingEmail);
+    }
+
+    /**
+     * Same as above, plus the Status Report escalation time: how many hours a submitted Status Report waits for its Team Lead before it
+     * is escalated to the PM. {@code null} leaves the stored value untouched (an older client that does not send it); a change writes its
+     * own audit row, named "Status Report Escalation SLA", and none is written when the value did not change.
+     */
     @CacheEvict(value = "businessRuleConfig", allEntries = true, beforeInvocation = true)
     public BusinessRuleConfigDto updateNotifications(Integer escalationSlaHours,
+                                                     Integer statusReportEscalationSlaHours,
                                                      Integer lockoutAttemptThreshold,
                                                      Integer lockoutDurationMinutes,
                                                      String actingEmail) {
         BusinessRuleConfig config = requireConfig();
         AppUser actor = requireActorByEmail(actingEmail);
+        Object statusReportSlaBefore = config.getStatusReportEscalationSlaHours();
         Object slaBefore = config.getEscalationSlaHours();
         Object lockoutThresholdBefore = config.getLockoutAttemptThreshold();
         Object lockoutDurationBefore = config.getLockoutDurationMinutes();
         config.setEscalationSlaHours(escalationSlaHours);
+        if (statusReportEscalationSlaHours != null) config.setStatusReportEscalationSlaHours(statusReportEscalationSlaHours);
         config.setLockoutAttemptThreshold(lockoutAttemptThreshold);
         config.setLockoutDurationMinutes(lockoutDurationMinutes);
         touch(config, actor);
         // One row per field — see updateTimeAttendance for why.
         writeAudit(CONFIG_ID, "UPDATE", ruleSnapshot("Escalation SLA", slaBefore), ruleSnapshot("Escalation SLA", config.getEscalationSlaHours()), actor);
+        if (statusReportEscalationSlaHours != null && !statusReportEscalationSlaHours.equals(statusReportSlaBefore)) {
+            writeAudit(CONFIG_ID, "UPDATE", ruleSnapshot("Status Report Escalation SLA", statusReportSlaBefore),
+                    ruleSnapshot("Status Report Escalation SLA", config.getStatusReportEscalationSlaHours()), actor);
+        }
         writeAudit(CONFIG_ID, "UPDATE", ruleSnapshot("Lockout Attempt Threshold", lockoutThresholdBefore), ruleSnapshot("Lockout Attempt Threshold", config.getLockoutAttemptThreshold()), actor);
         writeAudit(CONFIG_ID, "UPDATE", ruleSnapshot("Lockout Duration Minutes", lockoutDurationBefore), ruleSnapshot("Lockout Duration Minutes", config.getLockoutDurationMinutes()), actor);
         return BusinessRuleConfigDto.from(config);

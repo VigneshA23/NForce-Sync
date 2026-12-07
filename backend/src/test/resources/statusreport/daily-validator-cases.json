@@ -1,0 +1,5059 @@
+{
+  "_about": "Shared by DailyReportValidatorSharedCasesTest (Java) and dailyValidator.test.ts (TypeScript). Change a rule in BOTH validators and here.",
+  "cases": [
+    {
+      "name": "the empty form the page starts with",
+      "body": {
+        "tests": [
+          {}
+        ],
+        "blockers": [],
+        "plan": [
+          ""
+        ]
+      },
+      "total": 25,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 8,
+        "Summary": 4,
+        "Test execution": 7,
+        "Defects raised today": 5,
+        "Plan for tomorrow": 1
+      },
+      "issues": [
+        {
+          "path": "details.project",
+          "section": "Details",
+          "label": "Project",
+          "message": "Project is required",
+          "format": false
+        },
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number is required",
+          "format": false
+        },
+        {
+          "path": "details.sprintStart",
+          "section": "Details",
+          "label": "Sprint start",
+          "message": "Sprint start is required",
+          "format": false
+        },
+        {
+          "path": "details.sprintEnd",
+          "section": "Details",
+          "label": "Sprint end",
+          "message": "Sprint end is required",
+          "format": false
+        },
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "Date is required",
+          "format": false
+        },
+        {
+          "path": "details.preparedBy",
+          "section": "Details",
+          "label": "Prepared by",
+          "message": "Prepared by is required",
+          "format": false
+        },
+        {
+          "path": "details.reviewedBy",
+          "section": "Details",
+          "label": "Reviewed by",
+          "message": "Reviewed by is required",
+          "format": false
+        },
+        {
+          "path": "details.status",
+          "section": "Details",
+          "label": "Today's status",
+          "message": "Today's status is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.summary",
+          "section": "Summary",
+          "label": "Summary",
+          "message": "Summary is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.scope",
+          "section": "Summary",
+          "label": "Scope",
+          "message": "Scope is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.devSummary",
+          "section": "Summary",
+          "label": "Dev Summary",
+          "message": "Dev Summary is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.qaSummary",
+          "section": "Summary",
+          "label": "QA Summary",
+          "message": "QA Summary is required",
+          "format": false
+        },
+        {
+          "path": "tests[0].module",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Module",
+          "message": "Module is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].planned",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Planned",
+          "message": "Planned is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].executed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Executed",
+          "message": "Executed is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].passed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Passed",
+          "message": "Passed is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].failed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Failed",
+          "message": "Failed is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].blocked",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Blocked",
+          "message": "Blocked is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].remarks",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Remarks",
+          "message": "Remarks is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "defects[0].raised",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Raised today",
+          "message": "Raised today is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].closed",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Closed today",
+          "message": "Closed today is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].open",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Open now",
+          "message": "Open now is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].critHigh",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Critical / High open",
+          "message": "Critical / High open is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].comments",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Comments",
+          "message": "Comments is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "plan",
+          "section": "Plan for tomorrow",
+          "label": "Plan for tomorrow",
+          "message": "Plan for tomorrow: add at least one item",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "a complete report",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "a draft with only project and date",
+      "body": {
+        "projectId": 10,
+        "date": "2026-11-26",
+        "tests": [],
+        "blockers": [],
+        "plan": []
+      },
+      "total": 17,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 6,
+        "Summary": 4,
+        "Test execution": 1,
+        "Defects raised today": 5,
+        "Plan for tomorrow": 1
+      },
+      "issues": [
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number is required",
+          "format": false
+        },
+        {
+          "path": "details.sprintStart",
+          "section": "Details",
+          "label": "Sprint start",
+          "message": "Sprint start is required",
+          "format": false
+        },
+        {
+          "path": "details.sprintEnd",
+          "section": "Details",
+          "label": "Sprint end",
+          "message": "Sprint end is required",
+          "format": false
+        },
+        {
+          "path": "details.preparedBy",
+          "section": "Details",
+          "label": "Prepared by",
+          "message": "Prepared by is required",
+          "format": false
+        },
+        {
+          "path": "details.reviewedBy",
+          "section": "Details",
+          "label": "Reviewed by",
+          "message": "Reviewed by is required",
+          "format": false
+        },
+        {
+          "path": "details.status",
+          "section": "Details",
+          "label": "Today's status",
+          "message": "Today's status is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.summary",
+          "section": "Summary",
+          "label": "Summary",
+          "message": "Summary is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.scope",
+          "section": "Summary",
+          "label": "Scope",
+          "message": "Scope is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.devSummary",
+          "section": "Summary",
+          "label": "Dev Summary",
+          "message": "Dev Summary is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.qaSummary",
+          "section": "Summary",
+          "label": "QA Summary",
+          "message": "QA Summary is required",
+          "format": false
+        },
+        {
+          "path": "tests",
+          "section": "Test execution",
+          "label": "Test execution",
+          "message": "Test execution: add at least 1 row",
+          "format": false
+        },
+        {
+          "path": "defects[0].raised",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Raised today",
+          "message": "Raised today is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].closed",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Closed today",
+          "message": "Closed today is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].open",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Open now",
+          "message": "Open now is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].critHigh",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Critical / High open",
+          "message": "Critical / High open is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].comments",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Comments",
+          "message": "Comments is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "plan",
+          "section": "Plan for tomorrow",
+          "label": "Plan for tomorrow",
+          "message": "Plan for tomorrow: add at least one item",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "nothing at all (null lists)",
+      "body": {},
+      "total": 19,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 8,
+        "Summary": 4,
+        "Test execution": 1,
+        "Defects raised today": 5,
+        "Plan for tomorrow": 1
+      },
+      "issues": [
+        {
+          "path": "details.project",
+          "section": "Details",
+          "label": "Project",
+          "message": "Project is required",
+          "format": false
+        },
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number is required",
+          "format": false
+        },
+        {
+          "path": "details.sprintStart",
+          "section": "Details",
+          "label": "Sprint start",
+          "message": "Sprint start is required",
+          "format": false
+        },
+        {
+          "path": "details.sprintEnd",
+          "section": "Details",
+          "label": "Sprint end",
+          "message": "Sprint end is required",
+          "format": false
+        },
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "Date is required",
+          "format": false
+        },
+        {
+          "path": "details.preparedBy",
+          "section": "Details",
+          "label": "Prepared by",
+          "message": "Prepared by is required",
+          "format": false
+        },
+        {
+          "path": "details.reviewedBy",
+          "section": "Details",
+          "label": "Reviewed by",
+          "message": "Reviewed by is required",
+          "format": false
+        },
+        {
+          "path": "details.status",
+          "section": "Details",
+          "label": "Today's status",
+          "message": "Today's status is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.summary",
+          "section": "Summary",
+          "label": "Summary",
+          "message": "Summary is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.scope",
+          "section": "Summary",
+          "label": "Scope",
+          "message": "Scope is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.devSummary",
+          "section": "Summary",
+          "label": "Dev Summary",
+          "message": "Dev Summary is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.qaSummary",
+          "section": "Summary",
+          "label": "QA Summary",
+          "message": "QA Summary is required",
+          "format": false
+        },
+        {
+          "path": "tests",
+          "section": "Test execution",
+          "label": "Test execution",
+          "message": "Test execution: add at least 1 row",
+          "format": false
+        },
+        {
+          "path": "defects[0].raised",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Raised today",
+          "message": "Raised today is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].closed",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Closed today",
+          "message": "Closed today is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].open",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Open now",
+          "message": "Open now is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].critHigh",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Critical / High open",
+          "message": "Critical / High open is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].comments",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Comments",
+          "message": "Comments is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "plan",
+          "section": "Plan for tomorrow",
+          "label": "Plan for tomorrow",
+          "message": "Plan for tomorrow: add at least one item",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "sprint number \"3\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "sprint number \"Sprint 3\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "Sprint 3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "sprint number \"sprint3\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "sprint3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "sprint number \" 12 \"",
+      "body": {
+        "projectId": 10,
+        "sprint": " 12 ",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "sprint number \"0\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "0",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number must be a whole number such as 3",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "sprint number \"1000\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "1000",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number must be a whole number such as 3",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "sprint number \"abc\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "abc",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number must be a whole number such as 3",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "sprint number \"3.5\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3.5",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number must be a whole number such as 3",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "sprint number \"Sprint\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "Sprint",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number must be a whole number such as 3",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "sprint number \"\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number is required",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "sprint number \"11111111111111111111111111111111111111111\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "11111111111111111111111111111111111111111",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 2,
+      "formatCount": 2,
+      "bySection": {
+        "Details": 2
+      },
+      "issues": [
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number is too long (max 40 characters)",
+          "format": true
+        },
+        {
+          "path": "details.sprint",
+          "section": "Details",
+          "label": "Sprint number",
+          "message": "Sprint number must be a whole number such as 3",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "status \"Green\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "status \" Amber \"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": " Amber ",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "status \"Red\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Red",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "status \"Blue\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Blue",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.status",
+          "section": "Details",
+          "label": "Today's status",
+          "message": "Today's status must be one of: Green, Amber, Red",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "status \"green\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.status",
+          "section": "Details",
+          "label": "Today's status",
+          "message": "Today's status must be one of: Green, Amber, Red",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "status \"\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.status",
+          "section": "Details",
+          "label": "Today's status",
+          "message": "Today's status is required",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "date \"26-11-2026\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "26-11-2026",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "Date must be a valid date",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "date \"2026-02-30\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-02-30",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "Date must be a valid date",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "date \"2025-02-29\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2025-02-29",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "Date must be a valid date",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "date \"2024-02-29\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2024-02-29",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "This report is dated before the sprint starts. Check the sprint number and dates",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "date \"2026-13-01\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-13-01",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "Date must be a valid date",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "date \"2026-00-10\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-00-10",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "Date must be a valid date",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "date \"0000-01-01\"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "0000-01-01",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "This report is dated before the sprint starts. Check the sprint number and dates",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "date \" 2026-11-26 \"",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": " 2026-11-26 ",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "sprint end before sprint start",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-20",
+        "sprintEnd": "2026-11-10",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.sprintEnd",
+          "section": "Details",
+          "label": "Sprint end",
+          "message": "Sprint end cannot be before the sprint start",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "a 60-day sprint is allowed",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-10-01",
+        "sprintEnd": "2026-11-29",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "a 61-day sprint is too long",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-10-01",
+        "sprintEnd": "2026-11-30",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.sprintEnd",
+          "section": "Details",
+          "label": "Sprint end",
+          "message": "A sprint cannot be longer than 60 days",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "report dated before the sprint starts",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-01",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "This report is dated before the sprint starts. Check the sprint number and dates",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "bad sprint start and end",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "x",
+        "sprintEnd": "2026-02-31",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 2,
+      "formatCount": 2,
+      "bySection": {
+        "Details": 2
+      },
+      "issues": [
+        {
+          "path": "details.sprintStart",
+          "section": "Details",
+          "label": "Sprint start",
+          "message": "Sprint start must be a valid date",
+          "format": true
+        },
+        {
+          "path": "details.sprintEnd",
+          "section": "Details",
+          "label": "Sprint end",
+          "message": "Sprint end must be a valid date",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "executed above planned",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "5",
+            "executed": "6",
+            "passed": "1",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Test execution": 1
+      },
+      "issues": [
+        {
+          "path": "tests[0].executed",
+          "section": "Test execution",
+          "label": "Test execution",
+          "message": "Executed (6) cannot exceed Planned (5) in Row 1",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "passed + failed + blocked above executed",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "2",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Test execution": 1
+      },
+      "issues": [
+        {
+          "path": "tests[0].passed",
+          "section": "Test execution",
+          "label": "Test execution",
+          "message": "Passed + Failed + Blocked (9) cannot exceed Executed (8) in Row 1",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "whole numbers typed as 5.0, 1e3 and padded",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "1e3",
+            "executed": "5.0",
+            "passed": " 3 ",
+            "failed": "+1",
+            "blocked": "0",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "numbers that are not whole or not allowed",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "5.5",
+            "executed": "-1",
+            "passed": "abc",
+            "failed": "10000001",
+            "blocked": "1e-1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 5,
+      "formatCount": 5,
+      "bySection": {
+        "Test execution": 5
+      },
+      "issues": [
+        {
+          "path": "tests[0].planned",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Planned",
+          "message": "Planned must be a whole number of 0 or more (Row 1)",
+          "format": true
+        },
+        {
+          "path": "tests[0].executed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Executed",
+          "message": "Executed must be a whole number of 0 or more (Row 1)",
+          "format": true
+        },
+        {
+          "path": "tests[0].passed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Passed",
+          "message": "Passed must be a whole number of 0 or more (Row 1)",
+          "format": true
+        },
+        {
+          "path": "tests[0].failed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Failed",
+          "message": "Failed must be a whole number of 0 or more (Row 1)",
+          "format": true
+        },
+        {
+          "path": "tests[0].blocked",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Blocked",
+          "message": "Blocked must be a whole number of 0 or more (Row 1)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "huge numbers",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "1e999999999999",
+            "executed": "99999999999999999999",
+            "passed": "1e400",
+            "failed": ".",
+            "blocked": "e5",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 5,
+      "formatCount": 5,
+      "bySection": {
+        "Test execution": 5
+      },
+      "issues": [
+        {
+          "path": "tests[0].planned",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Planned",
+          "message": "Planned must be a whole number of 0 or more (Row 1)",
+          "format": true
+        },
+        {
+          "path": "tests[0].executed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Executed",
+          "message": "Executed must be a whole number of 0 or more (Row 1)",
+          "format": true
+        },
+        {
+          "path": "tests[0].passed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Passed",
+          "message": "Passed must be a whole number of 0 or more (Row 1)",
+          "format": true
+        },
+        {
+          "path": "tests[0].failed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Failed",
+          "message": "Failed must be a whole number of 0 or more (Row 1)",
+          "format": true
+        },
+        {
+          "path": "tests[0].blocked",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Blocked",
+          "message": "Blocked must be a whole number of 0 or more (Row 1)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "forty-one test rows",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Test execution": 1
+      },
+      "issues": [
+        {
+          "path": "tests",
+          "section": "Test execution",
+          "label": "Test execution",
+          "message": "Test execution: at most 40 rows",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "forty test rows are allowed",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          },
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "a null test row and an empty one",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          null,
+          {}
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 14,
+      "formatCount": 0,
+      "bySection": {
+        "Test execution": 14
+      },
+      "issues": [
+        {
+          "path": "tests[0].module",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Module",
+          "message": "Module is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].planned",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Planned",
+          "message": "Planned is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].executed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Executed",
+          "message": "Executed is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].passed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Passed",
+          "message": "Passed is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].failed",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Failed",
+          "message": "Failed is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].blocked",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Blocked",
+          "message": "Blocked is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[0].remarks",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Remarks",
+          "message": "Remarks is required (Test execution, Row 1)",
+          "format": false
+        },
+        {
+          "path": "tests[1].module",
+          "section": "Test execution",
+          "label": "Test execution / Row 2 / Module",
+          "message": "Module is required (Test execution, Row 2)",
+          "format": false
+        },
+        {
+          "path": "tests[1].planned",
+          "section": "Test execution",
+          "label": "Test execution / Row 2 / Planned",
+          "message": "Planned is required (Test execution, Row 2)",
+          "format": false
+        },
+        {
+          "path": "tests[1].executed",
+          "section": "Test execution",
+          "label": "Test execution / Row 2 / Executed",
+          "message": "Executed is required (Test execution, Row 2)",
+          "format": false
+        },
+        {
+          "path": "tests[1].passed",
+          "section": "Test execution",
+          "label": "Test execution / Row 2 / Passed",
+          "message": "Passed is required (Test execution, Row 2)",
+          "format": false
+        },
+        {
+          "path": "tests[1].failed",
+          "section": "Test execution",
+          "label": "Test execution / Row 2 / Failed",
+          "message": "Failed is required (Test execution, Row 2)",
+          "format": false
+        },
+        {
+          "path": "tests[1].blocked",
+          "section": "Test execution",
+          "label": "Test execution / Row 2 / Blocked",
+          "message": "Blocked is required (Test execution, Row 2)",
+          "format": false
+        },
+        {
+          "path": "tests[1].remarks",
+          "section": "Test execution",
+          "label": "Test execution / Row 2 / Remarks",
+          "message": "Remarks is required (Test execution, Row 2)",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "test row texts at and over 200",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+          },
+          {
+            "module": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm   ",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": " rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Test execution": 1
+      },
+      "issues": [
+        {
+          "path": "tests[0].remarks",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Remarks",
+          "message": "Remarks is too long (Row 1)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "critical/high above open",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "4",
+          "comments": "c"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Defects raised today": 1
+      },
+      "issues": [
+        {
+          "path": "defects[0].critHigh",
+          "section": "Defects raised today",
+          "label": "Defects raised today",
+          "message": "Critical / High open (4) cannot exceed Open now (3)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "critical/high equal to open",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "3",
+          "comments": "c"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "defect cells missing and bad",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "x",
+          "closed": "",
+          "open": "-2"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 5,
+      "formatCount": 2,
+      "bySection": {
+        "Defects raised today": 5
+      },
+      "issues": [
+        {
+          "path": "defects[0].raised",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Raised today",
+          "message": "Raised today must be a whole number of 0 or more (Count)",
+          "format": true
+        },
+        {
+          "path": "defects[0].closed",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Closed today",
+          "message": "Closed today is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].open",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Open now",
+          "message": "Open now must be a whole number of 0 or more (Count)",
+          "format": true
+        },
+        {
+          "path": "defects[0].critHigh",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Critical / High open",
+          "message": "Critical / High open is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].comments",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Comments",
+          "message": "Comments is required (Defects raised today, Count)",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "no defects object",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": null,
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 5,
+      "formatCount": 0,
+      "bySection": {
+        "Defects raised today": 5
+      },
+      "issues": [
+        {
+          "path": "defects[0].raised",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Raised today",
+          "message": "Raised today is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].closed",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Closed today",
+          "message": "Closed today is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].open",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Open now",
+          "message": "Open now is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].critHigh",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Critical / High open",
+          "message": "Critical / High open is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "defects[0].comments",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Comments",
+          "message": "Comments is required (Defects raised today, Count)",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "a complete blocker",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          }
+        ],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "an empty blocker row",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [
+          {}
+        ],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 5,
+      "formatCount": 0,
+      "bySection": {
+        "Blockers": 5
+      },
+      "issues": [
+        {
+          "path": "blockers[0].blocker",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Blocker",
+          "message": "Blocker is required (Blockers, Row 1)",
+          "format": false
+        },
+        {
+          "path": "blockers[0].owner",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Owner",
+          "message": "Owner is required (Blockers, Row 1)",
+          "format": false
+        },
+        {
+          "path": "blockers[0].raisedOn",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Raised on",
+          "message": "Raised on is required (Blockers, Row 1)",
+          "format": false
+        },
+        {
+          "path": "blockers[0].status",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Status",
+          "message": "Status is required (Blockers, Row 1)",
+          "format": false
+        },
+        {
+          "path": "blockers[0].notes",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Notes",
+          "message": "Notes is required (Blockers, Row 1)",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "blocker with bad status and bad date",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-02-30",
+            "status": "Stuck",
+            "notes": "n"
+          }
+        ],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 2,
+      "formatCount": 2,
+      "bySection": {
+        "Blockers": 2
+      },
+      "issues": [
+        {
+          "path": "blockers[0].raisedOn",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Raised on",
+          "message": "Raised on must be a valid date (Row 1)",
+          "format": true
+        },
+        {
+          "path": "blockers[0].status",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Status",
+          "message": "Status has an invalid choice (Row 1)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "blocker texts over 200",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [
+          {
+            "blocker": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "owner": "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+          }
+        ],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 3,
+      "formatCount": 3,
+      "bySection": {
+        "Blockers": 3
+      },
+      "issues": [
+        {
+          "path": "blockers[0].blocker",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Blocker",
+          "message": "Blocker is too long (Row 1)",
+          "format": true
+        },
+        {
+          "path": "blockers[0].owner",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Owner",
+          "message": "Owner is too long (Row 1)",
+          "format": true
+        },
+        {
+          "path": "blockers[0].notes",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Notes",
+          "message": "Notes is too long (Row 1)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "twenty-one blockers",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          }
+        ],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Blockers": 1
+      },
+      "issues": [
+        {
+          "path": "blockers",
+          "section": "Blockers",
+          "label": "Blockers",
+          "message": "Blockers: at most 20 rows",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "twenty blockers are allowed",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          },
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "n"
+          }
+        ],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "a null blocker row",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [
+          null
+        ],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 5,
+      "formatCount": 0,
+      "bySection": {
+        "Blockers": 5
+      },
+      "issues": [
+        {
+          "path": "blockers[0].blocker",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Blocker",
+          "message": "Blocker is required (Blockers, Row 1)",
+          "format": false
+        },
+        {
+          "path": "blockers[0].owner",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Owner",
+          "message": "Owner is required (Blockers, Row 1)",
+          "format": false
+        },
+        {
+          "path": "blockers[0].raisedOn",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Raised on",
+          "message": "Raised on is required (Blockers, Row 1)",
+          "format": false
+        },
+        {
+          "path": "blockers[0].status",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Status",
+          "message": "Status is required (Blockers, Row 1)",
+          "format": false
+        },
+        {
+          "path": "blockers[0].notes",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Notes",
+          "message": "Notes is required (Blockers, Row 1)",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "twelve plan items are allowed",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "item 0",
+          "item 1",
+          "item 2",
+          "item 3",
+          "item 4",
+          "item 5",
+          "item 6",
+          "item 7",
+          "item 8",
+          "item 9",
+          "item 10",
+          "item 11"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "thirteen plan items",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "item 0",
+          "item 1",
+          "item 2",
+          "item 3",
+          "item 4",
+          "item 5",
+          "item 6",
+          "item 7",
+          "item 8",
+          "item 9",
+          "item 10",
+          "item 11",
+          "item 12"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Plan for tomorrow": 1
+      },
+      "issues": [
+        {
+          "path": "plan",
+          "section": "Plan for tomorrow",
+          "label": "Plan for tomorrow",
+          "message": "Plan for tomorrow: at most 12 items",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "a plan item of 500 and of 501 characters",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+          "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Plan for tomorrow": 1
+      },
+      "issues": [
+        {
+          "path": "plan[1]",
+          "section": "Plan for tomorrow",
+          "label": "Plan for tomorrow",
+          "message": "Plan for tomorrow item 2 is too long (max 500 characters)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "only blank plan items",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "",
+          "   ",
+          null
+        ]
+      },
+      "total": 1,
+      "formatCount": 0,
+      "bySection": {
+        "Plan for tomorrow": 1
+      },
+      "issues": [
+        {
+          "path": "plan",
+          "section": "Plan for tomorrow",
+          "label": "Plan for tomorrow",
+          "message": "Plan for tomorrow: add at least one item",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "blank plan items between real ones do not shift the index",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "",
+          "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+          "  ",
+          "ok"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Plan for tomorrow": 1
+      },
+      "issues": [
+        {
+          "path": "plan[0]",
+          "section": "Plan for tomorrow",
+          "label": "Plan for tomorrow",
+          "message": "Plan for tomorrow item 1 is too long (max 500 characters)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "summary of 4000 and 4001 characters",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+        "scope": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+        "devSummary": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd  ",
+        "qaSummary": " qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 2,
+      "formatCount": 2,
+      "bySection": {
+        "Summary": 2
+      },
+      "issues": [
+        {
+          "path": "summaryBlock.scope",
+          "section": "Summary",
+          "label": "Scope",
+          "message": "Scope is too long (max 4000 characters)",
+          "format": true
+        },
+        {
+          "path": "summaryBlock.qaSummary",
+          "section": "Summary",
+          "label": "QA Summary",
+          "message": "QA Summary is too long (max 4000 characters)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "short fields over 200",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "reviewedBy": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 2,
+      "formatCount": 2,
+      "bySection": {
+        "Details": 2
+      },
+      "issues": [
+        {
+          "path": "details.preparedBy",
+          "section": "Details",
+          "label": "Prepared by",
+          "message": "Prepared by is too long (max 200 characters)",
+          "format": true
+        },
+        {
+          "path": "details.reviewedBy",
+          "section": "Details",
+          "label": "Reviewed by",
+          "message": "Reviewed by is too long (max 200 characters)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "a NUL character is refused everywhere text is stored",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "x\u0000",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "a\u0000b",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "m\u0000",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "\u0000"
+        },
+        "blockers": [
+          {
+            "blocker": "Env down",
+            "owner": "Ops",
+            "raisedOn": "2026-11-25",
+            "status": "In progress",
+            "notes": "\u0000"
+          }
+        ],
+        "plan": [
+          "p\u0000"
+        ]
+      },
+      "total": 4,
+      "formatCount": 2,
+      "bySection": {
+        "Summary": 1,
+        "Test execution": 1,
+        "Defects raised today": 1,
+        "Blockers": 1
+      },
+      "issues": [
+        {
+          "path": "summaryBlock.summary",
+          "section": "Summary",
+          "label": "Summary",
+          "message": "Summary contains an invalid character",
+          "format": true
+        },
+        {
+          "path": "tests[0].module",
+          "section": "Test execution",
+          "label": "Test execution / Row 1 / Module",
+          "message": "Module contains an invalid character (Row 1)",
+          "format": true
+        },
+        {
+          "path": "defects[0].comments",
+          "section": "Defects raised today",
+          "label": "Defects raised today / Count / Comments",
+          "message": "Comments is required (Defects raised today, Count)",
+          "format": false
+        },
+        {
+          "path": "blockers[0].notes",
+          "section": "Blockers",
+          "label": "Blockers / Row 1 / Notes",
+          "message": "Notes is required (Blockers, Row 1)",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "markup is only text",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "<img src=x onerror=1>",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "<script>alert(1)</script> & <b>x</b>",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 0,
+      "formatCount": 0,
+      "bySection": {},
+      "issues": []
+    },
+    {
+      "name": "Java trim: control characters are trimmed, a non-breaking space is not",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "\u0001\u001f",
+        "reviewedBy": " ",
+        "status": "Green",
+        "summary": "\t\n ",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 2,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 1,
+        "Summary": 1
+      },
+      "issues": [
+        {
+          "path": "details.preparedBy",
+          "section": "Details",
+          "label": "Prepared by",
+          "message": "Prepared by is required",
+          "format": false
+        },
+        {
+          "path": "summaryBlock.summary",
+          "section": "Summary",
+          "label": "Summary",
+          "message": "Summary is required",
+          "format": false
+        }
+      ]
+    },
+    {
+      "name": "emoji count as two characters each (UTF-16)",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "reviewedBy": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 1,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.reviewedBy",
+          "section": "Details",
+          "label": "Reviewed by",
+          "message": "Reviewed by is too long (max 200 characters)",
+          "format": true
+        }
+      ]
+    },
+    {
+      "name": "no project",
+      "body": {
+        "projectId": null,
+        "sprint": "3",
+        "sprintStart": "2026-11-02",
+        "sprintEnd": "2026-11-27",
+        "date": "2026-11-26",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.project",
+          "section": "Details",
+          "label": "Project",
+          "message": "Project is required",
+          "format": false
+        }
+      ]
+    }
+  ]
+}

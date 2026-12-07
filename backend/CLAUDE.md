@@ -265,6 +265,111 @@ a duplicate.
   `mvn test -Dtest=AiEvaluationHarness -DfailIfNoSpecifiedTests=false` with `AI_EVAL_BASE_URL` and
   `AI_EVAL_<ROLE>=email:password` env vars set — see `docs/ai-assistant/operations.md`.
 
+## Status Report POC and the Project Status integration (Stories 1-4, integration Steps 1-3)
+
+Background (Stories 1-3, `statusreport/` package): one user per project, the Status Report POC, files that project's status reports.
+Stored in `project.status_report_poc_id` and `status_report_poc_version` (V119; the entity maps both READ-ONLY, only `PocWriter` writes them, by
+one compare-and-increment UPDATE, with an audit row and an in-app notice sent AFTER_COMMIT by `PocNotifier`). Only the project's own PM (role PM) may
+set, replace or clear it. The POC clears itself through `PocAutoClearer` (allocation removed/ended, user deactivated/deleted, project closed) from the
+hooks in `AllocationService`, `UserService` and `ProjectService`, and through `PocValiditySweep` (daily 00:05 in the business zone plus a startup
+catch-up; `app.status-report-poc.sweep.enabled`, default TRUE, env `APP_STATUS_REPORT_POC_SWEEP_ENABLED=false` switches both off for a run).
+
+**Two rules, in `PocValidity` (one place; never re-implement them)**
+- RETENTION (`failure`, used by the sweep and the hooks): user not deleted, ACTIVE, allocated TODAY on that project through ANY row
+  (`AllocationRepository.ALLOCATED_ON`, business day from `BusinessClock`), project ACTIVE or ON_HOLD.
+- FILING (`isFilingValid`): retention AND the project is ACTIVE. An ON_HOLD project keeps its POC but nobody files.
+- Anything that reads a stored POC must apply the rule ON READ: between midnight and the 00:05 sweep, or after downtime, a stored POC may no longer qualify.
+
+**Story 4 (Sync side)**
+- `/api/auth/me`, login and change-password carry `capabilities.pocProjectIds` and `statusReportMenuVisible` (`PocCapabilityService`, computed fresh,
+  never cached) and `statusAppConfigured` (`integration/StatusAppSettings`: an address AND a secret of 32+ characters). `statusReportMenuVisible` is a
+  PURE POC rule and must stay one: flag off = today's per-role rule (Admin, PM, Employee yes; Super Admin no), flag on = "is a valid filing POC", any role.
+- Flag: `app.status-report-poc.enforced` = env `STATUS_REPORT_POC_ENFORCED`, default false, one bean `StatusReportPocProperties`. It is read PER
+  PROCESS (no table): another backend on the same shared database will not see it, so turn it on only in an agreed environment.
+- Admin list `GET /api/admin/status-report-poc/missing` (Admin and Super Admin, read-only) and "Remind PMs" (`POST .../remind-pms`, Admin only, uses the
+  table of `backend/db-proposed/V120__status_report_poc_nudge.sql`; V120 is PROPOSED, not applied: without the table the endpoint answers 503).
+
+**Integration with Project Status (the separate Node app in `status-app/`; package `integration/`)**
+- Everything is OFF while `app.integration.status-app.url` / `.secret` (env `STATUS_APP_URL`, `STATUS_APP_SSO_SECRET`, secret 32+ characters, the same
+  value as the status-app's `SSO_SHARED_SECRET`) are empty: key endpoints answer 401, launch answers `{configured:false}`, the menu section is hidden.
+- `StatusAppKeyFilter` authenticates the status-app's SERVER by `X-Integration-Key` as `ROLE_STATUS_APP`, on EXACT paths only (`PATHS`: no prefix, no
+  trailing slash, no case folding; a `;` suffix is refused by the firewall). `SecurityConfig` has one `hasRole("STATUS_APP")` line per such path.
+  `/users` and `/projects` are `permitAll` in the chain and check the key INSIDE the controller (`requireKey`); never remove that call.
+- `GET /api/integration/status-app/holidays` and `.../poc-eligibility?employeeCode=&email=&projectCode=`. The eligibility answer is exactly
+  `{allowed, reason, enforced}`, 200 for every outcome, `Cache-Control: no-store`, no names/emails/ids, nothing logged. Reasons: OK, NOT_POC, NO_POC,
+  PROJECT_NOT_ACTIVE, USER_INACTIVE, NOT_ALLOCATED, UNKNOWN_USER, UNKNOWN_PROJECT, IDENTITY_MISMATCH. It always applies `isFilingValid`, whatever the flag
+  says; `enforced` only reports Sync's flag (Sync owns it). The project is found by `project.code` ignoring case (the status-app's `sync_code` IS this
+  field); the person by employee code first, then lower-cased email (a live account beats a soft-deleted one).
+- `GET /api/integration/status-app/launch?module=` (a signed-in person, single-use 60 s token): `status` = FILING (allowed exactly when
+  `statusReportMenuVisible`), `review` = PM, Admin, Super Admin (flag-independent), `workspace` = Employee and Super Admin (the checkpoint's per-role
+  rule, flag-independent); anything else 400, a refused role 403. The token's `module` is `status` (filing, review) or `workspace`; a separate `intent`
+  claim (`filing`/`review`/`workspace`) is for the status-app to read later.
+- Gotchas: `employee_code` is table-wide UNIQUE (V2) although `UserService` pre-checks only non-deleted rows (reusing a deleted user's code would hit a
+  unique violation); the EMAIL unique index is partial (V23). The `@WebMvcTest` integration tests build MockMvc BY HAND with only the real
+  `springSecurityFilterChain`; keep that pattern.
+- Tests: `PocItDatabase` + `StatusReportPocDbTest` (68 tests) run only when `POC_IT_DB_URL` (+ `_USER`, `_PASSWORD`) names a localhost `*_test` database; they are
+  skipped otherwise and are never run against the shared database. Everything else runs offline with `mvnw.cmd -o -B test`.
+
+## Native Status Report (Daily Report, package `statusreport/daily`; built P1-P5, 2026-11-26/27) — SUPERSEDES the "Project Status integration" parts above
+
+Direction change (2026-11-26): the status-app bring-over (Steps 5b-9) is CANCELLED. Filing, review and excuses are native in Sync. The `integration/` package, the
+launch endpoint and V120's table stay in the code but DORMANT (see EPIC-NOTES.md section 17 for what could be removed later and the risks). Phase 1 = the Daily report only.
+
+**Tables (V121, `backend/db-proposed/V121__status_report_daily.sql`, PROPOSED, not applied; V120 also still proposed). Plain JDBC, no JPA entity.**
+- `status_report` (one row per report: project, owner, state DRAFT/SUBMITTED/APPROVED/SENT_BACK, `period_date`, the Details/Summary/Defects columns, `content_hash`,
+  `submitted_at`, `decided_at`, `decided_by`, `review_comment`, `superseded_at`, `version`). V121 created `uq_status_report_live_day` (one live report per project per
+  day); **V122 (APPLIED to the shared Neon DB 2026-12-01 16:58 UTC via `mvn flyway:migrate`; file now in `db/migration`, do NOT edit it: Flyway checksums it, and its header still says "PROPOSED"; rollback = `db-proposed/ROLLBACK_V122__status_report_period_start.sql`, valid only before any WEEKLY row exists) replaces it** with `uq_status_report_live_period` on `(project_id, report_type, period_start)`
+  WHERE `superseded_at IS NULL AND period_start IS NOT NULL`, adds `period_start` (DAILY = the day; WEEKLY = Monday, with `period_date` = the Friday) and a CHECK on
+  `report_type` (DAILY | WEEKLY). Daily/weekly isolation is done in CODE: every Daily query in `JdbcStatusReportStore` filters `report_type = 'DAILY'` and both writes set
+  `period_start`; the Admin page (`statusreport/admin`) takes `?type=daily|weekly` and `AdminStatusReportRepository.base(type)` scopes every query. **Weekly submission is
+  BUILT (2026-12-01, uncommitted)**: `Weekly*` classes in `statusreport/daily` (`/api/status-reports/weekly`), decided rules and settings in
+  `docs/follow-ups/status-report-weekly-submission-plan.md` ("What was built"). Keys: `app.status-reports.weekly.owed-from` (default 2026-12-07: set it to the real go-live
+  Monday; the old `.back-weeks` limit is REMOVED, no limit now), `.reminders.enabled` (false), `.reminders.friday-at` / `.monday-at`. A Daily id is "not found" through the weekly service and the reverse
+  (`StoredReport.reportType`). `owner_id` never changes. A draft may be half-filled; the full required-field list lives in the Java validator.
+- `status_report_test_row`, `status_report_blocker`, `status_report_plan_item` (child rows, ON DELETE CASCADE), `status_report_event` (audit: SUPERSEDE, APPROVE,
+  SEND_BACK, EXCUSE ...; `capacity` = `pm`, or `admin_override` on EXCUSE and on rows written before the read-only story), `status_report_excuse` (PK project + day; Admin / Super Admin only; reason required).
+- Without V121 every Status Report endpoint answers a clear 503 (`StatusReportStore.requireSchema`); nothing else breaks. Apply V121 BEFORE the backend that uses it.
+
+**Endpoints**
+- Filing (`StatusReportController`, `/api/status-reports`): `GET /board` (a calendar strip per project the caller is the filing POC of), `GET ?projectId=&q=`, `GET /{id}`,
+  `POST /rules-check`, `POST` (create), `PUT /{id}` (needs `expectedVersion`), `DELETE /{id}` (draft / sent back only), `POST /{id}/copy`, `POST /{id}/submit`.
+- Review (`StatusReportReviewController`): `GET /review?state=&projectId=&q=`, `POST /{id}/approve`, `POST /{id}/send-back` (both need `expectedVersion`; send-back needs a comment,
+  trimmed, max 1000 chars: 422 `COMMENT_REQUIRED` / `COMMENT_TOO_LONG` / `COMMENT_INVALID`).
+- Excuses (`StatusReportExcuseController`, Admin + Super Admin only): `GET/POST/DELETE /api/admin/status-report-excuses` (`?projectId=`, body `{projectId,date,reason}`;
+  422 `FUTURE_DATE` / `OUTSIDE_WINDOW` / `REASON_REQUIRED`, 409 `ALREADY_EXCUSED`).
+- Error shape (`StatusReportErrors`): `{error, reason, issues?, rules?, existingReportId?}`. 403 comes first, then 422 (validation), 409 (version, state, superseded, day rules).
+- `/api/auth/me` carries `capabilities.statusReviewVisible` (`AuthController.reviewVisible`: an active Admin / Super Admin, a PM with a project of ANY status, or anyone who leads a
+  project of any status): the SAME scope as the queue, so the menu and the server agree. `decidedByName` on a report is the reviewer's current full name.
+
+**Policy (`StatusReportPolicy`; one place, never re-implement)**
+- Create / edit / save / copy / submit / delete: only the project's VALID FILING POC (`isFilingPoc`: stored POC AND `PocValidity.isFilingValid` today). Edit and submit ALSO need the caller to
+  be the report's OWNER, so after a POC change the old POC's draft is read-only (`NOT_POC` / `NOT_OWNER`) and the new POC files the day again.
+- Read (`canRead`): owner, the filing POC, the project's PM (`pm_id`), Admin / Super Admin (read-only), the project's Team Lead.
+- Decide (`canDecide(user, project)`, THE one rule; read-only story 2026-12-02): ONLY the project's active PM (`project.pm_id`, ANY system role, that project only); Admin and Super Admin are read-only unless they are that PM (403 otherwise, 404 for an unknown id); NEVER the owner; a Team Lead reads only (change `canDecide` when a TL review flow exists). Weekly filing has NO Admin override and NO back-weeks limit. A decision does NOT depend on POC
+  validity, so a pending report survives a POC change and is still approvable. Review scope (`StatusReportReviewService.scope`): null = all (Admin / SA); a PM's projects plus a lead's
+  projects; an empty scope is 403. Queue rows carry `canDecide`.
+- Orphan superseding: a Draft / Sent-back report left by a previous POC does not hold its day. When the current POC saves that day, the orphan is SUPERSEDED (`superseded_at`, event
+  `SUPERSEDE`), never deleted, keeps its original owner and stays readable; a superseded report cannot be edited, submitted or decided (409 `SUPERSEDED`).
+- Notices (`StatusReportNotifier`, in-app only, AFTER_COMMIT, failures swallowed): SUBMITTED goes to the project's active PM (`pm_id`, any role, not the actor); with none (no PM, inactive, or the PM submitted it) every active Admin / Super Admin gets the INFORMATIONAL `STATUS_REPORT_NO_PM` notice (assign a PM, link `/admin/projects`, no decide link; the report stays Pending),
+  never to a Team Lead, link `/report-review?report=ID`; APPROVED / SENT_BACK go to the owner (comment included), link `/status-report?report=ID`.
+
+**Rules of the day (`DailyReportRules`, `DailyReportCalendar`, `ReportingWindow`)** — all dates from `BusinessClock`, never the JVM or database clock. Codes: `future`, `outside_window`, `weekend`,
+`holiday`, `duplicate`. There is NO "earlier days first" rule: the POC may file and submit any owed working day in any order; days nobody has filed still show as missed on the calendar (information only, nothing is blocked). First day owed = the LATER of the project start and the cutover.
+- CUTOVER CONFIG: `app.status-report.cutover-date` (env `APP_STATUS_REPORT_CUTOVER_DATE`, ISO `yyyy-MM-dd`, unset by default = nothing owed retroactively). An invalid value FAILS at startup. Read per process.
+- Excuses: an Admin / Super Admin excuses a missed day (for example while a project was On Hold: nobody files while it is not ACTIVE) with a required reason; an excused day stops counting as missing (it shows as Excused and leaves the "Next report needed" list; it never blocked filing a later day).
+
+**Shared validator cases**: `backend/src/test/resources/statusreport/daily-validator-cases.json` is read by BOTH `DailyReportValidatorSharedCasesTest` (Java) and
+`frontend/src/lib/statusReport/dailyValidator.test.ts` (the front end's copy of the validator). Change a rule in one validator and you must change the other and regenerate the cases; both suites then agree.
+
+**Tests**: everything above runs offline (`mvnw.cmd -o -B test`; in-memory `InMemoryStatusReportStore`, `StatusReportWorld`). `StatusReportDbTest` and `StatusReportReviewDbTest` need a local `*_test` database (V121 applied) and are skipped otherwise.
+
+### V120 and V121 PROMOTED to db/migration (2026-11-27, on the user's explicit instruction; supersedes every "PROPOSED" / "db-proposed" statement above about them)
+- `V120__status_report_poc_nudge.sql` and `V121__status_report_daily.sql` were copied UNCHANGED into `src/main/resources/db/migration/` (verified byte-identical with `cmp`), and the two copies in `db-proposed/` were deleted. Never edit them. Their header comments still say "PROPOSED, not applied" and stay that way (like V119's first line).
+- Both only CREATE new tables, indexes and constraints (V120: `status_report_poc_nudge`; V121: `status_report`, `status_report_test_row`, `status_report_blocker`, `status_report_plan_item`, `status_report_event`, `status_report_excuse`, 6 indexes). No ALTER of an existing table, no data change, no seed row, no extension or function. They only REFERENCE `project` and `app_user`.
+- They are applied to a database by Flyway when a backend with them in its jar starts (`validate-on-migrate` is TRUE in `application.yml`; the older note above saying false is out of date). BEFORE the first start against the shared database run the `flyway_schema_history` query above: V121 must sit above the database's top version, or Flyway skips or rejects it.
+- `PocItDatabase` adds V120 / V121 from `db-proposed` ONLY while `db/migration` has none, so it now takes them from `db/migration` and cannot produce a duplicate version.
+- `make-filtered-migrations.ps1` WITHOUT `-IncludeProposed` now copies V120 and V121 with the rest of `db/migration`. WITH `-IncludeProposed` it refuses ("expected exactly V120 and V121 in db-proposed"), by design: do not use that switch any more.
+
 ## Seed super admin credentials (local dev only)
 email: superadmin@nforceone.com
 password: ChangeMe123!   ← change on first login

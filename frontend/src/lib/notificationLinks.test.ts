@@ -77,17 +77,24 @@ describe('markReadOnOpen', () => {
 describe('canOpenNotificationLink', () => {
   // CHANGED on purpose (Status Report POC, Story 4 prep): this used to read "a PM gets a link only for the three clarification types".
   // A PM now also gets a link for the three allow-listed Status Report POC / PM-assignment types, and for nothing else.
-  it('a PM gets a link for the three clarification types and the three allow-listed Status Report POC types', () => {
+  // CHANGED again on purpose (Status Report, Phase 2): the three native Status Report types are added (see the next test).
+  it('a PM gets a link for the three clarification types, the four allow-listed Status Report POC types and the three Status Report review types', () => {
     for (const type of CLARIFICATION_NOTIFICATION_TYPES) {
       expect(canOpenNotificationLink('pm', type)).toBe(true);
     }
-    for (const type of ['STATUS_REPORT_POC_AUTO_CLEARED', 'PROJECT_PM_ASSIGNED', 'STATUS_REPORT_POC_REMOVED']) {
+    for (const type of ['STATUS_REPORT_POC_AUTO_CLEARED', 'PROJECT_PM_ASSIGNED', 'STATUS_REPORT_POC_REMOVED', 'STATUS_REPORT_POC_NUDGE',
+      'STATUS_REPORT_SUBMITTED', 'STATUS_REPORT_APPROVED', 'STATUS_REPORT_SENT_BACK', 'STATUS_REPORT_ESCALATED']) {
       expect(canOpenNotificationLink('pm', type), type).toBe(true);
     }
   });
 
-  it('the PM allow-list is exactly those three types and no other POC type sneaks in', () => {
-    expect([...PM_OPENABLE_LINK_TYPES].sort()).toEqual(['PROJECT_PM_ASSIGNED', 'STATUS_REPORT_POC_AUTO_CLEARED', 'STATUS_REPORT_POC_REMOVED']);
+  // CHANGED on purpose (Story 4, Remind PMs): the allow-list was exactly three types; the reminder notice links to the project's
+  // settings page, which a PM could not open from the notification without this fourth entry.
+  // CHANGED on purpose (Status Report, Phase 2): the list was exactly four types; a PM reviewer must reach the report that awaits
+  // approval, and a PM who is also a project's POC must reach a report that was approved or sent back. Now exactly seven.
+  it('the PM allow-list is exactly those eight types and no other POC type sneaks in', () => {
+    expect([...PM_OPENABLE_LINK_TYPES].sort()).toEqual(['PROJECT_PM_ASSIGNED', 'STATUS_REPORT_APPROVED', 'STATUS_REPORT_ESCALATED', 'STATUS_REPORT_POC_AUTO_CLEARED',
+      'STATUS_REPORT_POC_NUDGE', 'STATUS_REPORT_POC_REMOVED', 'STATUS_REPORT_SENT_BACK', 'STATUS_REPORT_SUBMITTED']);
     expect(canOpenNotificationLink('pm', 'STATUS_REPORT_POC_ASSIGNED')).toBe(false);   // "you are the POC": informational for a PM
   });
 
@@ -97,6 +104,25 @@ describe('canOpenNotificationLink', () => {
     expect(resolveRelatedPageHref('pm', notice('PROJECT_PM_ASSIGNED', '/projects/7/settings'))).toBe('/projects/7/settings');
     expect(resolveRelatedPageHref('pm', notice('STATUS_REPORT_POC_REMOVED', null))).toBeNull();
     expect(resolveRelatedPageHref('employee', notice('STATUS_REPORT_POC_REMOVED', null))).toBeNull();   // non-PM recipients get link null
+  });
+
+  it('a PM reviewer follows the submit link, a PM who is the POC follows the approved / sent-back link, and anyone else keeps theirs', () => {
+    const notice = (type: string, link: string | null) => ({ id: 4, type, link, read: false });
+    expect(resolveRelatedPageHref('pm', notice('STATUS_REPORT_SUBMITTED', '/report-review?report=55'))).toBe('/report-review?report=55');
+    expect(resolveRelatedPageHref('pm', notice('STATUS_REPORT_SENT_BACK', '/status-report?report=56'))).toBe('/status-report?report=56');
+    expect(resolveRelatedPageHref('pm', notice('STATUS_REPORT_APPROVED', null))).toBeNull();            // no server link: no button
+    expect(resolveRelatedPageHref('admin', notice('STATUS_REPORT_SUBMITTED', '/report-review?report=55'))).toBe('/report-review?report=55');
+    expect(resolveRelatedPageHref('employee', notice('STATUS_REPORT_SENT_BACK', '/status-report?report=56'))).toBe('/status-report?report=56');
+  });
+
+  it('P5: the submitted notice opens the report for every role that receives it (PM, Admin, Super Admin), and a Team Lead is given no dead link', () => {
+    const link = '/report-review?report=55';
+    const notice = (l: string | null) => ({ id: 9, type: 'STATUS_REPORT_SUBMITTED', link: l, read: false });
+    for (const role of ['pm', 'admin', 'superadmin']) expect(resolveRelatedPageHref(role, notice(link))).toBe(link);
+    // The server never sends this notice to a Team Lead (employee role): there is no row, so no button. Were a row without a link to
+    // exist, the button stays hidden too (nothing is built client-side for this type).
+    expect(resolveRelatedPageHref('employee', notice(null))).toBeNull();
+    expect(resolveRelatedPageHref(undefined, notice(null))).toBeNull();
   });
 
   it('every other PM notification stays informational (no link)', () => {

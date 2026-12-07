@@ -45,7 +45,13 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Query(value = "SELECT id FROM project WHERE status_report_poc_id IS NOT NULL ORDER BY id", nativeQuery = true)
     List<Long> findProjectIdsWithPoc();
 
+    /** The Admin POC-coverage list: projects in any of the given statuses, by name. Lazy PM is read inside the caller's transaction. */
+    List<Project> findByStatusInOrderByNameAsc(java.util.Collection<Project.Status> statuses);
+
     boolean existsByCode(String code);
+
+    /** Case-insensitive lookup by Sync project code (the status-app's sync_code is this same field). A list: the code is unique only by exact text. */
+    List<Project> findByCodeIgnoreCase(String code);
 
     /** Uniqueness check for an edit — excludes the project being edited from the clash test. */
     boolean existsByCodeAndIdNot(String code, Long id);

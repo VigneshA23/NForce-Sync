@@ -52,6 +52,14 @@ public class BusinessRuleConfig {
     @Column(name = "escalation_sla_hours", nullable = false)
     private Integer escalationSlaHours;
 
+    /**
+     * How many hours a submitted Status Report may wait for its Team Lead before it is escalated to the Project Manager (V123, default
+     * 48). Separate from {@link #escalationSlaHours} (EOD), so changing one never changes the other. Read by the hourly
+     * StatusReportEscalationScheduler straight from this row.
+     */
+    @Column(name = "status_report_escalation_sla_hours", nullable = false)
+    private Integer statusReportEscalationSlaHours;
+
     // Account Lockout policy — how many consecutive failed sign-ins lock an account, and for how
     // long. Read per attempt by AccountLockoutService, so a change here takes effect immediately.
     @Column(name = "lockout_attempt_threshold", nullable = false)

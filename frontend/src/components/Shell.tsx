@@ -26,6 +26,7 @@ import { useEodInboxCount } from '../api/eodClarification';
 import { resolveBlockersDateFilter } from '../lib/pmBlockersDateFilter';
 import { todayISO } from '../lib/date';
 import { AssistantLauncher } from './aiAssistant/AssistantLauncher';
+import { SessionRefresher } from './SessionRefresher';
 
 // ─── Workspace search (top nav) ────────────────────────────────────────────────
 // Pattern mirrors OneHR's global search: nav items filtered client-side (instant),
@@ -1264,6 +1265,7 @@ export function Shell() {
       </div>
 
       <AssistantLauncher />
+      <SessionRefresher />
     </div>
   );
 }

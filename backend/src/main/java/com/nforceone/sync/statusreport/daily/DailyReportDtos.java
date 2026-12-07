@@ -1,0 +1,73 @@
+package com.nforceone.sync.statusreport.daily;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+/** What the Status Report endpoints answer. Plain data; the page renders every text field as plain text. */
+public final class DailyReportDtos {
+
+    private DailyReportDtos() {}
+
+    /** One project's calendar strip and the days that still block the next report. */
+    public record ProjectStrip(long projectId, String projectName, boolean canFile, LocalDate reportingFrom,
+                               List<DailyReportCalendar.Day> days, List<DailyReportCalendar.MissingDay> missing, LocalDate nextRequired) {}
+
+    /** GET /board: today (business day), a strip per project the caller is the filing POC of, and the caller's own counters. */
+    public record Board(LocalDate today, boolean workingDay, List<ProjectStrip> projects, Map<String, Integer> counts) {}
+
+    /**
+     * A report in the list. {@code stage} is the word the person sees: DRAFT, PENDING_TL, PENDING_PM (the Team Lead filed it, so the PM
+     * decides), ESCALATED_PM, APPROVED or REJECTED. {@code approverName} is who must decide a pending report, {@code decidedByName} who
+     * approved or rejected it, and {@code reviewComment} the full comment of a rejection.
+     */
+    public record ReportRow(long id, long projectId, String projectName, long ownerId, String ownerName, boolean ownedByMe, String state,
+                            LocalDate periodDate, String title, Instant updatedAt, boolean editable,
+                            String stage, String approverName, String decidedByName, String reviewComment) {}
+
+    /**
+     * One report. {@code editable} is true only for the owner who is still the filing POC, on a live Draft / Sent-back report;
+     * otherwise {@code readOnlyReason} says why: LOCKED (pending or approved), NOT_POC (the owner is no longer the project's
+     * filing POC), NOT_OWNER, SUPERSEDED.
+     */
+    public record Report(long id, long projectId, String projectName, long ownerId, String ownerName, boolean ownedByMe, String state,
+                         String title, int version, boolean superseded, boolean editable, String readOnlyReason, DailyReportBody body,
+                         String reviewComment, Instant submittedAt, Instant decidedAt, String decidedByName, String businessZone, Instant updatedAt,
+                         String stage, String approverName) {}
+
+    /** A row of the reviewers' queue. {@code canDecide} is false for a Team Lead (read-only), for the owner and for anyone not allowed to decide. */
+    public record ReviewRow(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
+                            String title, Instant updatedAt, boolean canDecide, String reportType, LocalDate periodStart) {
+
+        /** A Daily row (the original shape): the type is DAILY and the period starts on its day. */
+        public ReviewRow(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
+                         String title, Instant updatedAt, boolean canDecide) {
+            this(id, projectId, projectName, ownerId, ownerName, state, periodDate, title, updatedAt, canDecide, "DAILY", periodDate);
+        }
+    }
+
+    /** The reviewer's body for approve / send back: the version they read, and (send back only) the required comment. */
+    public record DecisionRequest(Long expectedVersion, String comment) {}
+
+    public record ExcuseRequest(Long projectId, String date, String reason) {}
+
+    public record Excuse(LocalDate date, String reason, long excusedBy, String excusedByName, Instant createdAt) {}
+
+    public record SaveResult(long id, int version, List<DailyReportIssue> issues) {}
+
+    public record RulesCheck(boolean ok, List<DailyReportRules.RuleIssue> issues, LocalDate today) {}
+
+    /** A report as an Excel file: the name to save it as and its bytes. */
+    public record ExcelFile(String filename, byte[] bytes) {}
+
+    /** One sprint of a project's sprint plan. */
+    public record Sprint(int number, LocalDate startDate, LocalDate endDate) {}
+
+    /**
+     * GET /context: what the form fills in by itself for a project the caller files for. {@code preparedBy} is the caller,
+     * {@code reviewedBy} the person who will review it (the Team Lead, or the PM when the caller is the Team Lead); both are
+     * read-only on the form and set again by the server on every save. {@code sprints} is the project's sprint plan.
+     */
+    public record Context(long projectId, String projectName, String preparedBy, String reviewedBy, List<Sprint> sprints) {}
+}

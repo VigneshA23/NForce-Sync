@@ -15,6 +15,7 @@ import com.nforceone.sync.project.dto.CreateProjectRequest;
 import com.nforceone.sync.project.dto.UpdateProjectRequest;
 import com.nforceone.sync.org.ProjectTypeRepository;
 import com.nforceone.sync.approval2.EodProjectApprovalRepository;
+import com.nforceone.sync.statusreport.dto.MissingPocProjectDto;
 import com.nforceone.sync.statusreport.dto.MyPocProjectDto;
 import com.nforceone.sync.statusreport.dto.PocCandidateDto;
 import com.nforceone.sync.notification.NotificationRepository;
@@ -169,6 +170,27 @@ class StatusReportPocDbTest {
             return new PocValiditySweep(p, c, bc, tx);
         }
 
+        @Bean StatusReportPocProperties statusReportPocProperties() {
+            return new StatusReportPocProperties();          // enforcement off, as by default
+        }
+
+        @Bean PocCapabilityService pocCapabilityService(ProjectRepository p, PocValidity v, StatusReportPocProperties props) {
+            return new PocCapabilityService(p, v, props);
+        }
+
+        @Bean PocEligibilityService pocEligibilityService(ProjectRepository p, AppUserRepository u, PocValidity v, StatusReportPocProperties props) {
+            return new PocEligibilityService(p, u, v, props);
+        }
+
+        @Bean StatusReportPocAdminService statusReportPocAdminService(ProjectRepository p, AppUserRepository u, PocValidity v) {
+            return new StatusReportPocAdminService(p, u, v);
+        }
+
+        @Bean StatusReportPocNudgeService statusReportPocNudgeService(StatusReportPocAdminService a, JdbcTemplate j,
+                                                                     NotificationService n, AppUserRepository u) {
+            return new StatusReportPocNudgeService(a, j, n, u);
+        }
+
         @Bean PocValidity pocValidity(AllocationRepository a, BusinessClock c) {
             return new PocValidity(a, c);
         }
@@ -212,6 +234,10 @@ class StatusReportPocDbTest {
     @Autowired AllocationService allocationService;
     @Autowired PocAutoClearer clearer;
     @Autowired PocValiditySweep sweep;
+    @Autowired PocCapabilityService capabilities;
+    @Autowired PocEligibilityService eligibility;
+    @Autowired StatusReportPocAdminService adminList;
+    @Autowired StatusReportPocNudgeService nudge;
 
     // ------------------------------------------------------------------------------------------------ fixtures
 
@@ -325,7 +351,10 @@ class StatusReportPocDbTest {
         long pmId = pm();
         long p = project(pmId, "ACTIVE");
         long e = employee("Soon Gone");
-        writer.change(p, 0, e, load(pmId), PocChangeReason.MANUAL);
+        // Set the POC with a direct UPDATE, not the writer: the writer's AFTER_COMMIT notifier would create a notification row
+        // for e (notification.user_id has no ON DELETE rule), and this test is about the project FK only. e is a fresh user
+        // with no allocations, notifications or audit rows, so nothing else references it.
+        jdbc.update("UPDATE project SET status_report_poc_id = ?, status_report_poc_version = 1 WHERE id = ?", e, p);
         assertEquals(e, poc(p));
         jdbc.update("DELETE FROM app_user WHERE id = ?", e);   // users are never hard-deleted by the app; this is only the FK safety net
         assertNull(poc(p));
@@ -1323,6 +1352,317 @@ class StatusReportPocDbTest {
             jdbc.update("DELETE FROM allocation WHERE project_id = ?", p);
             jdbc.execute("ALTER TABLE " + schema + ".allocation ADD CONSTRAINT allocation_no_overlap EXCLUDE USING gist ("
                     + "employee_id WITH =, project_id WITH =, daterange(effective_from, effective_to, '[]') WITH &&)");
+        }
+    }
+
+    // ============================================================ Story 4: pocProjectIds, the Admin list and Remind PMs
+
+    // ---- pocProjectIds (the FILING rule) against real data
+
+    @Test
+    void aPocOfSeveralProjectsGetsAllTheFilableOnes_anOnHoldOneIsKeptByRetentionButNotListed() {
+        long pmId = pm();
+        long e = employee("Multi POC");
+        long p1 = projectWithPoc(pmId, e);
+        long p2 = projectWithPoc(pmId, e);
+        long hold = projectWithPoc(pmId, e);
+        for (long p : new long[]{p1, p2, hold}) allocateRow(p, e, today().minusDays(30), null);
+        jdbc.update("UPDATE project SET status = 'ON_HOLD' WHERE id = ?", hold);
+
+        List<Long> ids = capabilities.pocProjectIds(load(e), today());
+
+        assertEquals(List.of(Math.min(p1, p2), Math.max(p1, p2)), ids, "ascending, and the On Hold project is not in it");
+        assertFalse(clearer.revalidate(hold, today()), "retention keeps an On Hold POC: the sweep does not clear it");
+        assertEquals(e, poc(hold));
+    }
+
+    @Test
+    void aNonPocGetsNothing() {
+        long e = employee("Not A POC");
+        assertEquals(List.of(), capabilities.pocProjectIds(load(e), today()));
+    }
+
+    @Test
+    void aStoredPocWhoseAllocationEndedYesterdayIsExcludedOnReadWhileTheRowStillNamesThem() {
+        long pmId = pm();
+        long e = employee("Ended Yesterday");
+        long p = projectWithPoc(pmId, e);
+        allocateRow(p, e, today().minusDays(30), today().minusDays(1));
+
+        assertEquals(List.of(), capabilities.pocProjectIds(load(e), today()));
+        assertEquals(e, poc(p), "reading never clears: the sweep or a hook does that");
+        assertEquals(1, version(p));
+    }
+
+    @Test
+    void theOldPocLosesTheProjectOnTheNextReadAfterTheReplaceAndTheNewOneGainsIt() {
+        long pmId = pm();
+        long oldPoc = employee("Old POC");
+        long newPoc = employee("New POC");
+        long p = projectWithPoc(pmId, oldPoc);
+        allocateRow(p, oldPoc, today().minusDays(30), null);
+        allocateRow(p, newPoc, today().minusDays(30), null);
+        assertEquals(List.of(p), capabilities.pocProjectIds(load(oldPoc), today()));
+
+        writer.change(p, 1, newPoc, load(pmId), PocChangeReason.MANUAL);
+
+        assertEquals(List.of(), capabilities.pocProjectIds(load(oldPoc), today()));
+        assertEquals(List.of(p), capabilities.pocProjectIds(load(newPoc), today()));
+    }
+
+    @Test
+    void aClosedProjectIsNeverInPocProjectIdsEvenWithAStoredPoc() {
+        long pmId = pm();
+        long e = employee("Closed Project POC");
+        long p = projectWithPoc(pmId, e);
+        allocateRow(p, e, today().minusDays(30), null);
+        jdbc.update("UPDATE project SET status = 'COMPLETED' WHERE id = ?", p);
+        assertEquals(List.of(), capabilities.pocProjectIds(load(e), today()));
+    }
+
+    // ---- the status-app's question: may this person file for this project (PocEligibilityService, real data)
+
+    String codeOfProject(long projectId) {
+        return jdbc.queryForObject("SELECT code FROM project WHERE id = ?", String.class, projectId);
+    }
+
+    String employeeCodeOf(long userId) {
+        return jdbc.queryForObject("SELECT employee_code FROM app_user WHERE id = ?", String.class, userId);
+    }
+
+    @Test
+    void theEligibilityAnswerAgreesWithPocProjectIdsOnRealData_andFollowsEveryRealChange() {
+        long pmId = pm();
+        long e = employee("Eligible POC");
+        long other = employee("Not The POC");
+        long p = projectWithPoc(pmId, e);
+        allocateRow(p, e, today().minusDays(30), null);
+        allocateRow(p, other, today().minusDays(30), null);
+        String code = codeOfProject(p);
+        String ec = employeeCodeOf(e);
+        String oldEmail = emailOf(e);
+
+        assertEquals(PocEligibilityService.Reason.OK, eligibility.check(ec, oldEmail, code).reason());
+        assertEquals(PocEligibilityService.Reason.OK, eligibility.check(ec, null, code.toLowerCase()).reason(), "the project code ignores case");
+        assertEquals(List.of(p), capabilities.pocProjectIds(load(e), today()), "the menu rule and the status-app rule agree");
+        assertEquals(PocEligibilityService.Reason.NOT_POC, eligibility.check(employeeCodeOf(other), null, code).reason());
+        assertEquals(PocEligibilityService.Reason.IDENTITY_MISMATCH, eligibility.check(ec, emailOf(other), code).reason());
+        assertEquals(PocEligibilityService.Reason.UNKNOWN_USER, eligibility.check("NF-00000000", null, code).reason());
+        assertEquals(PocEligibilityService.Reason.UNKNOWN_PROJECT, eligibility.check(ec, null, "NO-SUCH-PROJECT").reason());
+        assertFalse(eligibility.check(ec, null, code).enforced(), "the flag is off in this context");
+
+        // a renamed email in Sync: the code still finds the person, the old address alone no longer does
+        jdbc.update("UPDATE app_user SET email = ? WHERE id = ?", "renamed" + e + "@example.test", e);
+        assertEquals(PocEligibilityService.Reason.OK, eligibility.check(ec, oldEmail, code).reason());
+        assertEquals(PocEligibilityService.Reason.UNKNOWN_USER, eligibility.check(null, oldEmail, code).reason());
+
+        // On Hold: the POC is kept (retention) but nobody files
+        jdbc.update("UPDATE project SET status = 'ON_HOLD' WHERE id = ?", p);
+        assertEquals(PocEligibilityService.Reason.PROJECT_NOT_ACTIVE, eligibility.check(ec, null, code).reason());
+        assertEquals(List.of(), capabilities.pocProjectIds(load(e), today()));
+        assertEquals(e, poc(p), "reading never clears");
+        jdbc.update("UPDATE project SET status = 'ACTIVE' WHERE id = ?", p);
+        assertEquals(PocEligibilityService.Reason.OK, eligibility.check(ec, null, code).reason());
+
+        // deactivated and soft-deleted accounts are refused
+        jdbc.update("UPDATE app_user SET status = 'INACTIVE' WHERE id = ?", e);
+        assertEquals(PocEligibilityService.Reason.USER_INACTIVE, eligibility.check(ec, null, code).reason());
+        jdbc.update("UPDATE app_user SET status = 'ACTIVE', deleted_at = NOW() WHERE id = ?", e);
+        assertEquals(PocEligibilityService.Reason.USER_INACTIVE, eligibility.check(ec, null, code).reason());
+        assertEquals(e, poc(p), "reading never clears the stored POC");
+    }
+
+    @Test
+    void anAllocationThatEndedYesterdayIsNotAllocatedAndAProjectWithNoPocIsNoPoc() {
+        long pmId = pm();
+        long e = employee("Ended Yesterday Eligibility");
+        long p = projectWithPoc(pmId, e);
+        allocateRow(p, e, today().minusDays(30), today().minusDays(1));
+        assertEquals(PocEligibilityService.Reason.NOT_ALLOCATED, eligibility.check(employeeCodeOf(e), null, codeOfProject(p)).reason());
+        assertEquals(e, poc(p), "the row still names them until a hook or the sweep clears it");
+
+        long noPoc = project(pmId, "ACTIVE");
+        assertEquals(PocEligibilityService.Reason.NO_POC, eligibility.check(employeeCodeOf(e), null, codeOfProject(noPoc)).reason());
+    }
+
+    /**
+     * The EMAIL of a soft-deleted account can be reused by a new live account (V23: the unique index covers non-deleted rows
+     * only). Asking by that email must find the LIVE account and must not blow up on two rows with the same address.
+     * (The employee code is different: it is table-wide UNIQUE since V2, so it cannot be reused and is not tested here.)
+     */
+    @Test
+    void aLiveAccountThatReusesASoftDeletedAccountsEmailIsTheOneFoundByThatEmail() {
+        long pmId = pm();
+        long old = employee("Left The Company");
+        String reusedEmail = emailOf(old);
+        long stale = projectWithPoc(pmId, old);                    // the deleted account is still the stored POC of this one
+        allocateRow(stale, old, today().minusDays(30), null);
+        jdbc.update("UPDATE app_user SET deleted_at = NOW() WHERE id = ?", old);
+
+        long live = jdbc.queryForObject(
+                "INSERT INTO app_user (full_name, email, password_hash, role, status, employee_code, created_at) "
+                        + "VALUES ('Rejoined Under The Same Email', ?, 'x', 'EMPLOYEE', 'ACTIVE', ?, NOW()) RETURNING id",
+                Long.class, reusedEmail, String.format("NF-%08d", 90000000 + SEQ.incrementAndGet()));   // the V23 partial index allows this
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM app_user WHERE email = ?", Integer.class, reusedEmail));
+
+        long mine = projectWithPoc(pmId, live);                    // the live account is the POC of this one, allocated today
+        allocateRow(mine, live, today().minusDays(30), null);
+
+        // the live account is found: it IS the POC of `mine`, and is NOT the stored POC of `stale`
+        assertEquals(PocEligibilityService.Reason.OK, eligibility.check(null, reusedEmail, codeOfProject(mine)).reason());
+        assertEquals(PocEligibilityService.Reason.NOT_POC, eligibility.check(null, reusedEmail, codeOfProject(stale)).reason(),
+                "had the deleted account been found instead, this would have been USER_INACTIVE");
+        // the upper-case / padded spelling resolves the same way
+        assertEquals(PocEligibilityService.Reason.OK, eligibility.check(null, "  " + reusedEmail.toUpperCase() + " ", codeOfProject(mine)).reason());
+    }
+
+    // ---- the Admin list
+
+    @Test
+    void theAdminListShowsOnlyActiveAndOnHoldProjectsWithNoUsablePocWithTheRightReasonsByName() {
+        long pmId = pm();
+        long valid = employee("Valid POC");
+        long stale = employee("Stale POC");
+        int n = SEQ.incrementAndGet();
+        long noPocActive = projectNamed(pmId, "S4 " + n + " A no poc", "ACTIVE");
+        long noPocHold = projectNamed(pmId, "S4 " + n + " B no poc on hold", "ON_HOLD");
+        long validActive = projectNamed(pmId, "S4 " + n + " C valid active", "ACTIVE");
+        long validHold = projectNamed(pmId, "S4 " + n + " D valid on hold", "ON_HOLD");
+        long invalid = projectNamed(pmId, "S4 " + n + " E invalid poc", "ACTIVE");
+        long closedNoPoc = projectNamed(pmId, "S4 " + n + " F closed", "COMPLETED");
+        long inactiveNoPoc = projectNamed(pmId, "S4 " + n + " G inactive", "INACTIVE");
+        writer.change(validActive, 0, valid, load(pmId), PocChangeReason.MANUAL);
+        writer.change(validHold, 0, valid, load(pmId), PocChangeReason.MANUAL);
+        writer.change(invalid, 0, stale, load(pmId), PocChangeReason.MANUAL);
+        allocateRow(validActive, valid, today().minusDays(30), null);
+        allocateRow(validHold, valid, today().minusDays(30), null);                      // `stale` is allocated nowhere
+
+        List<MissingPocProjectDto> mine = adminList.missing(today()).stream()
+                .filter(r -> r.name().startsWith("S4 " + n + " ")).toList();
+
+        assertEquals(List.of(noPocActive, noPocHold, invalid), mine.stream().map(MissingPocProjectDto::projectId).toList(),
+                "listed by project name; valid POCs, closed and inactive projects are not listed");
+        assertEquals("NO_POC", mine.get(0).reason());
+        assertEquals("ON_HOLD", mine.get(1).status());
+        assertEquals("POC_NO_LONGER_VALID", mine.get(2).reason());
+        assertEquals("Stale POC", mine.get(2).pocName());
+        assertEquals(nameOf(pmId), mine.get(0).pmName());
+        assertFalse(mine.stream().anyMatch(r -> r.projectId() == validHold), "an On Hold project with a valid POC is not listed");
+        assertFalse(mine.stream().anyMatch(r -> r.projectId() == closedNoPoc || r.projectId() == inactiveNoPoc));
+        assertEquals(0, auditRows(noPocActive), "the list is read-only");
+    }
+
+    // ---- Remind PMs (needs V120, which the IT adds to the throwaway schema from db-proposed while it is only proposed)
+
+    int nudgeRows(long projectId, long pmId) {
+        return jdbc.queryForObject("SELECT count(*) FROM status_report_poc_nudge WHERE project_id = ? AND pm_id = ?", Integer.class, projectId, pmId);
+    }
+
+    @Test
+    void remindPmsRemindsEachPmOncePerProjectAndPressingAgainSendsNothingNew() {
+        long pmId = pm();
+        long p = project(pmId, "ACTIVE");                                          // no POC
+
+        nudge.remindPms();
+        nudge.remindPms();
+
+        assertEquals(1, notices(pmId, "STATUS_REPORT_POC_NUDGE"));
+        assertEquals(1, nudgeRows(p, pmId));
+        Map<String, Object> notice = onlyNotice(pmId, "STATUS_REPORT_POC_NUDGE");
+        assertEquals("Assign a Status Report POC", notice.get("title"));
+        Map<String, Object> proj = jdbc.queryForMap("SELECT code, name FROM project WHERE id = ?", p);
+        assertEquals("Please assign a Status Report POC for " + proj.get("code") + " – " + proj.get("name") + ".", notice.get("message"));
+        assertEquals("/projects/" + p + "/settings", notice.get("link"));
+    }
+
+    @Test
+    void aProjectWithAUsablePocIsNotRemindedAndAnInactivePmIsSkippedWithoutARow() {
+        long okPm = pm();
+        long e = employee("Has POC");
+        long withPoc = projectWithPoc(okPm, e);
+        allocateRow(withPoc, e, today().minusDays(30), null);
+
+        long inactivePm = user("Inactive PM", "PM", "INACTIVE", false);
+        long inactivePmProject = project(inactivePm, "ACTIVE");
+
+        nudge.remindPms();
+
+        assertEquals(0, nudgeRows(withPoc, okPm));
+        assertEquals(0, notices(okPm, "STATUS_REPORT_POC_NUDGE"));
+        assertEquals(0, nudgeRows(inactivePmProject, inactivePm));
+        assertEquals(0, notices(inactivePm, "STATUS_REPORT_POC_NUDGE"));
+    }
+
+    @Test
+    void aNewProjectManagerOfAnAlreadyRemindedProjectIsRemindedOnceToo_theOldOneIsNotRemindedAgain() {
+        long oldPm = pm();
+        long newPm = pm();
+        long p = project(oldPm, "ACTIVE");
+        nudge.remindPms();
+        assertEquals(1, notices(oldPm, "STATUS_REPORT_POC_NUDGE"));
+
+        jdbc.update("UPDATE project SET pm_id = ? WHERE id = ?", newPm, p);
+        nudge.remindPms();
+        nudge.remindPms();
+
+        assertEquals(1, notices(oldPm, "STATUS_REPORT_POC_NUDGE"));
+        assertEquals(1, notices(newPm, "STATUS_REPORT_POC_NUDGE"));
+        assertEquals(1, nudgeRows(p, oldPm));
+        assertEquals(1, nudgeRows(p, newPm));
+    }
+
+    @Test
+    void twoAdminsPressingItTogetherRemindEachPmExactlyOnce() throws Exception {
+        long pmId = pm();
+        long p = project(pmId, "ACTIVE");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch go = new CountDownLatch(1);
+            List<Future<StatusReportPocNudgeService.NudgeResult>> both = List.of(
+                    pool.submit(() -> { go.await(); return nudge.remindPms(); }),
+                    pool.submit(() -> { go.await(); return nudge.remindPms(); }));
+            go.countDown();
+            for (Future<StatusReportPocNudgeService.NudgeResult> f : both) f.get(90, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, notices(pmId, "STATUS_REPORT_POC_NUDGE"), "one notice, however many presses");
+        assertEquals(1, nudgeRows(p, pmId));
+    }
+
+    @Test
+    void rollingBackAfterRemindPmsLeavesNoRowAndNoNotice() {
+        long pmId = pm();
+        long p = project(pmId, "ACTIVE");
+
+        new TransactionTemplate(txManager).executeWithoutResult(status -> {
+            nudge.remindPms();
+            status.setRollbackOnly();
+        });
+
+        assertEquals(0, nudgeRows(p, pmId), "the row and the notice commit or roll back together");
+        assertEquals(0, notices(pmId, "STATUS_REPORT_POC_NUDGE"));
+    }
+
+    /** Without V120 the action is a clear 503 and nothing else is affected. Renames the table in the THROWAWAY schema only. */
+    @Test
+    void withoutTheReminderTableRemindPmsIs503AndNothingIsSent() {
+        String schema = db.schema();
+        if (!schema.matches("poc_it_[0-9a-f]{8}")
+                || !schema.equals(jdbc.queryForObject("SELECT current_schema()", String.class))) {
+            throw new IllegalStateException("REFUSING to alter tables outside the throwaway schema: " + schema);
+        }
+        long pmId = pm();
+        project(pmId, "ACTIVE");
+        jdbc.execute("ALTER TABLE " + schema + ".status_report_poc_nudge RENAME TO status_report_poc_nudge_hidden");
+        try {
+            ResponseStatusException e = assertThrows(ResponseStatusException.class, () -> nudge.remindPms());
+            assertEquals(503, e.getStatusCode().value());
+            assertTrue(e.getReason().contains("V120"));
+            assertEquals(0, notices(pmId, "STATUS_REPORT_POC_NUDGE"));
+            assertEquals(List.of(), capabilities.pocProjectIds(load(pmId), today()), "everything else still works");
+        } finally {
+            jdbc.execute("ALTER TABLE " + schema + ".status_report_poc_nudge_hidden RENAME TO status_report_poc_nudge");
         }
     }
 

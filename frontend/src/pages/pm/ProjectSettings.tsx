@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { Card, CardTitle } from '../../components/KpiCard';
 import { PageHeader } from '../../components/PageHeader';
 import { NotAuthorized } from '../NotAuthorized';
+import { SprintPlanCard } from './SprintPlanCard';
 import {
   MAX_POC_SEARCH_LENGTH, currentPocFromConflict, httpStatusOf, isProjectClosed,
   usePocCandidates, useSaveStatusReportPoc, useStatusReportPoc, type StatusReportPocDto,
@@ -213,6 +214,8 @@ function PocSettings({ projectId, state }: { projectId: number; state: StatusRep
           )}
         </div>
       </Card>
+
+      <SprintPlanCard projectId={projectId} />
 
       <ConfirmModal
         open={confirmClear}

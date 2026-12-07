@@ -135,6 +135,10 @@ export function DatePicker({
   quickNav = false,
   clearable = false,
   disabled = false,
+  id,
+  ariaRequired,
+  ariaInvalid,
+  ariaDescribedBy,
 }: {
   value: string;
   onChange: (iso: string) => void;
@@ -149,6 +153,11 @@ export function DatePicker({
   clearable?: boolean;
   /** When true the picker is read-only: the calendar will not open and the field is visually dimmed. */
   disabled?: boolean;
+  /** Forwarded to the text box, so a `<label htmlFor>` names it and a form can focus it. */
+  id?: string;
+  ariaRequired?: boolean;
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
 }) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -225,6 +234,10 @@ export function DatePicker({
       <div style={{ position: 'relative' }}>
         <input
           readOnly
+          id={id}
+          aria-required={ariaRequired ? true : undefined}
+          aria-invalid={ariaInvalid ? true : undefined}
+          aria-describedby={ariaDescribedBy}
           style={{ ...inputStyle, paddingRight: clearable && value ? 58 : 36, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.6 : 1 }}
           value={formatDateDisplay(value)}
           placeholder={placeholder}

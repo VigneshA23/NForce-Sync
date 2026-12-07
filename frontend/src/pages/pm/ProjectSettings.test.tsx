@@ -25,6 +25,10 @@ const STATE: StatusReportPocDto = {
   pocUserId: 3, pocName: 'Asha Rao', version: 4, projectStatus: 'ACTIVE', projectCode: 'ARENA', projectName: 'Nforce Arena',
 };
 const CANDIDATES = [{ id: 2, fullName: 'Ravi Kumar' }, { id: 3, fullName: 'Asha Rao' }];
+const SPRINT_PLAN = {
+  projectId: 91, projectCode: 'ARENA', projectName: 'Nforce Arena', projectStatus: 'ACTIVE', closed: false, projectStartDate: '2026-11-02',
+  sprints: [{ number: 3, startDate: '2026-11-02', endDate: '2026-11-27' }],
+};
 
 function httpError(status: number, data: unknown = {}) {
   return Object.assign(new Error('Request failed'), { response: { status, data } });
@@ -34,6 +38,7 @@ function httpError(status: number, data: unknown = {}) {
 function serve(state: StatusReportPocDto | Error = STATE, candidates: (q: string | undefined) => unknown = () => CANDIDATES) {
   get.mockImplementation(async (url: string, config?: { params?: { q?: string } }) => {
     if (url.endsWith('/candidates')) return { data: candidates(config?.params?.q) };
+    if (url.endsWith('/sprint-plan')) return { data: SPRINT_PLAN };   // the sprint plan card has its own request
     if (state instanceof Error) throw state;
     return { data: state };
   });
@@ -65,6 +70,15 @@ beforeEach(() => { get.mockReset(); put.mockReset(); showToast.mockReset(); });
 afterEach(cleanup);
 
 describe('ProjectSettings', () => {
+  it('also shows the project\'s sprint plan under the POC, for the same PM', async () => {
+    serve();
+    renderPage();
+    await screen.findByText('Nforce Arena');
+    expect(await screen.findByText('Sprint 3')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Sprint plan' })).toBeTruthy();
+    expect(get).toHaveBeenCalledWith('/projects/91/sprint-plan');
+  });
+
   it('shows the project and the saved POC preselected', async () => {
     serve();
     renderPage();

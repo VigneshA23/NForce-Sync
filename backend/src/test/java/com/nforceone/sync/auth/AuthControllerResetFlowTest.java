@@ -73,7 +73,10 @@ class AuthControllerResetFlowTest {
         controller = new AuthController(authenticationManager, jwtService, appUserRepository, passwordEncoder,
                 userService, accountLockoutService, tokenRepository, projectRepository, allocationRepository,
                 pmScopeService, reportingScopeService, benchModePolicy, policy,
-                new ResetRequestRateLimiter(3, Duration.ofMinutes(15)));
+                new ResetRequestRateLimiter(3, Duration.ofMinutes(15)),
+                org.mockito.Mockito.mock(com.nforceone.sync.statusreport.PocCapabilityService.class,
+                        inv -> com.nforceone.sync.statusreport.PocCapabilityService.PocCapability.none()),
+                new com.nforceone.sync.integration.StatusAppSettings("", ""));
 
         user = new AppUser();
         user.setId(7L);
