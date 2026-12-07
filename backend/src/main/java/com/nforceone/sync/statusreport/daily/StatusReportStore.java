@@ -30,7 +30,16 @@ public interface StatusReportStore {
      * queue fills the first two.
      */
     record Row(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
-               String title, Instant updatedAt, Long approverId, Instant escalatedAt, String decidedByName, String reviewComment) {}
+               String title, Instant updatedAt, Long approverId, Instant escalatedAt, String decidedByName, String reviewComment,
+               Instant submittedAt, Instant decidedAt) {
+
+        /** The shape every list built before the reviewers' queue grew submit / decide times: those two are null. */
+        public Row(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
+                   String title, Instant updatedAt, Long approverId, Instant escalatedAt, String decidedByName, String reviewComment) {
+            this(id, projectId, projectName, ownerId, ownerName, state, periodDate, title, updatedAt, approverId, escalatedAt,
+                    decidedByName, reviewComment, null, null);
+        }
+    }
 
     record SameContent(long id, String title, String ownerName) {}
 
@@ -75,7 +84,21 @@ public interface StatusReportStore {
     }
 
     /** The same queue for one report type ("DAILY" or "WEEKLY"); a Weekly row's {@code periodDate} is its Friday. */
-    List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query);
+    default List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query) {
+        return reviewQueue(reportType, projectIds, state, projectFilter, query, null, null);
+    }
+
+    /**
+     * The queue limited to report days in [{@code from}, {@code to}] (either may be null = open); rows carry the submit time, the
+     * decider and the decision time. Newest day first, the ones still waiting before the decided ones.
+     */
+    List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query, LocalDate from, LocalDate to);
+
+    /** One event of a report's audit trail, oldest first in {@link #history}. */
+    record HistoryEvent(String action, String actorName, String capacity, String detail, Instant at) {}
+
+    /** The audit trail of one report: submit, escalation, approve, reject (with the full comment), in order. */
+    List<HistoryEvent> history(long reportId);
 
     record Excuse(LocalDate date, String reason, long excusedBy, String excusedByName, Instant createdAt) {}
 

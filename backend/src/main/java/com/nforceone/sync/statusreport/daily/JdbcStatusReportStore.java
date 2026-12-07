@@ -172,14 +172,18 @@ public class JdbcStatusReportStore implements StatusReportStore {
     }
 
     @Override
-    public List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query) {
+    public List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query, LocalDate from, LocalDate to) {
         if (projectIds != null && projectIds.isEmpty()) return List.of();
         List<Object> args = new ArrayList<>();
-        StringBuilder sql = new StringBuilder("SELECT r.id, r.project_id, p.name, r.owner_id, u.full_name, r.state, r.period_date, r.title, r.updated_at, r.approver_id, r.escalated_at "
+        StringBuilder sql = new StringBuilder("SELECT r.id, r.project_id, p.name, r.owner_id, u.full_name, r.state, r.period_date, r.title, r.updated_at, r.approver_id, r.escalated_at, "
+                + "d.full_name, r.submitted_at, r.decided_at "
                 + "FROM status_report r JOIN project p ON p.id = r.project_id JOIN app_user u ON u.id = r.owner_id "
+                + "LEFT JOIN app_user d ON d.id = r.decided_by "
                 + "WHERE r.report_type = ? AND r.superseded_at IS NULL AND r.state IN ('SUBMITTED', 'APPROVED', 'SENT_BACK')");
         args.add(typeOf(reportType));
         if (state != null) { sql.append(" AND r.state = ?"); args.add(state); }
+        if (from != null) { sql.append(" AND r.period_date >= ?"); args.add(from); }
+        if (to != null) { sql.append(" AND r.period_date <= ?"); args.add(to); }
         if (projectIds != null) {
             sql.append(" AND r.project_id IN (");
             int k = 0;
@@ -195,7 +199,14 @@ public class JdbcStatusReportStore implements StatusReportStore {
         sql.append(" ORDER BY CASE WHEN r.state = 'SUBMITTED' THEN 0 ELSE 1 END, r.period_date DESC, r.id DESC LIMIT 500");
         return jdbc.query(sql.toString(), (rs, i) -> new Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getString(5),
                 rs.getString(6), rs.getObject(7, LocalDate.class), rs.getString(8), instant(rs, 9),
-                rs.getObject(10) == null ? null : rs.getLong(10), instant(rs, 11), null, null), args.toArray());
+                rs.getObject(10) == null ? null : rs.getLong(10), instant(rs, 11), rs.getString(12), null, instant(rs, 13), instant(rs, 14)), args.toArray());
+    }
+
+    @Override
+    public List<HistoryEvent> history(long reportId) {
+        return jdbc.query("SELECT e.action, u.full_name, e.capacity, e.detail, e.at FROM status_report_event e JOIN app_user u ON u.id = e.actor_id "
+                        + "WHERE e.report_id = ? AND e.action IN ('SUBMIT', 'ESCALATE', 'APPROVE', 'SEND_BACK', 'TAKEOVER') ORDER BY e.at, e.id",
+                (rs, i) -> new HistoryEvent(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), instant(rs, 5)), reportId);
     }
 
     @Override

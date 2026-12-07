@@ -26,7 +26,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -52,8 +51,6 @@ public class EodByEmployeeReportService {
     static final String NO_CLIENT = "__NONE__";
 
     private final AppUserRepository appUserRepository;
-    private final ProjectRepository projectRepository;
-    private final AllocationRepository allocationRepository;
     private final EodEntryRepository eodEntryRepository;
     private final DesignationRepository designationRepository;
     private final ShiftDefinitionRepository shiftRepository;
@@ -70,8 +67,6 @@ public class EodByEmployeeReportService {
                                        BusinessClock businessClock) {
         this.businessClock = businessClock;
         this.appUserRepository = appUserRepository;
-        this.projectRepository = projectRepository;
-        this.allocationRepository = allocationRepository;
         this.eodEntryRepository = eodEntryRepository;
         this.designationRepository = designationRepository;
         this.shiftRepository = shiftRepository;

@@ -9,7 +9,6 @@ import com.nforceone.sync.eod.EodClarification;
 import com.nforceone.sync.eod.EodClarificationRepository;
 import com.nforceone.sync.eod.EodEntry;
 import com.nforceone.sync.eod.EodEntryRepository;
-import com.nforceone.sync.eod.EodLogLine;
 import com.nforceone.sync.eod.EodLogLineRepository;
 import com.nforceone.sync.eod.EodTask;
 import com.nforceone.sync.eod.EodTaskRepository;

@@ -61,8 +61,6 @@ public class ProjectDashboardService {
     private static final LocalDate FAR_FUTURE = LocalDate.now().plusYears(5);
 
     private final AppUserRepository appUserRepository;
-    private final ProjectRepository projectRepository;
-    private final AllocationRepository allocationRepository;
     private final EodTaskRepository eodTaskRepository;
     private final EodEntryRepository eodEntryRepository;
     private final HolidayRepository holidayRepository;
@@ -82,8 +80,6 @@ public class ProjectDashboardService {
                                     Executor dashboardQueryExecutor,
                                     PmScopeService pmScopeService) {
         this.appUserRepository = appUserRepository;
-        this.projectRepository = projectRepository;
-        this.allocationRepository = allocationRepository;
         this.eodTaskRepository = eodTaskRepository;
         this.eodEntryRepository = eodEntryRepository;
         this.holidayRepository = holidayRepository;

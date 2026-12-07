@@ -665,7 +665,7 @@ class StatusReportServiceTest {
         long rejected = filed(w.a, "2026-11-26");
         w.store.escalate(escalated);
         w.review.approve(w.lead1.getEmail(), approved, (long) w.store.recs.get(approved).version);
-        w.review.sendBack(w.lead1.getEmail(), rejected, (long) w.store.recs.get(rejected).version, "No");
+        w.review.sendBack(w.lead1.getEmail(), rejected, (long) w.store.recs.get(rejected).version, "Not good");
         var counts = w.service.board(w.a.getEmail(), null).counts();
         assertEquals(1, counts.get("SUBMITTED"));
         assertEquals(1, counts.get("ESCALATED"));

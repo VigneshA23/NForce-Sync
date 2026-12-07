@@ -217,7 +217,7 @@ class StatusReportReviewServiceTest {
         long draft = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-24")).id(); // 23 Nov is approved, so the 24th may start
         w.published.clear();
         assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.lead1.getEmail(), id, v + 1)).getCode());     // already approved
-        assertEquals("BAD_STATE", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v + 1, "c")).getCode());
+        assertEquals("BAD_STATE", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v + 1, "Comment")).getCode());
         w.store.force(id, "SENT_BACK");
         assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.lead1.getEmail(), id, v + 1)).getCode());     // sent back: the owner fixes it first
         w.store.force(id, "SUBMITTED");
@@ -244,10 +244,51 @@ class StatusReportReviewServiceTest {
         long v = version(id);
         for (String bad : new String[]{null, "", "   "}) assertEquals("COMMENT_REQUIRED", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, bad)).getCode());
         assertEquals("COMMENT_TOO_LONG", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, "x".repeat(1001))).getCode());
-        assertEquals("COMMENT_INVALID", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, "ba\u0000d")).getCode()); // (a NUL at either end is trimmed away, never stored)
+        assertEquals("COMMENT_INVALID", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, "bad\u0000word")).getCode()); // (a NUL at either end is trimmed away, never stored)
         assertEquals("SUBMITTED", state(id));
         w.review.sendBack(w.lead1.getEmail(), id, v, "x".repeat(1000)); // exactly the limit is fine
         assertEquals("SENT_BACK", state(id));
+    }
+
+    /** SYNC-708: a rejection comment must have at least 5 characters once trimmed; 5 exactly is fine. */
+    @Test
+    void aRejectionCommentOfFewerThanFiveCharactersIsRefusedAndNothingChanges() {
+        long id = submitted("2026-11-23");
+        long v = version(id);
+        for (String tooShort : new String[]{"a", "four", "  four  ", "ab\n\t "}) {
+            StatusReportRejection r = rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, tooShort));
+            assertEquals(422, r.getStatusCode().value());
+            assertEquals("COMMENT_TOO_SHORT", r.getCode());
+            assertEquals("The comment must be at least 5 characters.", r.getReason());
+        }
+        assertEquals("SUBMITTED", state(id));
+        assertEquals(v, version(id));
+        assertEquals(0, notices().stream().filter(n -> n.kind() == StatusReportNotice.Kind.SENT_BACK).count());
+        w.review.sendBack(w.lead1.getEmail(), id, v, "  fives  ");
+        assertEquals("SENT_BACK", state(id));
+    }
+
+    /** SYNC-705: the queue can be limited to a range of report days, both ends included, and a backwards range is a 422. */
+    @Test
+    void theQueueCanBeLimitedToADateRange() {
+        long a = submitted("2026-11-23");
+        long b = submitted("2026-11-24");
+        long c = submitted("2026-11-25");
+        java.time.LocalDate d24 = java.time.LocalDate.of(2026, 11, 24), d25 = java.time.LocalDate.of(2026, 11, 25);
+        var ids = w.review.queue(w.lead1.getEmail(), "daily", null, null, null, d24, d25).stream().map(r -> r.id()).toList();
+        assertTrue(ids.contains(b) && ids.contains(c) && !ids.contains(a), ids.toString());
+        assertEquals("BAD_DATE_RANGE", rejection(() -> w.review.queue(w.lead1.getEmail(), "daily", null, null, null, d25, d24)).getCode());
+    }
+
+    /** SYNC-706: the history lists the submit and the decision, with a rejection's full comment; a stranger gets 403. */
+    @Test
+    void historyListsTheSubmitAndTheDecisionAndIsClosedToStrangers() {
+        long id = submitted("2026-11-23");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Add the failed test ids.");
+        var h =w.review.history(w.lead1.getEmail(), id);
+        assertEquals(List.of("SUBMIT", "SEND_BACK"), h.stream().map(e -> e.action()).toList());
+        assertEquals("Add the failed test ids.", h.get(1).detail());
+        assertStatus(403, () -> w.review.history(w.lead2.getEmail(), id));
     }
 
     /** Direct pins (P5 follow-up): the exact status, code and wording the page shows, for a missing and an over-long comment. */
@@ -259,7 +300,7 @@ class StatusReportReviewServiceTest {
             StatusReportRejection r = rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, missing));
             assertEquals(422, r.getStatusCode().value());
             assertEquals("COMMENT_REQUIRED", r.getCode());
-            assertEquals("Say what needs to change: a comment is required to send a report back.", r.getReason());
+            assertEquals("Say what needs to change: a comment is required to reject a report.", r.getReason());
         }
         for (String tooLong : new String[]{"x".repeat(1001), "  " + "x".repeat(1001) + "  ", "x".repeat(5000)}) {
             StatusReportRejection r = rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, tooLong));

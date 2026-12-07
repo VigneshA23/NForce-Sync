@@ -32,6 +32,7 @@ const StatusReport        = lazy(() => import('./pages/statusReport/StatusReport
 const DailyReport          = lazy(() => import('./pages/statusReport/DailyReportPage'));
 const WeeklyReport         = lazy(() => import('./pages/statusReport/WeeklyReportPage'));
 const ReportReview        = lazy(() => import('./pages/statusReport/ReportReviewPage'));
+const StatusReportApprovals = lazy(() => import('./pages/statusReport/StatusReportApprovalsPage'));
 const AdminStatusReports = lazy(() => import('./pages/admin/AdminStatusReports'));
 const StatusReportExcuses = lazy(() => import('./pages/admin/StatusReportExcuses'));const ProjectWorkspace    = lazy(() => import('./pages/ProjectStatus').then(m => ({ default: m.ProjectWorkspacePage })));
 const RolesAccess         = lazy(() => import('./pages/admin/RolesAccess'));
@@ -241,6 +242,7 @@ function AppRoutes() {
             <Route path="/team/dashboard"   element={<TeamDashboard />} />
             <Route path="/team/projects"    element={<MyProjects />} />
             <Route path="/team/approvals"   element={<Approvals />} />
+            <Route path="/team/status-report-approvals" element={<StatusReportApprovals />} />
             <Route path="/team/utilization" element={<TeamUtilization />} />
             <Route path="/team/blockers"    element={<Blockers />} />
             <Route path="/team/eod-inbox"   element={<EodInbox />} />

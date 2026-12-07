@@ -110,9 +110,10 @@ public class StatusReportNotifier {
             case APPROVED -> toOwner(n, TYPE_APPROVED, what + " approved: " + n.title(),
                     dailyParts(n).map(p -> "Daily report for project " + p.project() + " on " + p.date() + " is approved by " + n.actorName() + ".")
                             .orElseGet(() -> n.actorName() + " approved \"" + n.title() + "\"."));
-            case SENT_BACK -> toOwner(n, TYPE_SENT_BACK, what + " sent back: " + n.title(),
-                    dailyParts(n).map(p -> n.actorName() + " sent back the Daily report for project " + p.project() + " on " + p.date() + ": " + n.comment())
-                            .orElseGet(() -> n.actorName() + " sent \"" + n.title() + "\" back: " + n.comment()));
+            // A rejection names the project and the day (from the dated title) and carries the reviewer's full comment.
+            case SENT_BACK -> toOwner(n, TYPE_SENT_BACK, what + " rejected: " + n.title(),
+                    dailyParts(n).map(p -> n.actorName() + " rejected the Daily report for project " + p.project() + " on " + p.date() + ". Reason: " + n.comment())
+                            .orElseGet(() -> n.actorName() + " rejected \"" + n.title() + "\". Reason: " + n.comment()));
             case ESCALATED -> escalated(n);
         }
     }

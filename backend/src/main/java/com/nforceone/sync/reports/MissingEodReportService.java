@@ -56,8 +56,6 @@ public class MissingEodReportService {
     private static final String LEAVE_HOLIDAY_CATEGORY = "Leave / Holiday";
 
     private final AppUserRepository appUserRepository;
-    private final ProjectRepository projectRepository;
-    private final AllocationRepository allocationRepository;
     private final EodEntryRepository eodEntryRepository;
     private final HolidayRepository holidayRepository;
     private final BusinessRuleConfigRepository configRepository;
@@ -80,8 +78,6 @@ public class MissingEodReportService {
                                     BusinessClock businessClock) {
         this.businessClock = businessClock;
         this.appUserRepository = appUserRepository;
-        this.projectRepository = projectRepository;
-        this.allocationRepository = allocationRepository;
         this.eodEntryRepository = eodEntryRepository;
         this.holidayRepository = holidayRepository;
         this.configRepository = configRepository;

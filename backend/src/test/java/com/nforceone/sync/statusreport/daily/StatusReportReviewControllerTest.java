@@ -50,7 +50,7 @@ class StatusReportReviewControllerTest {
     @Test
     void theQueuePassesItsFiltersAndAnswersTheRows() throws Exception {
         // no ?type: the controller passes null and the service treats that as daily
-        when(review.queue(eq("pm1@example.test"), org.mockito.ArgumentMatchers.isNull(), eq("SUBMITTED"), eq(10L), eq("emp"))).thenReturn(List.of(
+        when(review.queue(eq("pm1@example.test"), org.mockito.ArgumentMatchers.isNull(), eq("SUBMITTED"), eq(10L), eq("emp"), isNull(), isNull())).thenReturn(List.of(
                 new DailyReportDtos.ReviewRow(5, 10, "P1", 1, "Emp A", "SUBMITTED", LocalDate.of(2026, 11, 23), "Daily - P1 - 2026-11-23", null, true)));
         mvc.perform(get("/api/status-reports/review").param("state", "SUBMITTED").param("projectId", "10").param("q", "emp"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].canDecide").value(true)).andExpect(jsonPath("$[0].projectName").value("P1"))
@@ -58,10 +58,31 @@ class StatusReportReviewControllerTest {
     }
 
     @Test
+    void theQueueTakesADateRangeAndAnswersTheSubmitTimeEscalationAndDecider() throws Exception {
+        java.time.Instant at = java.time.Instant.parse("2026-11-23T10:30:00Z");
+        when(review.queue(eq("pm1@example.test"), isNull(), isNull(), isNull(), isNull(), eq(LocalDate.of(2026, 11, 20)), eq(LocalDate.of(2026, 11, 25)))).thenReturn(List.of(
+                new DailyReportDtos.ReviewRow(5, 10, "P1", 1, "Emp A", "APPROVED", LocalDate.of(2026, 11, 23), "Daily - P1 - 23-11-2026", null, false,
+                        "DAILY", LocalDate.of(2026, 11, 23), at, true, "Lead L", at)));
+        mvc.perform(get("/api/status-reports/review").param("from", "2026-11-20").param("to", "2026-11-25"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].escalated").value(true)).andExpect(jsonPath("$[0].decidedByName").value("Lead L"))
+                .andExpect(jsonPath("$[0].submittedAt").exists());
+    }
+
+    @Test
+    void theHistoryOfAReportIsServedAndARefusalKeepsItsStatus() throws Exception {
+        when(review.history("pm1@example.test", 5L)).thenReturn(List.of(
+                new DailyReportDtos.HistoryItem("SEND_BACK", "Lead L", "tl", "Add the failed ids", java.time.Instant.parse("2026-11-23T10:30:00Z"))));
+        mvc.perform(get("/api/status-reports/5/history")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].action").value("SEND_BACK")).andExpect(jsonPath("$[0].detail").value("Add the failed ids"));
+        when(review.history("pm1@example.test", 6L)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot see this report."));
+        mvc.perform(get("/api/status-reports/6/history")).andExpect(status().isForbidden());
+    }
+
+    @Test
     void theQueueTakesTheReportTypeAndAnswersWeeklyRowsWithTheirMonday() throws Exception {
-        when(review.queue(eq("pm1@example.test"), eq("weekly"), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull()))
+        when(review.queue(eq("pm1@example.test"), eq("weekly"), isNull(), isNull(), isNull(), isNull(), isNull()))
                 .thenReturn(List.of(new DailyReportDtos.ReviewRow(9, 10, "P1", 1, "Emp A", "SUBMITTED", LocalDate.of(2026, 11, 27), "Weekly - P1 - 2026-11-23 to 2026-11-27",
-                        null, true, "WEEKLY", LocalDate.of(2026, 11, 23))));
+                        null, true, "WEEKLY", LocalDate.of(2026, 11, 23), null, false, null, null)));
         mvc.perform(get("/api/status-reports/review").param("type", "weekly"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].reportType").value("WEEKLY"))
                 .andExpect(jsonPath("$[0].periodStart").value("2026-11-23")).andExpect(jsonPath("$[0].periodDate").value("2026-11-27"));

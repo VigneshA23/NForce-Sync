@@ -92,6 +92,8 @@ export const ADMIN_STATUS_REPORTS_PATH = '/admin/status-reports';
  */
 export const STATUS_REPORT_PATH = '/status-report';
 export const REPORT_REVIEW_PATH = '/report-review';
+/** The Team Lead's own page for daily status reports (Team Lead section; only for a user who leads at least one project). */
+export const STATUS_REPORT_APPROVALS_PATH = '/team/status-report-approvals';
 export const PROJECT_WORKSPACE_PATH = '/project-workspace';
 export const PROJECT_STATUS_SECTION = 'Project Status';
 const PROJECT_WORKSPACE_ROLES: readonly Role[] = ['employee', 'superadmin'];
@@ -106,7 +108,10 @@ export function projectStatusSection(role: Role, capabilities: ServerUserCapabil
   // of enforcement, of STATUS_APP_URL and of the role. The server stays the authority on every call the page makes.
   if ((capabilities.pocProjectIds?.length ?? 0) > 0) items.push(STATUS_REPORT_ITEM);
   // The native Report Review: the server's own answer (statusReviewVisible), computed with the review queue's scope; not the role alone.
-  if (capabilities.statusReviewVisible) items.push(REPORT_REVIEW_ITEM);
+  // A Team Lead who manages no project and is not an Admin / Super Admin has their own page (Team Lead > Status Report Approvals),
+  // so the same reports are not offered twice. A PM, an Admin or a Super Admin keeps this one.
+  const hasOwnApprovalsPage = capabilities.leadsProjectIds.length > 0 && capabilities.managesProjectIds.length === 0 && role !== 'admin' && role !== 'superadmin';
+  if (capabilities.statusReviewVisible && !hasOwnApprovalsPage) items.push(REPORT_REVIEW_ITEM);
   // Project Workspace is still the legacy app in a frame, so it still needs the connection.
   if (capabilities.statusAppConfigured && PROJECT_WORKSPACE_ROLES.includes(role)) items.push(PROJECT_WORKSPACE_ITEM);
   return items.length > 0 ? { section: PROJECT_STATUS_SECTION, items } : null;
@@ -349,6 +354,7 @@ const LEAD_COMBINED_SECTIONS: RoleNav = [
       { key: 'lead-dash',     label: 'Team Dashboard',   path: '/team/dashboard',   icon: LayoutDashboard },
       { key: 'lead-projects', label: 'Projects I Lead',  path: '/team/projects',    icon: FolderKanban },
       { key: 'approvals',     label: 'Approvals',        path: '/team/approvals',   icon: ClipboardCheck },
+      { key: 'sr-approvals',  label: 'Status Report Approvals', path: STATUS_REPORT_APPROVALS_PATH, icon: ClipboardCheck },
       { key: 'team-util',     label: 'Team Utilization', path: '/team/utilization', icon: Activity },
       { key: 'blockers',      label: 'Team Blockers',    path: '/team/blockers',    icon: AlertOctagon },
       { key: 'eod-inbox',     label: 'Team Inbox',       path: '/team/eod-inbox',   icon: Inbox },

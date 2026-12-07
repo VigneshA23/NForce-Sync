@@ -19,6 +19,8 @@ import { fetchProfile } from '../api/profile';
 import { NotificationBell } from './NotificationBell';
 import { usePendingPiecesCount, useLeadPendingPiecesCount } from '../api/approvalPieces';
 import { useMyReportsPendingCount } from '../api/myReports';
+import { useStatusReportPendingCount } from '../api/statusReportReview';
+import { statusReportBadgeFor } from '../lib/statusReportBadge';
 import { useMyBlockersUnreadCount } from '../api/employee';
 import { useTeamLeadSummary } from '../api/teamLead';
 import { usePmBlockers } from '../api/pmBlockers';
@@ -590,6 +592,12 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
   const pendingApprovalsCount = useLeadPendingPiecesCount(isLead);
   // Sidebar PM Approvals badge — v2 pending pieces (all pending = escalated count for PM).
   const pmPendingCount = usePendingPiecesCount(isPm);
+  // Sidebar Status Report badges: daily reports waiting for this person as Team Lead; and, on Report Review, the daily reports escalated to
+  // them as PM plus the weekly ones (Admin / Super Admin only read, so they count 0 and get no badge). Same queries as the pages.
+  const statusReportLead = useStatusReportPendingCount(isLead, 'daily');
+  const statusReportPmDaily = useStatusReportPendingCount(!!caps.statusReviewVisible && caps.managesProjectIds.length > 0, 'daily');
+  const statusReportPmWeekly = useStatusReportPendingCount(!!caps.statusReviewVisible && caps.managesProjectIds.length > 0, 'weekly');
+  const statusReportCounts = { lead: statusReportLead, pm: statusReportPmDaily + statusReportPmWeekly };
   // Sidebar RM Approvals badge — RM pending pieces.
   const rmPendingCount = useMyReportsPendingCount(caps.hasDirectReports);
 
@@ -724,6 +732,8 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
                 if (item.key === 'approvals' && item.path === '/team/approvals') return pendingApprovalsCount;
                 if (item.key === 'approvals' && item.path === '/projects/approvals') return pmPendingCount;
                 if (item.key === 'rm-approvals') return rmPendingCount;
+                const statusReportBadge = statusReportBadgeFor(item, statusReportCounts);
+                if (statusReportBadge !== undefined) return statusReportBadge;
                 const blockersBadge = blockersBadgeFor(item, { lead: openBlockersCount, pm: pmOpenBlockersCount, own: ownBlockersUnread });
                 if (blockersBadge !== undefined) return blockersBadge;
                 const inboxBadge = inboxBadgeFor(item, inboxCounts);

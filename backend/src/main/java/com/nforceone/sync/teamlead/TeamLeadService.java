@@ -82,7 +82,6 @@ public class TeamLeadService {
     private final UtilizationService           utilizationService;
     private final ApprovalActionRepository     actionRepository;
     private final DesignationRepository        designationRepository;
-    private final BlockerReplyRepository       replyRepository;
     private final NotificationService          notificationService;
     private final AllocationRepository         allocationRepository;
     private final ProjectRepository            projectRepository;
@@ -141,7 +140,6 @@ public class TeamLeadService {
         this.utilizationService = utilizationService;
         this.actionRepository  = actionRepository;
         this.designationRepository = designationRepository;
-        this.replyRepository   = replyRepository;
         this.notificationService = notificationService;
         this.allocationRepository = allocationRepository;
         this.projectRepository = projectRepository;

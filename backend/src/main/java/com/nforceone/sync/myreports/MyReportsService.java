@@ -1,7 +1,6 @@
 package com.nforceone.sync.myreports;
 
 import com.nforceone.sync.approval2.ApprovalPieceService;
-import com.nforceone.sync.approval2.EodProjectApproval;
 import com.nforceone.sync.approval2.EodProjectApprovalRepository;
 import com.nforceone.sync.approval2.dto.ApprovalPieceDto;
 import com.nforceone.sync.auth.AppUser;
@@ -27,7 +26,6 @@ public class MyReportsService {
     private final AppUserRepository userRepository;
     private final TeamLeadService teamLeadService;
     private final ReportingScopeService reportingScopeService;
-    private final EodProjectApprovalRepository pieceRepository;
     private final ApprovalPieceService approvalPieceService;
     private final EodService eodService;
     private final com.nforceone.sync.eod.EodClarificationService clarificationService;
@@ -44,7 +42,6 @@ public class MyReportsService {
         this.userRepository = userRepository;
         this.teamLeadService = teamLeadService;
         this.reportingScopeService = reportingScopeService;
-        this.pieceRepository = pieceRepository;
         this.approvalPieceService = approvalPieceService;
     }
 

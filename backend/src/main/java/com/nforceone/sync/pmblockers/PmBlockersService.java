@@ -36,7 +36,6 @@ import java.util.stream.Collectors;
 public class PmBlockersService {
 
     private final AppUserRepository appUserRepository;
-    private final ProjectRepository projectRepository;
     private final EodTaskRepository eodTaskRepository;
     private final PmScopeService pmScopeService;
 
@@ -45,7 +44,6 @@ public class PmBlockersService {
                               EodTaskRepository eodTaskRepository,
                               PmScopeService pmScopeService) {
         this.appUserRepository = appUserRepository;
-        this.projectRepository = projectRepository;
         this.eodTaskRepository = eodTaskRepository;
         this.pmScopeService = pmScopeService;
     }

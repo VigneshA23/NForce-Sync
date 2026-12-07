@@ -75,22 +75,21 @@ afterEach(cleanup);
 describe('the Daily / Weekly switch', () => {
   it('starts on Daily, with the daily request exactly as before (no type parameter)', async () => {
     renderAt();
-    expect(await screen.findByText('Daily - Alpha Platform - 2026-11-26')).toBeTruthy();
+    expect(await screen.findByText('Report date 26-11-2026', { exact: false })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Daily' }).getAttribute('aria-pressed')).toBe('true');
     expect(queueCalls().every(p => p.type === undefined)).toBe(true);
-    expect(screen.getByText('Approve a daily report or send it back with a comment.')).toBeTruthy();
+    expect(screen.getByText('Review and act on the daily status reports of your projects')).toBeTruthy();
   });
 
   it('Weekly asks for the weekly queue, shows each week as a range, and clears the open report', async () => {
     renderAt('/report-review?report=7');
-    await screen.findByText('Daily - Alpha Platform - 2026-11-26');
+    await screen.findByRole('heading', { name: 'Alpha Platform' });   // opened with ?report=7, so the list starts on All reports
     fireEvent.click(screen.getByRole('button', { name: 'Weekly' }));
-    expect(await screen.findByText('Weekly - Alpha Platform - 2026-11-23 to 2026-11-27')).toBeTruthy();
-    expect(screen.queryByText('Daily - Alpha Platform - 2026-11-26')).toBeNull();
-    expect(screen.getByText(/week 23-11-2026 to 27-11-2026/)).toBeTruthy();
+    expect(await screen.findByText('Week 23-11-2026 to 27-11-2026', { exact: false })).toBeTruthy();
+    expect(screen.queryByText('Report date 26-11-2026', { exact: false })).toBeNull();
     expect(queueCalls().some(p => p.type === 'weekly')).toBe(true);
     expect(screen.getByTestId('where').textContent).toBe('/report-review?type=weekly');            // the daily report id was dropped
-    expect(screen.getByText('Approve a weekly report or send it back with a comment.')).toBeTruthy();
+    expect(screen.getByText('Review and act on the weekly status reports of your projects')).toBeTruthy();
   });
 
   it('a link from a notification opens the weekly report directly (?report=ID&type=weekly)', async () => {
@@ -126,13 +125,13 @@ describe('a weekly report in the review pane', () => {
   it('Send back needs a comment and posts it', async () => {
     renderAt('/report-review?report=31&type=weekly');
     await screen.findByRole('heading', { name: 'Weekly - Alpha Platform - 2026-11-23 to 2026-11-27' });
-    fireEvent.click(screen.getByRole('button', { name: 'Send back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Reject' }));
     expect(await within(dialog).findByRole('alert')).toBeTruthy();                                  // no comment: stopped here
     expect(post).not.toHaveBeenCalled();
-    fireEvent.change(within(dialog).getByLabelText(/Comment for the filer/), { target: { value: 'Add the risks' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the filer/), { target: { value: 'Add the risks' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Reject' }));
     await waitFor(() => expect(post).toHaveBeenCalled());
     expect(post.mock.calls[0][0]).toBe('/status-reports/31/send-back');
     expect(post.mock.calls[0][1]).toEqual({ expectedVersion: 4, comment: 'Add the risks' });
@@ -147,7 +146,7 @@ describe('a weekly report in the review pane', () => {
     renderAt('/report-review?report=31&type=weekly');
     await screen.findByRole('heading', { name: 'Weekly - Alpha Platform - 2026-11-23 to 2026-11-27' });
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
-    expect(screen.getByText(/Read-only: you can read this report, but only the project's Project Manager can approve it or send it back/)).toBeTruthy();
+    expect(screen.getByText(/You can read this report but not decide it\. Only the project's Project Manager decides a weekly report/)).toBeTruthy();
   });
 
   it('a superseded weekly report says "week" and cannot be decided', async () => {

@@ -118,6 +118,29 @@ export function formatDateTime(iso: string): string {
   return `${formatDate(d)}, ${formatTime12h(`${hh}:${mm}`)}`;
 }
 
+/**
+ * `DD-MM-YYYY, h:mm AM/PM IST` for a full ISO timestamp, always in India time whatever the browser's zone is (the Status Report
+ * approvals show submit times in IST for everybody). Empty for a missing or unreadable timestamp.
+ */
+export function formatIstDateTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
+  }).formatToParts(at);
+  const get = (t: string) => parts.find(p => p.type === t)?.value ?? '';
+  return `${get('day')}-${get('month')}-${get('year')}, ${get('hour')}:${get('minute')} ${get('dayPeriod').toUpperCase()} IST`;
+}
+
+/** Whole hours from a timestamp to `now` (never negative); null when the timestamp is missing or unreadable. */
+export function hoursSince(iso: string | null | undefined, now: Date = new Date()): number | null {
+  if (!iso) return null;
+  const at = new Date(iso).getTime();
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, Math.floor((now.getTime() - at) / 3_600_000));
+}
+
 /** Display-layer only: a `Date` as `Wed, 23 Sep 2025` — the dashboard hero banner's "Today" card. */
 export function formatHeroDate(d: Date): string {
   return d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });

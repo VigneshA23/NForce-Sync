@@ -1,7 +1,6 @@
 package com.nforceone.sync.auth;
 
 import com.nforceone.sync.config.BusinessClock;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -37,8 +36,7 @@ public class PasswordResetPolicy {
 
     private final int ttlMinutes;
     private final BusinessClock businessClock;
-
-    @Autowired
+   
     public PasswordResetPolicy(@Value("${app.password-reset.ttl-minutes:" + DEFAULT_TTL_MINUTES + "}") int ttlMinutes,
                                BusinessClock businessClock) {
         if (ttlMinutes < 1) {

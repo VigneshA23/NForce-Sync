@@ -1,7 +1,9 @@
 package com.nforceone.sync.statusreport.daily;
 
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.DecisionRequest;
+import com.nforceone.sync.statusreport.daily.DailyReportDtos.HistoryItem;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.ReviewRow;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -13,12 +15,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The reviewers' side of the Daily Report: the queue, approve and send back. No class-level role annotation: the project-scoped
- * {@link StatusReportPolicy} / service scope decides, and a Team Lead reads the queue but every decision is 403 for them.
+ * The reviewers' side of the Daily Report: the queue, approve and reject ("send-back" on the wire; the state is stored as SENT_BACK).
+ * No class-level role annotation: the project-scoped {@link StatusReportPolicy} / service scope decides. The Team Lead is the approver
+ * and decides; the PM decides once a report has escalated; Admins and Super Admins only read.
  */
 @RestController
 @RequestMapping("/api/status-reports")
@@ -30,11 +34,22 @@ public class StatusReportReviewController {
         this.service = service;
     }
 
-    /** {@code ?type=daily|weekly} (default daily), {@code ?state=SUBMITTED|APPROVED|SENT_BACK} (default all three), {@code ?projectId=}, {@code ?q=}. */
+    /**
+     * {@code ?type=daily|weekly} (default daily), {@code ?state=SUBMITTED|APPROVED|SENT_BACK} (default all three), {@code ?projectId=},
+     * {@code ?q=}, and {@code ?from=} / {@code ?to=} (yyyy-MM-dd, the report's day, both ends included).
+     */
     @GetMapping("/review")
     public List<ReviewRow> queue(@RequestParam(required = false) String type, @RequestParam(required = false) String state,
-                                 @RequestParam(required = false) Long projectId, @RequestParam(required = false) String q) {
-        return service.queue(email(), type, state, projectId, q);
+                                 @RequestParam(required = false) Long projectId, @RequestParam(required = false) String q,
+                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return service.queue(email(), type, state, projectId, q, from, to);
+    }
+
+    /** The report's audit trail: when it was submitted, escalated, approved or rejected, by whom, with a rejection's full comment. */
+    @GetMapping("/{id}/history")
+    public List<HistoryItem> history(@PathVariable long id) {
+        return service.history(email(), id);
     }
 
     @PostMapping("/{id}/approve")
