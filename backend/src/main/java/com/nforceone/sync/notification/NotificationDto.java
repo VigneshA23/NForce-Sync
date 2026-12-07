@@ -14,7 +14,8 @@ public record NotificationDto(
         Long employeeId,
         Long pieceId,
         Long eodId,
-        LocalDate eodDate
+        LocalDate eodDate,
+        String category
 ) {
     public static NotificationDto from(Notification n) {
         return new NotificationDto(
@@ -28,7 +29,8 @@ public record NotificationDto(
                 n.getRelatedEmployeeId(),
                 n.getRelatedPieceId(),
                 n.getRelatedEodId(),
-                n.getRelatedEodDate()
+                n.getRelatedEodDate(),
+                NotificationCategory.of(n.getType()).name()
         );
     }
 }

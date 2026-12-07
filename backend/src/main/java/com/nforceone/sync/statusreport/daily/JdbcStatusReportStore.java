@@ -243,6 +243,12 @@ public class JdbcStatusReportStore implements StatusReportStore {
     }
 
     @Override
+    public int countEvents(long reportId, String action) {
+        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM status_report_event WHERE report_id = ? AND action = ?", Integer.class, reportId, action);
+        return n == null ? 0 : n;
+    }
+
+    @Override
     public int escalationSlaHours() {
         List<Integer> v = jdbc.query("SELECT status_report_escalation_sla_hours FROM business_rule_config WHERE id = 1", (rs, i) -> rs.getInt(1));
         return v.isEmpty() || v.get(0) <= 0 ? 48 : v.get(0);

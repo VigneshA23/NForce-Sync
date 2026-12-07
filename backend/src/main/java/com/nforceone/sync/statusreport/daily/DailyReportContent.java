@@ -175,4 +175,20 @@ public final class DailyReportContent {
     public static String title(String projectName, String isoDate) {
         return isoDate == null ? "Daily - " + projectName : "Daily - " + projectName + " - " + DailyReportRules.dmy(isoDate);
     }
+
+    /** The two parts of a dated Daily title; see {@link #parseTitle}. */
+    public record TitleParts(String project, String date) {}
+
+    private static final java.util.regex.Pattern DATED_TITLE =
+            java.util.regex.Pattern.compile("^Daily - (.+) - ([0-9]{1,2}-[0-9]{1,2}-[0-9]{4})$");
+
+    /**
+     * The inverse of {@link #title} for a dated report: "Daily - Sync - 25-11-2026" gives project "Sync" and date "25-11-2026".
+     * Empty for anything else (a Weekly title, a title with no date yet), so a notice can fall back to naming the title as it is.
+     */
+    public static java.util.Optional<TitleParts> parseTitle(String title) {
+        if (title == null) return java.util.Optional.empty();
+        var m = DATED_TITLE.matcher(title);
+        return m.matches() ? java.util.Optional.of(new TitleParts(m.group(1), m.group(2))) : java.util.Optional.empty();
+    }
 }

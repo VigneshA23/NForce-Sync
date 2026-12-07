@@ -107,10 +107,10 @@ class StatusReportNotifierTest {
     }
 
     @Test
-    void aSubmitGoesToTheFixedApproverAndTheProjectsPmForInformation() {
+    void aSubmitGoesToTheFixedApproverOnly_theProjectPmIsNotToldUntilItEscalates() {
         teamLead();
         notifier.deliver(submittedTo(1, 20));
-        assertEquals(Set.of(20L, 3L), sentTo());
+        assertEquals(Set.of(20L), sentTo(), "the PM (id 3) must not get the submit notice while the Team Lead is the approver");
         verify(notifications).send(eq(20L), eq("STATUS_REPORT_SUBMITTED"), eq("Report awaiting approval: Daily - P1 - 23-11-2026"),
                 eq("Emp A submitted \"Daily - P1 - 23-11-2026\" for approval."), eq("/report-review?report=55"));
     }
@@ -155,8 +155,8 @@ class StatusReportNotifierTest {
     @Test
     void theActorAndAnyoneNotALiveUserAreSkipped() {
         AppUser lead = teamLead();
-        notifier.deliver(submittedTo(20, 20));       // the approver is the actor: only the PM is told
-        assertEquals(Set.of(3L), sentTo());
+        notifier.deliver(submittedTo(20, 20));       // the approver is the actor: nobody else is told now (the PM only on escalation, and Admins are not needed)
+        assertEquals(Set.of(), sentTo());
 
         org.mockito.Mockito.clearInvocations(notifications);
         lead.setStatus(AppUser.Status.INACTIVE);
@@ -167,10 +167,37 @@ class StatusReportNotifierTest {
 
         org.mockito.Mockito.clearInvocations(notifications);
         pm.setDeletedAt(null);
-        pm.setRole(AppUser.Role.EMPLOYEE);           // named as PM with any system role: the PM is per project, so they are still told for information
+        pm.setRole(AppUser.Role.EMPLOYEE);           // named as PM with any system role: still not told about a submit the Team Lead decides
         lead.setStatus(AppUser.Status.ACTIVE);
         notifier.deliver(submittedTo(1, 20));
-        assertEquals(Set.of(20L, 3L), sentTo());
+        assertEquals(Set.of(20L), sentTo());
+    }
+
+    @Test
+    void anInactiveTeamLeadWithALivePmTellsNobodyNow_thePmGetsItWhenItEscalates_andAdminsAreNotAsked() {
+        AppUser lead = teamLead();
+        lead.setStatus(AppUser.Status.INACTIVE);
+        notifier.deliver(submittedTo(1, 20));
+        assertEquals(Set.of(), sentTo());
+        verify(notifications, never()).send(anyLong(), eq("STATUS_REPORT_NO_PM"), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void aResubmissionRoutedToThePmTellsThePmOnly_notTheTeamLeadWhoLetItLapse() {
+        teamLead();
+        when(users.findById(3L)).thenReturn(Optional.of(pm));
+        notifier.deliver(submittedTo(1, 3).withSubmission(2));        // the PM sent it back after escalation, so the PM is the stored approver
+        assertEquals(Set.of(3L), sentTo());
+        verify(notifications).send(eq(3L), eq("STATUS_REPORT_RESUBMITTED"), anyString(), anyString(), eq("/report-review?report=55"));
+        verify(notifications, never()).send(eq(20L), anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void aResubmissionAlsoGoesToTheFixedApproverOnly() {
+        teamLead();
+        notifier.deliver(submittedTo(1, 20).withSubmission(2));
+        assertEquals(Set.of(20L), sentTo());
+        verify(notifications, never()).send(eq(3L), anyString(), anyString(), anyString(), any());
     }
 
     @Test
@@ -198,10 +225,48 @@ class StatusReportNotifierTest {
     void approvedAndSentBackGoToTheOwnerWithTheCommentOnASendBack() {
         notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.APPROVED, 55, 10, 3, "PM One", 1, "Emp A", "Daily - P1 - 23-11-2026", null));
         verify(notifications).send(eq(1L), eq("STATUS_REPORT_APPROVED"), eq("Report approved: Daily - P1 - 23-11-2026"),
-                eq("PM One approved \"Daily - P1 - 23-11-2026\"."), eq("/status-report?report=55"));
+                eq("Daily report for project P1 on 23-11-2026 is approved by PM One."), eq("/status-report?report=55"));
         notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.SENT_BACK, 56, 10, 3, "PM One", 1, "Emp A", "Daily - P1 - 24-11-2026", "Add the failed ids"));
         verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), eq("Report sent back: Daily - P1 - 24-11-2026"),
-                eq("PM One sent \"Daily - P1 - 24-11-2026\" back: Add the failed ids"), eq("/status-report?report=56"));
+                eq("PM One sent back the Daily report for project P1 on 24-11-2026: Add the failed ids"), eq("/status-report?report=56"));
+    }
+
+    @Test
+    void aTitleThatIsNotADatedDailyOneKeepsTheOlderWording() {
+        notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.APPROVED, 57, 10, 3, "PM One", 1, "Emp A", "Weekly - P1 - 17-11-2026", null));
+        verify(notifications).send(eq(1L), eq("STATUS_REPORT_APPROVED"), anyString(),
+                eq("PM One approved \"Weekly - P1 - 17-11-2026\"."), anyString());
+    }
+
+    @Test
+    void aSendBackCarriesTheWholeComment() {
+        String comment = "Fix the failed ids. ".repeat(40).trim();
+        notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.SENT_BACK, 58, 10, 3, "PM One", 1, "Emp A", "Daily - P1 - 25-11-2026", comment));
+        org.mockito.ArgumentCaptor<String> msg = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), anyString(), msg.capture(), anyString());
+        assertTrue(msg.getValue().endsWith(comment));
+    }
+
+    @Test
+    void aResubmissionIsToldAsOneWithItsVersion_aFirstSubmitIsNot() {
+        teamLead();
+        notifier.deliver(submittedTo(1, 20).withSubmission(2));
+        verify(notifications).send(eq(20L), eq("STATUS_REPORT_RESUBMITTED"), eq("Report resubmitted (v2): Daily - P1 - 23-11-2026"),
+                eq("Emp A resubmitted \"Daily - P1 - 23-11-2026\" for approval (version 2)."), eq("/report-review?report=55"));
+        org.mockito.Mockito.clearInvocations(notifications);
+        notifier.deliver(submittedTo(1, 20).withSubmission(1));
+        verify(notifications, never()).send(anyLong(), eq("STATUS_REPORT_RESUBMITTED"), anyString(), anyString(), any());
+        verify(notifications, org.mockito.Mockito.atLeastOnce()).send(anyLong(), eq("STATUS_REPORT_SUBMITTED"), anyString(), anyString(), any());
+    }
+
+    @Test
+    void anEscalationSaysHowLongTheReportWaited() {
+        teamLead();
+        notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.ESCALATED, 55, 10, -1L, "System", 1, "Emp A", "Daily - P1 - 23-11-2026", null, 20L)
+                .withHoursWaiting(48));
+        org.mockito.ArgumentCaptor<String> msg = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(notifications, org.mockito.Mockito.times(2)).send(anyLong(), eq("STATUS_REPORT_ESCALATED"), anyString(), msg.capture(), anyString());
+        assertTrue(msg.getAllValues().stream().allMatch(m -> m.contains("more than 48 hours") && m.contains("Emp A") && m.contains("Daily - P1 - 23-11-2026")));
     }
 
     @Test

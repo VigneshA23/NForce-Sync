@@ -543,6 +543,55 @@ class StatusReportServiceTest {
     }
 
     @Test
+    void aResubmissionAfterASendBackIsPublishedAsTheNextSubmission() {
+        long id = filed(w.a, "2026-11-23");
+        List<StatusReportNotice> first = w.published.stream().filter(StatusReportNotice.class::isInstance).map(StatusReportNotice.class::cast).toList();
+        assertEquals(1, first.get(first.size() - 1).submission(), "the first submit is submission 1");
+
+        w.review.sendBack(w.lead1.getEmail(), id, (long) w.store.recs.get(id).version, "Add the failed ids");
+        w.published.clear();
+        w.service.submit(w.a.getEmail(), id);
+
+        List<StatusReportNotice> again = w.published.stream().filter(StatusReportNotice.class::isInstance).map(StatusReportNotice.class::cast).toList();
+        assertEquals(1, again.size());
+        assertEquals(StatusReportNotice.Kind.SUBMITTED, again.get(0).kind());
+        assertEquals(2, again.get(0).submission(), "the resubmission is version 2");
+    }
+
+    private List<StatusReportNotice> notices() {
+        return w.published.stream().filter(StatusReportNotice.class::isInstance).map(StatusReportNotice.class::cast).toList();
+    }
+
+    @Test
+    void aReportThePmSentBackAfterEscalationGoesBackToThePmOnly_notToTheTeamLead() {
+        long id = filed(w.a, "2026-11-23");
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId, "first submit: the Team Lead");
+        w.store.escalate(id);                                                      // 48 hours without a decision: the PM may decide
+        w.review.sendBack(w.pm1.getEmail(), id, (long) w.store.recs.get(id).version, "PM: add the failed ids");
+        w.published.clear();
+
+        w.service.submit(w.a.getEmail(), id);                                      // the POC resubmits
+
+        assertEquals(w.pm1.getId(), w.store.recs.get(id).approverId, "the PM is now the approver");
+        StatusReportNotice n = notices().get(0);
+        assertEquals(w.pm1.getId(), n.approverId(), "the notice names the PM, so only the PM is told");
+        assertEquals(2, n.submission());
+        assertNotNull(w.store.recs.get(id).approverId);
+    }
+
+    @Test
+    void aReportTheTeamLeadSentBackStillGoesBackToTheTeamLead() {
+        long id = filed(w.a, "2026-11-23");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) w.store.recs.get(id).version, "TL: add the failed ids");
+        w.published.clear();
+
+        w.service.submit(w.a.getEmail(), id);
+
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);
+        assertEquals(w.lead1.getId(), notices().get(0).approverId());
+    }
+
+    @Test
     void theListNamesEveryStageWhoMustDecideWhoDecidedAndTheFullRejectionComment() {
         long pending = filed(w.a, "2026-11-23");                       // submitted, waiting for the Team Lead
         long escalated = filed(w.a, "2026-11-24");

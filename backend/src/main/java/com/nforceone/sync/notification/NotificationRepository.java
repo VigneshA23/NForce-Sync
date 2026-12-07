@@ -3,14 +3,21 @@ package com.nforceone.sync.notification;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
-public interface NotificationRepository extends JpaRepository<Notification, Long> {
+public interface NotificationRepository
+        extends JpaRepository<Notification, Long>, JpaSpecificationExecutor<Notification> {
 
     Page<Notification> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
     long countByUserIdAndReadFalse(Long userId);
+
+    /** Unread rows per type, for the bell panel's per-category tab badges. */
+    @Query("SELECT n.type, COUNT(n) FROM Notification n "
+         + "WHERE n.user.id = :userId AND n.read = false GROUP BY n.type")
+    java.util.List<Object[]> countUnreadByType(Long userId);
 
     /**
      * Whether this user already received a notification of {@code type} since {@code after}.

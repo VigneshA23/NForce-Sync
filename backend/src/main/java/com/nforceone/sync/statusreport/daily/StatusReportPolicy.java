@@ -110,6 +110,19 @@ public class StatusReportPolicy {
     }
 
     /**
+     * The approver for a RESUBMISSION. A report the PM sent back (after it escalated to them) goes back to the PM only: the Team Lead
+     * already let it lapse, and the PM has taken it over. Anything else (a first submit, or a report the Team Lead sent back) follows
+     * {@link #approverFor(Project, long)}.
+     *
+     * @param previousDeciderId who last approved or sent the report back, or null for a first submit
+     */
+    public AppUser approverFor(Project project, long ownerId, Long previousDeciderId) {
+        AppUser pm = project.getPm();
+        if (previousDeciderId != null && isActive(pm) && pm.getId().equals(previousDeciderId) && pm.getId() != ownerId) return pm;
+        return approverFor(project, ownerId);
+    }
+
+    /**
      * May this person approve or send back the report?
      * <ul>
      *   <li>Never the report's owner, never an inactive person, and never an Admin or Super Admin (they only view).</li>

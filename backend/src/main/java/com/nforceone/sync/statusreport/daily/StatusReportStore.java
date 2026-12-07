@@ -118,6 +118,9 @@ public interface StatusReportStore {
     /** True when the report already has an event with this action (used to write a skipped-escalation note once, not every hour). */
     boolean hasEvent(long reportId, String action);
 
+    /** How many events with this action the report has (a report's SUBMIT count is how many times it was submitted). */
+    int countEvents(long reportId, String action);
+
     /* ------------------------------------------------------------------------------------- escalation (V123) */
 
     /** A submitted report that has waited past the limit without a first decision. */

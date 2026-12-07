@@ -43,6 +43,8 @@ const BASE_PRIORITY_BY_TYPE: Record<string, NotificationPriority> = {
   PENDING_CORRECTION: 'High',      // not yet emitted
   EOD_CLARIFICATION_REQUESTED: 'High',  // emitted today (EodClarificationService.open) — employee must respond
   STATUS_REPORT_SENT_BACK: 'High',      // emitted today (StatusReportNotifier) — the POC must fix and resubmit a report
+  STATUS_REPORT_DAILY_MISSING: 'High',  // emitted today (DailyReportReminder) — a Daily report is past its cutoff and not submitted
+  STATUS_REPORT_WEEKLY_LAST_CALL: 'High',  // emitted today (WeeklyReportReminder) — last week's report is still not submitted
   BLOCKER_REPLY: 'High',           // emitted today (BlockerConversationService.postReplyAsLead)
   EOD_MISSED: 'High',              // not yet emitted
   EOD_OVERDUE: 'High',             // not yet emitted
@@ -69,7 +71,9 @@ const BASE_PRIORITY_BY_TYPE: Record<string, NotificationPriority> = {
   PROJECT_PM_ASSIGNED: 'Medium',   // emitted today (PocNotifier) — you are now a project's Project Manager
   STATUS_REPORT_POC_NUDGE: 'Medium',  // emitted today (StatusReportPocNudgeService) — an Admin asks a PM to assign a Status Report POC
   STATUS_REPORT_ESCALATED: 'Medium',  // emitted today (StatusReportNotifier) — the Team Lead did not decide in 48h: the PM must now decide
-  STATUS_REPORT_SUBMITTED: 'Medium',  // emitted today (StatusReportNotifier) — to the approver (Team Lead, or the PM) and the PM: a report awaits approval
+  STATUS_REPORT_RESUBMITTED: 'Medium',  // emitted today (StatusReportNotifier) — to the approver: a sent-back report is submitted again
+  STATUS_REPORT_WEEKLY_DUE: 'Medium',   // emitted today (WeeklyReportReminder) — the weekly report can be submitted now
+  STATUS_REPORT_SUBMITTED: 'Medium',  // emitted today (StatusReportNotifier) — to the fixed approver (Team Lead, or the PM when there is none): a report awaits approval
   STATUS_REPORT_NO_PM: 'Medium',      // emitted today (StatusReportNotifier) — to Admins: a submitted report has nobody who can decide it ("assign a PM"; no decide link)
 
   // ── Low — informational ─────────────────────────────────────────────────

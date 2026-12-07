@@ -6,6 +6,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +15,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Service
@@ -69,10 +73,63 @@ public class NotificationService {
 
     @Transactional(readOnly = true)
     public Page<NotificationDto> list(String email, int page, int size) {
+        return list(email, page, size, null, null, null, null);
+    }
+
+    /**
+     * Filtered list for the bell panel and the notifications page. Every filter is optional and
+     * applied in the database, so it covers all pages, not just the rows already on screen.
+     *
+     * @param category    null for all categories
+     * @param read        null for all, true for read only, false for unread only
+     * @param from        inclusive lower bound on created_at, or null
+     * @param toExclusive exclusive upper bound on created_at, or null
+     */
+    @Transactional(readOnly = true)
+    public Page<NotificationDto> list(String email, int page, int size,
+                                      NotificationCategory category, Boolean read,
+                                      OffsetDateTime from, OffsetDateTime toExclusive) {
         Long userId = requireUserId(email);
+        Specification<Notification> spec = (root, q, cb) -> cb.equal(root.get("user").get("id"), userId);
+        if (category != null) {
+            spec = spec.and(categorySpec(category));
+        }
+        if (read != null) {
+            boolean r = read;
+            spec = spec.and((root, q, cb) -> cb.equal(root.get("read"), r));
+        }
+        if (from != null) {
+            spec = spec.and((root, q, cb) -> cb.greaterThanOrEqualTo(root.get("createdAt"), from));
+        }
+        if (toExclusive != null) {
+            spec = spec.and((root, q, cb) -> cb.lessThan(root.get("createdAt"), toExclusive));
+        }
         return notificationRepository
-                .findByUserIdOrderByCreatedAtDesc(userId, PageRequest.of(page, size))
+                .findAll(spec, PageRequest.of(page, size,
+                        Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))))
                 .map(NotificationDto::from);
+    }
+
+    private static Specification<Notification> categorySpec(NotificationCategory category) {
+        if (category == NotificationCategory.ACCOUNT_SYSTEM) {
+            // The catch-all: anything not explicitly placed in another category.
+            return (root, q, cb) -> cb.not(root.get("type").in(NotificationCategory.allMappedTypes()));
+        }
+        return (root, q, cb) -> root.get("type").in(category.types());
+    }
+
+    /** Unread count per category (every category present, zero when none), for the tab badges. */
+    @Transactional(readOnly = true)
+    public Map<String, Long> unreadCountByCategory(String email) {
+        Long userId = requireUserId(email);
+        Map<NotificationCategory, Long> counts = new EnumMap<>(NotificationCategory.class);
+        for (NotificationCategory c : NotificationCategory.values()) counts.put(c, 0L);
+        for (Object[] row : notificationRepository.countUnreadByType(userId)) {
+            counts.merge(NotificationCategory.of((String) row[0]), ((Number) row[1]).longValue(), Long::sum);
+        }
+        Map<String, Long> out = new LinkedHashMap<>();
+        counts.forEach((c, n) -> out.put(c.name(), n));
+        return out;
     }
 
     @Transactional(readOnly = true)

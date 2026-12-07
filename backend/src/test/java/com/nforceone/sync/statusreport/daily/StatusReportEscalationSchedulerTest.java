@@ -46,6 +46,7 @@ class StatusReportEscalationSchedulerTest {
         assertEquals(StatusReportNotice.Kind.ESCALATED, n.kind());
         assertEquals(late, n.reportId());
         assertEquals(w.lead1.getId(), n.approverId());
+        assertEquals(48, n.hoursWaiting(), "the message says how long it waited");
 
         assertEquals(0, scheduler.escalateStale());                 // idempotent: already escalated
         assertEquals(1, notices().size());

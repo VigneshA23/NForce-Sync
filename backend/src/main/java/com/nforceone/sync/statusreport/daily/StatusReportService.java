@@ -271,7 +271,9 @@ public class StatusReportService {
         r = takeOver(user, project, r);
 
         // The approver is fixed here: a later change of Team Lead does not move a pending report.
-        AppUser approver = policy.approverFor(project, user.getId());
+        // A report the PM sent back (after it escalated) goes back to the PM only, not to the Team Lead again. Read who decided it
+        // BEFORE markSubmitted below, which clears that.
+        AppUser approver = policy.approverFor(project, user.getId(), "SENT_BACK".equals(r.state()) ? r.decidedBy() : null);
         if (approver == null) {
             throw StatusReportRejection.conflict("NO_APPROVER", "This project has no active Team Lead or Project Manager who can approve the report. Ask an administrator to fix the project.");
         }
@@ -302,10 +304,11 @@ public class StatusReportService {
         if (!store.markSubmitted(id, r.version(), approver.getId())) {
             throw StatusReportRejection.conflict("STALE_VERSION", "This report was changed or locked since you opened it. Reload it.");
         }
+        int submission = store.countEvents(id, "SUBMIT") + 1;   // 1 = the first submit; above 1 the report was sent back and is back again
         store.addEvent(project.getId(), id, user.getId(), "SUBMIT", null, r.title() + " (approver: " + approver.getFullName() + ")");
         // Told to the reviewers only AFTER this transaction commits (StatusReportNotifier); a rolled-back submit tells nobody.
         events.publishEvent(new StatusReportNotice(StatusReportNotice.Kind.SUBMITTED, id, project.getId(), user.getId(), user.getFullName(),
-                r.ownerId(), r.ownerName(), r.title(), null, approver.getId()));
+                r.ownerId(), r.ownerName(), r.title(), null, approver.getId()).withSubmission(submission));
     }
 
     /* --------------------------------------------------------------------------------------------- helpers */

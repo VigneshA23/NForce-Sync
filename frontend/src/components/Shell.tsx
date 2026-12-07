@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, Navigate, useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Menu, X, Search, Bell, LogOut, UserCircle2, HelpCircle, FolderKanban, ChevronDown, KeyRound, Settings } from 'lucide-react';
+import { Menu, X, Search, LogOut, UserCircle2, HelpCircle, FolderKanban, ChevronDown, KeyRound, Settings } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { ROLE_COLORS, ROLE_LABELS, getNavPaths, getNavItem, navPathFor, detailCrumbFor, getNavSections, navSubItemPath, isNavGroup, hasEmployeeEodItems } from '../lib/nav';
 import { Breadcrumb } from './Breadcrumb';
@@ -16,7 +16,7 @@ import { globalSearch } from '../api/search';
 import type { UserResult, ProjectResult } from '../api/search';
 import { toRole } from '../api/auth';
 import { fetchProfile } from '../api/profile';
-import { useUnreadNotificationsCount } from '../api/notifications';
+import { NotificationBell } from './NotificationBell';
 import { usePendingPiecesCount, useLeadPendingPiecesCount } from '../api/approvalPieces';
 import { useMyReportsPendingCount } from '../api/myReports';
 import { useMyBlockersUnreadCount } from '../api/employee';
@@ -816,7 +816,6 @@ export function Shell() {
       : location.pathname === '/admin/unallocated-resources' ? 'Unallocated Resources'
       : 'Home');
 
-  const bellBadge = useUnreadNotificationsCount();
 
   // Close drawer + profile on route change
   useEffect(() => {
@@ -997,48 +996,8 @@ export function Shell() {
             {/* Global search — nav items (client-side), people + projects (role-scoped backend) */}
             <WorkspaceSearch />
 
-            {/* Bell */}
-            <Link
-              to="/notifications"
-              aria-label={bellBadge > 0 ? `Notifications, ${bellBadge} unread` : 'Notifications'}
-              className="nf-topbar-item"
-              style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: 7,
-                borderRadius: 6,
-                textDecoration: 'none',
-              }}
-            >
-              <Bell size={22} aria-hidden="true" />
-              {bellBadge > 0 && (
-                <span
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    top: 3,
-                    right: 3,
-                    minWidth: 16,
-                    height: 16,
-                    background: 'var(--brand-bright)',
-                    borderRadius: 8,
-                    fontSize: 9,
-                    fontWeight: 700,
-                    color: '#fff',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '0 3px',
-                    fontVariantNumeric: 'tabular-nums',
-                    border: '1.5px solid #0E0F12',
-                  }}
-                >
-                  {bellBadge}
-                </span>
-              )}
-            </Link>
+            {/* Bell — opens the categorised notification panel */}
+            <NotificationBell />
 
             {/* Avatar — clickable, opens profile + sign-out dropdown */}
             <div ref={profileRef} style={{ position: 'relative', marginLeft: 4 }}>

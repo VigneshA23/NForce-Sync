@@ -9,9 +9,27 @@ package com.nforceone.sync.statusreport.daily;
  * @param comment   the reviewer's comment on a send-back, else null
  * @param approverId for SUBMITTED, who must decide it (fixed at submit time); null for the other kinds
  * @param weekly    true for a Weekly report: the words say "weekly report" and the links open the weekly pages
+ * @param submission for SUBMITTED: which submission this is (1 = the first, 2 = the first resubmission...); null when not known
+ * @param hoursWaiting for ESCALATED: how many hours the report had waited for a decision; null when not known
  */
 public record StatusReportNotice(Kind kind, long reportId, long projectId, long actorId, String actorName, long ownerId, String ownerName,
-                                 String title, String comment, Long approverId, boolean weekly) {
+                                 String title, String comment, Long approverId, boolean weekly, Integer submission, Integer hoursWaiting) {
+
+    /** The original shape: no submission number and no waiting time. */
+    public StatusReportNotice(Kind kind, long reportId, long projectId, long actorId, String actorName, long ownerId, String ownerName,
+                              String title, String comment, Long approverId, boolean weekly) {
+        this(kind, reportId, projectId, actorId, actorName, ownerId, ownerName, title, comment, approverId, weekly, null, null);
+    }
+
+    /** The same notice, marked as the n-th submission of the report (n above 1 is a resubmission). */
+    public StatusReportNotice withSubmission(int n) {
+        return new StatusReportNotice(kind, reportId, projectId, actorId, actorName, ownerId, ownerName, title, comment, approverId, weekly, n, hoursWaiting);
+    }
+
+    /** The same notice, saying the report had waited this many hours. */
+    public StatusReportNotice withHoursWaiting(int hours) {
+        return new StatusReportNotice(kind, reportId, projectId, actorId, actorName, ownerId, ownerName, title, comment, approverId, weekly, submission, hours);
+    }
 
     /** ESCALATED: the Team Lead did not decide in time, so the PM may now decide too (told by the escalation job, actor = nobody). */
     public enum Kind { SUBMITTED, APPROVED, SENT_BACK, ESCALATED }

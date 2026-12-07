@@ -89,7 +89,7 @@ public class StatusReportEscalationScheduler {
         if (!store.markEscalated(s.id(), pm.getId())) return false;                 // another run or a decision got there first
         store.addEvent(project.getId(), s.id(), pm.getId(), ACTION_ESCALATE, "system", "no decision after " + hours + "h; escalated to " + pm.getFullName());
         events.publishEvent(new StatusReportNotice(StatusReportNotice.Kind.ESCALATED, s.id(), project.getId(), -1L, "System",
-                s.ownerId(), s.ownerName(), s.title(), null, s.approverId()));
+                s.ownerId(), s.ownerName(), s.title(), null, s.approverId()).withHoursWaiting(hours));
         return true;
     }
 

@@ -24,8 +24,9 @@ import java.util.Set;
  * transaction and every failure is caught and logged: a notification problem never turns a saved change into an error.
  *
  * <ul>
- *   <li><b>SUBMITTED</b> goes to the approver fixed at submit time (the Team Lead, or the PM when the POC is the Team Lead) and to the
- *       project's PM for information. Admins and Super Admins only view, so they are not told. The actor is never told, and an
+ *   <li><b>SUBMITTED</b> (and a resubmit, with its version) goes ONLY to the approver fixed at submit time (the Team Lead, or the PM when
+ *       there is no Team Lead or the POC is the Team Lead). A PM who is not the approver is told only when the report escalates to them.
+ *       Admins and Super Admins only view, so they are not told. The actor is never told, and an
  *       inactive or deleted user never is. When nobody at all can decide it (no usable Team Lead and no active PM) every active Admin and Super Admin gets an INFORMATIONAL
  *       notice instead ({@link #TYPE_NO_PM}): "assign a PM", linking to Projects &amp; Allocation, with NO decide link. They are
  *       read-only on reports, so the report simply stays Pending.</li>
@@ -38,6 +39,8 @@ import java.util.Set;
 public class StatusReportNotifier {
 
     public static final String TYPE_SUBMITTED = "STATUS_REPORT_SUBMITTED";
+    /** A Daily report that was sent back and is submitted again; the message carries its version (2 = the first resubmission). */
+    public static final String TYPE_RESUBMITTED = "STATUS_REPORT_RESUBMITTED";
     /** Informational, to Admins / Super Admins only: a submitted report has nobody who can decide it. Never carries a decide link. */
     public static final String TYPE_NO_PM = "STATUS_REPORT_NO_PM";
     /** Where "assign a PM" happens (Admin menu: Projects and Allocation). */
@@ -77,11 +80,21 @@ public class StatusReportNotifier {
         switch (n.kind()) {
             case SUBMITTED -> {
                 Set<Long> deciders = submitRecipients(n);
+                boolean again = !n.weekly() && n.submission() != null && n.submission() > 1;
                 for (Long id : deciders) {
-                    notifications.send(id, TYPE_SUBMITTED, clip(what + " awaiting approval: " + n.title(), 200),
-                            n.ownerName() + " submitted \"" + n.title() + "\" for approval.", reviewLink(n));
+                    if (again) {
+                        notifications.send(id, TYPE_RESUBMITTED, clip(what + " resubmitted (v" + n.submission() + "): " + n.title(), 200),
+                                n.ownerName() + " resubmitted \"" + n.title() + "\" for approval (version " + n.submission() + ").", reviewLink(n));
+                    } else {
+                        notifications.send(id, TYPE_SUBMITTED, clip(what + " awaiting approval: " + n.title(), 200),
+                                n.ownerName() + " submitted \"" + n.title() + "\" for approval.", reviewLink(n));
+                    }
                 }
-                if (deciders.isEmpty()) {
+                // The PM is not told about a submit, but a live PM (who is not the submitter) will get the report when it escalates, so
+                // Admins are asked to "assign a PM" only when nobody at all can ever take it.
+                AppUser pmLater = projects.findById(n.projectId()).map(Project::getPm).orElse(null);
+                boolean pmWillGetIt = live(pmLater) && pmLater.getId() != n.actorId();
+                if (deciders.isEmpty() && !pmWillGetIt) {
                     String projectName = projects.findById(n.projectId()).map(Project::getName).orElse("this project");
                     boolean pmSubmitted = projects.findById(n.projectId()).map(p -> p.getPm() != null && p.getPm().getId().equals(n.actorId())).orElse(false);
                     String why = pmSubmitted
@@ -93,12 +106,25 @@ public class StatusReportNotifier {
                     }
                 }
             }
+            // A dated Daily report reads "Daily report for project X on DD-MM-YYYY is approved by A."; anything else names its title.
             case APPROVED -> toOwner(n, TYPE_APPROVED, what + " approved: " + n.title(),
-                    n.actorName() + " approved \"" + n.title() + "\".");
+                    dailyParts(n).map(p -> "Daily report for project " + p.project() + " on " + p.date() + " is approved by " + n.actorName() + ".")
+                            .orElseGet(() -> n.actorName() + " approved \"" + n.title() + "\"."));
             case SENT_BACK -> toOwner(n, TYPE_SENT_BACK, what + " sent back: " + n.title(),
-                    n.actorName() + " sent \"" + n.title() + "\" back: " + n.comment());
+                    dailyParts(n).map(p -> n.actorName() + " sent back the Daily report for project " + p.project() + " on " + p.date() + ": " + n.comment())
+                            .orElseGet(() -> n.actorName() + " sent \"" + n.title() + "\" back: " + n.comment()));
             case ESCALATED -> escalated(n);
         }
+    }
+
+    /** The project and date of a dated Daily report's title; empty for a Weekly report or a title that does not parse. */
+    private static java.util.Optional<DailyReportContent.TitleParts> dailyParts(StatusReportNotice n) {
+        return n.weekly() ? java.util.Optional.empty() : DailyReportContent.parseTitle(n.title());
+    }
+
+    /** "for more than 48 hours", or just "too long" when the notice does not say. */
+    private static String waited(StatusReportNotice n) {
+        return n.hoursWaiting() == null ? "too long" : "for more than " + n.hoursWaiting() + " hours";
     }
 
     private static String reviewLink(StatusReportNotice n) {
@@ -115,21 +141,21 @@ public class StatusReportNotifier {
         AppUser pm = project == null ? null : project.getPm();
         if (live(pm)) {
             notifications.send(pm.getId(), TYPE_ESCALATED, clip("Report escalated to you: " + n.title(), 200),
-                    "\"" + n.title() + "\" by " + n.ownerName() + " has had no decision from the Team Lead, so it now needs your decision.",
+                    "\"" + n.title() + "\" by " + n.ownerName() + " has waited " + waited(n) + " with no decision from the Team Lead, so it now needs your decision.",
                     reviewLink(n));
         }
         AppUser approver = n.approverId() == null ? null : users.findById(n.approverId()).orElse(null);
         if (live(approver) && (pm == null || approver.getId() != pm.getId())) {
             notifications.send(approver.getId(), TYPE_ESCALATED, clip("Report escalated to the PM: " + n.title(), 200),
-                    "\"" + n.title() + "\" by " + n.ownerName() + " had no decision in time and has been escalated to the Project Manager. You can still decide it.",
+                    "\"" + n.title() + "\" by " + n.ownerName() + " has waited " + waited(n) + " with no decision and has been escalated to the Project Manager. You can still decide it.",
                     reviewLink(n));
         }
     }
 
     /**
-     * The approver fixed at submit time (the Team Lead, or the PM when the POC is the Team Lead), plus the project's PM so they can
-     * see what is coming (they can decide only after it escalates). Admins and Super Admins only view, so they are not told.
-     * Never the actor, never a non-live user.
+     * ONLY the approver fixed at submit time: the Team Lead, or the PM when the project has no Team Lead or the POC is the Team Lead.
+     * A PM who is not the approver is NOT told about a submit or a resubmit: they hear about the report only when it escalates to them
+     * (see {@link #escalated}). Admins and Super Admins only view, so they are not told. Never the actor, never a non-live user.
      */
     Set<Long> submitRecipients(StatusReportNotice n) {
         Set<Long> out = new LinkedHashSet<>();
@@ -137,8 +163,6 @@ public class StatusReportNotifier {
         AppUser approver = n.approverId() != null ? users.findById(n.approverId()).orElse(null)
                 : project == null ? null : (!n.weekly() && project.getLead() != null ? project.getLead() : project.getPm());   // a Weekly report is decided by the PM only
         if (live(approver) && approver.getId() != n.actorId()) out.add(approver.getId());
-        AppUser pm = project == null ? null : project.getPm();
-        if (pm != null && live(pm) && pm.getId() != n.actorId()) out.add(pm.getId());   // the PM is per project, any system role
         return out;
     }
 

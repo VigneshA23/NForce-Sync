@@ -5,7 +5,7 @@ import {
   Bell, CheckCheck, Loader2, AlertCircle, Check,
   UserPlus, KeyRound, ClipboardCheck, XCircle, RefreshCcw, Info, Clock,
   AlertTriangle, FolderKanban, CalendarDays, MessageSquare, Users, Megaphone,
-  Search, Inbox, ArrowUpRight, MessageCircleQuestion,
+  Search, Inbox, ArrowUpRight, MessageCircleQuestion, FileText, TrendingUp, X,
 } from 'lucide-react';
 import { Pagination } from '../components/Pagination';
 import { useAuth } from '../lib/auth';
@@ -14,8 +14,14 @@ import {
   markNotificationRead,
   markAllRead,
   useUnreadNotificationsCount,
+  useUnreadByCategory,
   type NotificationDto,
+  type NotificationFilters,
 } from '../api/notifications';
+import { NotificationCategoryTabs } from '../components/NotificationCategoryTabs';
+import {
+  categoryLabel, categoryOf, isNotificationCategoryKey, type NotificationCategoryKey,
+} from '../lib/notificationCategories';
 import { formatDate, formatDateTime, formatTime12h, toLocalISODate, todayISO, yesterdayISO } from '../lib/date';
 import { resolveNotificationPriority, type NotificationPriority } from '../lib/notificationPriority';
 import { markReadOnOpen, resolveRelatedPageHref } from '../lib/notificationLinks';
@@ -135,6 +141,34 @@ function defaultMeta(): NotificationMeta {
   };
 }
 
+// Status report / project notices (previously rendered as "General" with a generic icon). The
+// `category` here is overwritten by resolveMeta() with the shared category label.
+const STATUS_REPORT_META: Record<string, Omit<NotificationMeta, 'category'>> = {
+  STATUS_REPORT_SUBMITTED: { icon: <FileText size={15} />, color: 'var(--info)', bg: 'rgba(76,141,214,.12)', generatedBy: 'Status Report' },
+  STATUS_REPORT_RESUBMITTED: { icon: <RefreshCcw size={15} />, color: 'var(--info)', bg: 'rgba(76,141,214,.12)', generatedBy: 'Status Report' },
+  STATUS_REPORT_APPROVED: { icon: <ClipboardCheck size={15} />, color: 'var(--ok)', bg: 'rgba(47,182,124,.12)', generatedBy: 'Status Report' },
+  STATUS_REPORT_SENT_BACK: { icon: <XCircle size={15} />, color: 'var(--risk)', bg: 'rgba(228,55,61,.12)', generatedBy: 'Status Report' },
+  STATUS_REPORT_ESCALATED: { icon: <TrendingUp size={15} />, color: 'var(--warn)', bg: 'rgba(224,169,59,.12)', generatedBy: 'Escalation' },
+  STATUS_REPORT_NO_PM: { icon: <AlertTriangle size={15} />, color: 'var(--warn)', bg: 'rgba(224,169,59,.12)', generatedBy: 'Status Report' },
+  STATUS_REPORT_WEEKLY_DUE: { icon: <Clock size={15} />, color: 'var(--warn)', bg: 'rgba(224,169,59,.12)', generatedBy: 'Status Report Reminder' },
+  STATUS_REPORT_WEEKLY_LAST_CALL: { icon: <Clock size={15} />, color: 'var(--risk)', bg: 'rgba(228,55,61,.12)', generatedBy: 'Status Report Reminder' },
+  STATUS_REPORT_DAILY_MISSING: { icon: <Clock size={15} />, color: 'var(--warn)', bg: 'rgba(224,169,59,.12)', generatedBy: 'Status Report Reminder' },
+  STATUS_REPORT_POC_NUDGE: { icon: <Users size={15} />, color: 'var(--warn)', bg: 'rgba(224,169,59,.12)', generatedBy: 'Admin' },
+  STATUS_REPORT_POC_ASSIGNED: { icon: <Users size={15} />, color: 'var(--info)', bg: 'rgba(76,141,214,.12)', generatedBy: 'Project' },
+  STATUS_REPORT_POC_REMOVED: { icon: <Users size={15} />, color: 'var(--txt-dim)', bg: 'var(--raised2)', generatedBy: 'Project' },
+  STATUS_REPORT_POC_CHANGED: { icon: <Users size={15} />, color: 'var(--info)', bg: 'rgba(76,141,214,.12)', generatedBy: 'Project' },
+  STATUS_REPORT_POC_AUTO_CLEARED: { icon: <Users size={15} />, color: 'var(--warn)', bg: 'rgba(224,169,59,.12)', generatedBy: 'System' },
+  PROJECT_PM_ASSIGNED: { icon: <FolderKanban size={15} />, color: 'var(--info)', bg: 'rgba(76,141,214,.12)', generatedBy: 'Project' },
+};
+
+/** Icon/colour per type, with the category pill taken from the shared category map so it always matches the tabs. */
+function resolveMeta(n: NotificationDto): NotificationMeta {
+  const base = NOTIFICATION_META[n.type] ?? (STATUS_REPORT_META[n.type]
+    ? { ...STATUS_REPORT_META[n.type], category: '' }
+    : defaultMeta());
+  return { ...base, category: categoryLabel(categoryOf(n)) };
+}
+
 const PRIORITY_META: Record<Priority, { color: string; bg: string }> = {
   High:   { color: 'var(--risk)',   bg: 'rgba(228,55,61,.12)' },
   Medium: { color: 'var(--warn)',   bg: 'rgba(224,169,59,.12)' },
@@ -222,7 +256,7 @@ function NotificationListItem({
   onMarkRead: (id: number) => void;
   navigable: boolean;
 }) {
-  const meta = NOTIFICATION_META[n.type] ?? defaultMeta();
+  const meta = resolveMeta(n);
   const priorityValue = resolveNotificationPriority(n);
   const priority = PRIORITY_META[priorityValue];
 
@@ -345,7 +379,7 @@ function NotificationDetailPane({ n, onMarkRead }: { n: NotificationDto | null; 
     );
   }
 
-  const meta = NOTIFICATION_META[n.type] ?? defaultMeta();
+  const meta = resolveMeta(n);
   const priorityValue = resolveNotificationPriority(n);
   const priority = PRIORITY_META[priorityValue];
   const relatedHref = resolveRelatedPageHref(user?.role, n);
@@ -423,21 +457,47 @@ export default function Notifications() {
   const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
-  // Deep link support for Global Search's "Unread notifications" / "Read notifications" results
-  // (see nav.ts's employee "notifications" subItems) — read once on mount, same pattern as
-  // EodHistory's ?status=.
-  const [searchParams] = useSearchParams();
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>(() => {
-    const requested = searchParams.get('status');
-    return requested === 'unread' || requested === 'read' ? requested : 'all';
-  });
+  // The filters live in the URL (?category=&status=&from=&to=) so a deep link — Global Search's
+  // "Unread notifications" / "Read notifications" results, or the bell panel's "View all" — opens
+  // the page already filtered, and a refresh keeps the selection. They are sent to the server, so
+  // each one filters every page of results, not just the 20 rows on screen.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const categoryParam = searchParams.get('category');
+  const category: NotificationCategoryKey | undefined = isNotificationCategoryKey(categoryParam) ? categoryParam : undefined;
+  const statusParam = searchParams.get('status');
+  const statusFilter: StatusFilter = statusParam === 'unread' || statusParam === 'read' ? statusParam : 'all';
+  const fromDate = searchParams.get('from') ?? '';
+  const toDate = searchParams.get('to') ?? '';
+  const filters = useMemo<NotificationFilters>(() => ({
+    category,
+    status: statusFilter,
+    from: fromDate || undefined,
+    to: toDate || undefined,
+  }), [category, statusFilter, fromDate, toDate]);
+  const hasFilters = !!category || statusFilter !== 'all' || !!fromDate || !!toDate;
+
+  /** Changes one filter, drops back to the first page, and clears the open detail row. */
+  function setFilter(key: 'category' | 'status' | 'from' | 'to', value: string | undefined) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value && value !== 'all') next.set(key, value); else next.delete(key);
+      return next;
+    }, { replace: true });
+    setPage(0);
+    setSelectedId(null);
+  }
+  function clearFilters() {
+    setSearchParams(new URLSearchParams(), { replace: true });
+    setPage(0);
+    setSelectedId(null);
+  }
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const qc = useQueryClient();
   const isWide = useIsWide(900);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['notifications', 'list', page],
-    queryFn: () => fetchNotifications(page, PAGE_SIZE),
+    queryKey: ['notifications', 'list', page, filters],
+    queryFn: () => fetchNotifications(page, PAGE_SIZE, filters),
     // staleTime: 0 so arriving on this page (refetchOnMount) or tabbing back to it
     // (refetchOnWindowFocus) always hits the network — a cached page from before a TL
     // resolved/replied was why a new notification needed a hard page refresh to appear.
@@ -450,6 +510,7 @@ export default function Notifications() {
   });
 
   const unread = useUnreadNotificationsCount();
+  const unreadByCategory = useUnreadByCategory();
 
   const markRead = useMutation({
     mutationFn: markNotificationRead,
@@ -465,20 +526,17 @@ export default function Notifications() {
   const totalPages    = data?.totalPages ?? 0;
   const total         = data?.totalElements ?? 0;
 
-  // Search/filter/sort apply within the currently loaded page — the backend
-  // has no query params for these yet, so this stays purely a display-layer
-  // refinement of the 20 notifications already fetched for this page.
+  // Category, read status and date range are filtered by the server (see `filters`). Text search
+  // and sort still refine only the page already fetched.
   const visible = useMemo(() => {
     let list = notifications;
-    if (statusFilter === 'unread') list = list.filter((n) => !n.read);
-    if (statusFilter === 'read') list = list.filter((n) => n.read);
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       list = list.filter((n) => n.title.toLowerCase().includes(q) || (n.message ?? '').toLowerCase().includes(q));
     }
     if (sortOrder === 'oldest') list = [...list].reverse();
     return list;
-  }, [notifications, statusFilter, search, sortOrder]);
+  }, [notifications, search, sortOrder]);
 
   const groups = groupByDate(visible);
   const selected = notifications.find((n) => n.id === selectedId) ?? null;
@@ -531,6 +589,16 @@ export default function Notifications() {
         </>}
       />
 
+      {/* Category tabs — EOD status, Project status, Approvals, ... with unread counts */}
+      <div style={{ marginBottom: 12 }}>
+        <NotificationCategoryTabs
+          value={category}
+          onChange={(c) => setFilter('category', c)}
+          unreadByCategory={unreadByCategory}
+          totalUnread={unread}
+        />
+      </div>
+
       {/* Toolbar: search, filter, sort */}
       <div style={{
         display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14,
@@ -554,7 +622,7 @@ export default function Notifications() {
 
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+          onChange={(e) => setFilter('status', e.target.value)}
           aria-label="Filter by status"
           style={toolbarSelectStyle}
         >
@@ -562,6 +630,40 @@ export default function Notifications() {
           <option value="unread">Unread only</option>
           <option value="read">Read only</option>
         </select>
+
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--txt-mut)' }}>
+          From
+          <input
+            type="date"
+            value={fromDate}
+            max={toDate || undefined}
+            onChange={(e) => setFilter('from', e.target.value)}
+            aria-label="From date"
+            style={{ ...fieldStyle, width: 'auto', height: 34 }}
+          />
+        </label>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--txt-mut)' }}>
+          To
+          <input
+            type="date"
+            value={toDate}
+            min={fromDate || undefined}
+            onChange={(e) => setFilter('to', e.target.value)}
+            aria-label="To date"
+            style={{ ...fieldStyle, width: 'auto', height: 34 }}
+          />
+        </label>
+
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="nf-btn nf-btn--secondary"
+            style={{ ...btnSecondary, flexShrink: 0 }}
+          >
+            <X size={12} /> Clear filters
+          </button>
+        )}
 
         <select
           value={sortOrder}
@@ -593,12 +695,20 @@ export default function Notifications() {
           padding: 16,
           background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10,
         }}>
-          <EmptyState
-            icon={CheckCheck}
-            tone="var(--ok)"
-            title="You're all caught up"
-            hint="EOD approvals, reminders, and account updates will show up here as they happen."
-          />
+          {hasFilters ? (
+            <EmptyState
+              icon={Search}
+              title="No notifications match these filters"
+              hint="Try another category or date range, or clear the filters."
+            />
+          ) : (
+            <EmptyState
+              icon={CheckCheck}
+              tone="var(--ok)"
+              title="You're all caught up"
+              hint="EOD approvals, reminders, and account updates will show up here as they happen."
+            />
+          )}
         </div>
       ) : (
         <div className="nf-notif-body" style={{

@@ -174,15 +174,27 @@ class StatusReportReviewServiceTest {
     }
 
     @Test
-    void aResubmitAfterASendBackStartsAgainAndClearsTheEscalation() {
+    void aResubmitAfterThePmSentItBackGoesToThePmOnlyAndClearsTheEscalation() {
         long id = submitted("2026-11-23");
         w.store.escalate(id);
         w.review.sendBack(w.pm1.getEmail(), id, (long) version(id), "Fix it");
         w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected((long) version(id)));
         w.service.submit(w.a.getEmail(), id);
         assertEquals(null, w.store.recs.get(id).escalatedAt);
+        assertEquals(w.pm1.getId(), w.store.recs.get(id).approverId);                          // the PM took it over: it goes back to the PM
+        assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), id, (long) version(id))); // the Team Lead is no longer the one to decide it
+        w.review.approve(w.pm1.getEmail(), id, (long) version(id));
+        assertEquals("APPROVED", state(id));
+    }
+
+    @Test
+    void aResubmitAfterTheTeamLeadSentItBackStillGoesToTheTeamLead() {
+        long id = submitted("2026-11-23");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Fix it");
+        w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected((long) version(id)));
+        w.service.submit(w.a.getEmail(), id);
         assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);
-        assertStatus(403, () -> w.review.approve(w.pm1.getEmail(), id, (long) version(id)));  // back to waiting for the TL
+        assertStatus(403, () -> w.review.approve(w.pm1.getEmail(), id, (long) version(id)));  // the PM waits for escalation again
     }
 
     @Test

@@ -51,6 +51,10 @@ final class InMemoryStatusReportStore implements StatusReportStore {
         return events.stream().anyMatch(e -> e.startsWith(action + ":") && e.split(":")[2].equals(String.valueOf(reportId)));
     }
 
+    @Override public int countEvents(long reportId, String action) {
+        return (int) events.stream().filter(e -> e.startsWith(action + ":") && e.split(":")[2].equals(String.valueOf(reportId))).count();
+    }
+
     @Override public int escalationSlaHours() { return slaHours; }
 
     @Override

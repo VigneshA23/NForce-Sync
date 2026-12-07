@@ -15,6 +15,19 @@ export interface NotificationDto {
   eodId?: number | null;
   /** yyyy-MM-dd */
   eodDate?: string | null;
+  /** Server-assigned category (a NotificationCategoryKey); absent on responses from before it existed. */
+  category?: string | null;
+}
+
+/** Every filter is optional and applied by the server, so it covers all pages, not just the one on screen. */
+export interface NotificationFilters {
+  /** A NotificationCategoryKey, or undefined for all categories. */
+  category?: string;
+  /** 'all' | 'unread' | 'read' (default all). */
+  status?: 'all' | 'unread' | 'read';
+  /** Inclusive yyyy-MM-dd bounds, read in the business zone. */
+  from?: string;
+  to?: string;
 }
 
 export interface NotificationPage {
@@ -24,8 +37,21 @@ export interface NotificationPage {
   number: number;
 }
 
-export async function fetchNotifications(page = 0, size = 20): Promise<NotificationPage> {
-  const { data } = await apiClient.get("/notifications", { params: { page, size } });
+export async function fetchNotifications(
+  page = 0, size = 20, filters: NotificationFilters = {},
+): Promise<NotificationPage> {
+  const params: Record<string, string | number> = { page, size };
+  if (filters.category) params.category = filters.category;
+  if (filters.status && filters.status !== "all") params.read = filters.status;
+  if (filters.from) params.from = filters.from;
+  if (filters.to) params.to = filters.to;
+  const { data } = await apiClient.get("/notifications", { params });
+  return data;
+}
+
+/** Unread count per category key (every category present), for the tab badges. */
+export async function fetchUnreadByCategory(): Promise<Record<string, number>> {
+  const { data } = await apiClient.get<Record<string, number>>("/notifications/unread-count/by-category");
   return data;
 }
 
@@ -60,4 +86,15 @@ export function useUnreadNotificationsCount() {
     staleTime: 0,
   });
   return data ?? 0;
+}
+
+/** Per-category unread counts; polled with the total so the tab badges never lag the bell. */
+export function useUnreadByCategory() {
+  const { data } = useQuery({
+    queryKey: ["notifications", "unread-by-category"],
+    queryFn: fetchUnreadByCategory,
+    refetchInterval: 15_000,
+    staleTime: 0,
+  });
+  return data ?? {};
 }

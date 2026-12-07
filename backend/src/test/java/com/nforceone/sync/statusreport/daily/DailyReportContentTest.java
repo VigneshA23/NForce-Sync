@@ -93,4 +93,20 @@ class DailyReportContentTest {
         assertEquals("Daily - Sync - 25-11-2026", DailyReportContent.title("Sync", "2026-11-25"));
         assertEquals("Daily - Sync", DailyReportContent.title("Sync", null));
     }
+
+    @Test
+    void parseTitleIsTheInverseOfTitleForADatedReport() {
+        var p = DailyReportContent.parseTitle(DailyReportContent.title("Sync", "2026-11-25")).orElseThrow();
+        assertEquals("Sync", p.project());
+        assertEquals("25-11-2026", p.date());
+        // A project name with its own " - " still splits on the trailing date.
+        assertEquals("Acme - Phase 2", DailyReportContent.parseTitle(DailyReportContent.title("Acme - Phase 2", "2026-11-25")).orElseThrow().project());
+    }
+
+    @Test
+    void parseTitleIsEmptyWhenThereIsNoDateOrItIsNotADailyTitle() {
+        assertTrue(DailyReportContent.parseTitle("Daily - Sync").isEmpty());
+        assertTrue(DailyReportContent.parseTitle("Weekly - Sync - 17-11-2026").isEmpty());
+        assertTrue(DailyReportContent.parseTitle(null).isEmpty());
+    }
 }
