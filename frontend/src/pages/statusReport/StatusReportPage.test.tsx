@@ -301,32 +301,38 @@ describe('my status reports: stages, who decided, the rejection comment and the 
     await screen.findByText('Report 201');
     const cells = (title: string) => within(rowOf(title)).getAllByRole('cell').map(c => c.textContent);
     expect(cells('Report 201').slice(0, 6)).toEqual(['Report 201', 'Alpha Platform', 'You', '02-11-2026', 'Pending TL approvalWith Lead One', '—']);
-    expect(cells('Report 202')[4]).toBe('Escalated to PMWith PM One');
+    expect(cells('Report 202')[4]).toBe('Escalated to PM');   // no "With …" line once escalated
     expect(cells('Report 203')[4]).toBe('Pending PM approvalWith PM One');   // the Team Lead filed it, so the PM decides
     expect(cells('Report 204').slice(4, 6)).toEqual(['Approved', 'Lead One']);
     expect(cells('Report 205').slice(4, 6)).toEqual(['Rejected', '—']);
-    expect(screen.getByRole('columnheader', { name: 'Approved by' })).toBeTruthy();   // a rejection names its reviewer in the row below, not here
+    expect(screen.getByRole('columnheader', { name: 'Approved by' })).toBeTruthy();  
     expect(cells('Report 206').slice(4, 6)).toEqual(['Draft', '—']);
   });
 
-  it('a rejected report shows the whole comment (plain text) and an Edit and resubmit link; others do not', async () => {
+  it('a rejected report has an Edit and resubmit link (others do not) and no comment row in the list: the comment is on the form', async () => {
     serve({ board: BOARD, list: MY_ROWS });
     const { container } = renderPage();
     await screen.findByText('Report 205');
-    const note = screen.getByRole('note', { name: 'Rejection comment for Report 205' });
-    expect(note.textContent).toContain('Rejected by Lead One');
-    expect(note.textContent).toContain(COMMENT);                       // every character, not a shortened version
-    expect(container.querySelectorAll('[role="note"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[role="note"]')).toHaveLength(0);
+    expect(screen.queryByText(COMMENT)).toBeNull();
     const edit = screen.getByRole('link', { name: 'Edit and resubmit Report 205' });
     expect(edit.getAttribute('href')).toBe('/status-report/205');
     expect(screen.getAllByRole('link', { name: /^Edit and resubmit/ })).toHaveLength(1);
   });
 
-  it('a rejected report you cannot edit any more has the comment but no Edit and resubmit', async () => {
+  it('a rejected report you can edit has Edit and resubmit instead of View (same page); every other row keeps View', async () => {
+    serve({ board: BOARD, list: MY_ROWS });
+    renderPage();
+    await screen.findByText('Report 205');
+    expect(screen.queryByRole('link', { name: 'View Report 205' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Edit and resubmit Report 205' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View Report 201' })).toBeTruthy();
+  });
+
+  it('a rejected report you cannot edit any more has no Edit and resubmit', async () => {
     serve({ board: BOARD, list: [row({ id: 207, title: 'Report 207', state: 'SENT_BACK', stage: 'REJECTED', decidedByName: 'Lead One', reviewComment: 'Redo it', editable: false })] });
     renderPage();
     await screen.findByText('Report 207');
-    expect(screen.getByRole('note', { name: 'Rejection comment for Report 207' }).textContent).toContain('Redo it');
     expect(screen.queryByRole('link', { name: /^Edit and resubmit/ })).toBeNull();
   });
 

@@ -306,13 +306,16 @@ function Reports({ list, fileable, searching }: { list: ReturnType<typeof useSta
                   <td style={tableTdStyle}>{displayDate(r.periodDate, '—')}</td>
                   <td style={tableTdStyle}>
                     <span style={statusPillStyle(STAGE_COLOR[stage])}>{STAGE_LABEL[stage]}</span>
-                    {r.approverName && (stage === 'PENDING_TL' || stage === 'PENDING_PM' || stage === 'ESCALATED_PM') && (
+                    {r.approverName && (stage === 'PENDING_TL' || stage === 'PENDING_PM') && (
                       <div style={{ marginTop: 4, fontSize: 12, color: 'var(--txt-mut)' }}>With {r.approverName}</div>
                     )}
                   </td>
                   <td style={tableTdStyle}>{r.state === 'APPROVED' ? (r.decidedByName ?? '—') : '—'}</td>
                   <td style={{ ...tableTdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <Link to={reportPath(r.id)} aria-label={`View ${r.title}`} style={viewAllLinkStyle}>View</Link>
+                    {/* A rejected report the POC can edit opens the same page from "Edit and resubmit", so View would be a second link to it. */}
+                    {!(rejected && r.editable) && (
+                      <Link to={reportPath(r.id)} aria-label={`View ${r.title}`} style={viewAllLinkStyle}>View</Link>
+                    )}
                     {rejected && r.editable && (
                       <Link to={reportPath(r.id)} aria-label={`Edit and resubmit ${r.title}`} className="nf-btn nf-btn--primary" style={{ ...btnPrimary, ...btnSm, marginLeft: 8, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>
                         Edit and resubmit
@@ -343,16 +346,6 @@ function Reports({ list, fileable, searching }: { list: ReturnType<typeof useSta
                     )}
                   </td>
                 </tr>
-                {rejected && r.reviewComment && (
-                  <tr>
-                    <td colSpan={7} style={{ ...tableTdStyle, paddingTop: 0 }}>
-                      <div role="note" aria-label={`Rejection comment for ${r.title}`} style={{ borderLeft: '3px solid var(--risk)', paddingLeft: 12, fontSize: 13, lineHeight: 1.5 }}>
-                        <div style={{ fontWeight: 600, color: 'var(--txt)' }}>Rejected{r.decidedByName ? ` by ${r.decidedByName}` : ''}</div>
-                        <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', color: 'var(--txt)' }}>{r.reviewComment}</div>
-                      </div>
-                    </td>
-                  </tr>
-                )}
                 </Fragment>
                 );
               })}

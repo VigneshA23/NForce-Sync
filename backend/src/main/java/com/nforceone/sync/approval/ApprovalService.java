@@ -4,12 +4,11 @@ import tools.jackson.databind.ObjectMapper;
 import com.nforceone.sync.approval.dto.ApprovalActionDto;
 import com.nforceone.sync.auth.AppUser;
 import com.nforceone.sync.auth.AppUserRepository;
-import com.nforceone.sync.auth.AuditLog;
 import com.nforceone.sync.auth.AuditLogRepository;
 import com.nforceone.sync.businessrules.BusinessRuleConfig;
 import com.nforceone.sync.businessrules.BusinessRuleConfigRepository;
 import com.nforceone.sync.eod.EodAttachmentService;
-import com.nforceone.sync.eod.EodClarification;
+
 import com.nforceone.sync.eod.EodClarificationRepository;
 import com.nforceone.sync.eod.EodEntry;
 import com.nforceone.sync.eod.EodEntryRepository;
@@ -17,7 +16,7 @@ import com.nforceone.sync.eod.EodTask;
 import com.nforceone.sync.eod.dto.EodEntryDto;
 import com.nforceone.sync.eod.dto.EodEntryEnrichment;
 import com.nforceone.sync.notification.NotificationService;
-import com.nforceone.sync.project.Project;
+
 import com.nforceone.sync.utilization.UtilizationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -45,13 +44,8 @@ public class ApprovalService {
     private final EodEntryRepository     entryRepository;
     private final AppUserRepository      userRepository;
     private final ApprovalActionRepository actionRepository;
-    private final AuditLogRepository     auditLogRepository;
-    private final UtilizationService     utilizationService;
-    private final ObjectMapper           objectMapper;
-    private final NotificationService    notificationService;
     private final BusinessRuleConfigRepository configRepository;
     private final EodAttachmentService    attachmentService;
-    private final EodClarificationRepository clarificationRepository;
     private final com.nforceone.sync.approval2.ApprovalPieceService pieceService;
     private final com.nforceone.sync.approval2.EodProjectApprovalRepository pieceRepository;
 
@@ -70,13 +64,8 @@ public class ApprovalService {
         this.entryRepository     = entryRepository;
         this.userRepository      = userRepository;
         this.actionRepository    = actionRepository;
-        this.auditLogRepository  = auditLogRepository;
-        this.utilizationService  = utilizationService;
-        this.objectMapper        = objectMapper;
-        this.notificationService = notificationService;
         this.configRepository    = configRepository;
         this.attachmentService   = attachmentService;
-        this.clarificationRepository = clarificationRepository;
         this.pieceService = pieceService;
         this.pieceRepository = pieceRepository;
     }

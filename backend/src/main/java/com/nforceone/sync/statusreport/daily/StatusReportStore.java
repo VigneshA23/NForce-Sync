@@ -30,7 +30,16 @@ public interface StatusReportStore {
      * queue fills the first two.
      */
     record Row(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
-               String title, Instant updatedAt, Long approverId, Instant escalatedAt, String decidedByName, String reviewComment) {}
+               String title, Instant updatedAt, Long approverId, Instant escalatedAt, String decidedByName, String reviewComment,
+               Instant submittedAt, Instant decidedAt) {
+
+        /** The shape every list built before the reviewers' queue grew submit / decide times: those two are null. */
+        public Row(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
+                   String title, Instant updatedAt, Long approverId, Instant escalatedAt, String decidedByName, String reviewComment) {
+            this(id, projectId, projectName, ownerId, ownerName, state, periodDate, title, updatedAt, approverId, escalatedAt,
+                    decidedByName, reviewComment, null, null);
+        }
+    }
 
     record SameContent(long id, String title, String ownerName) {}
 
@@ -82,7 +91,46 @@ public interface StatusReportStore {
     }
 
     /** The same queue for one report type ("DAILY" or "WEEKLY"); a Weekly row's {@code periodDate} is its Friday. */
-    List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query);
+    default List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query) {
+        return reviewQueue(reportType, projectIds, state, projectFilter, query, null, null);
+    }
+
+    /**
+     * The queue limited to report days in [{@code from}, {@code to}] (either may be null = open); rows carry the submit time, the
+     * decider and the decision time. Newest day first, the ones still waiting before the decided ones.
+     */
+    List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query, LocalDate from, LocalDate to);
+
+    /** One event of a report's audit trail, oldest first in {@link #history}. */
+    record HistoryEvent(String action, String actorName, String capacity, String detail, Instant at) {}
+
+    /** The audit trail of one report: submit, escalation, approve, reject (with the full comment), in order. */
+    List<HistoryEvent> history(long reportId);
+
+    /* ------------------------------------------------------------------------------------- earlier versions (V124) -------
+     * Each time a report is rejected, the content that was rejected is kept as an earlier ("Superseded") version, with its rejection
+     * comment. The table is optional: without it these methods do nothing / answer empty, so rejecting a report never depends on it.
+     */
+
+    /** An earlier version: the content as it was rejected, who rejected it, when, and the comment. {@code bodyJson} is the report body as JSON. */
+    record VersionRecord(int versionNo, String title, String bodyJson, Instant submittedAt, Instant decidedAt, Long decidedBy,
+                         String decidedByName, String comment) {}
+
+    /**
+     * Keeps the report's current decision as its next earlier version: {@code bodyJson} is the content that was decided, and the title,
+     * submit time, decision time, decider and comment are copied from the report row, which must already hold the rejection.
+     * Does nothing when the version table is not in this database.
+     */
+    default void saveVersion(long reportId, String bodyJson) {}
+
+    /** The report's earlier versions, oldest first (empty when none, or when the table is not there). */
+    default List<VersionRecord> versions(long reportId) { return List.of(); }
+
+    /** One earlier version by its number (1 = the first rejected). */
+    default Optional<VersionRecord> version(long reportId, int versionNo) { return Optional.empty(); }
+
+    /** How many earlier versions each of these reports has (a report with none is absent from the map). */
+    default Map<Long, Integer> versionCounts(Collection<Long> reportIds) { return Map.of(); }
 
     record Excuse(LocalDate date, String reason, long excusedBy, String excusedByName, Instant createdAt) {}
 

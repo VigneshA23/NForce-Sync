@@ -100,6 +100,8 @@ public class StatusReportPolicy {
      * Who must decide a report that is being submitted, fixed at submit time: the project's Team Lead, or the project's PM when the
      * submitter is the Team Lead (nobody approves their own report) or the project has no usable Team Lead. A TL can never also be
      * the PM, so there is always somebody. Null only when the project has neither (the caller must refuse the submit).
+     * The same rule serves a RESUBMISSION, whoever sent the report back: a report the PM rejected after escalation goes back to the
+     * Team Lead first, with a fresh clock (the PM may decide it again only if it escalates again).
      */
     public AppUser approverFor(Project project, long ownerId) {
         AppUser lead = project.getLead();
@@ -107,19 +109,6 @@ public class StatusReportPolicy {
         AppUser pm = project.getPm();
         if (isActive(pm) && pm.getId() != ownerId) return pm;
         return null;
-    }
-
-    /**
-     * The approver for a RESUBMISSION. A report the PM sent back (after it escalated to them) goes back to the PM only: the Team Lead
-     * already let it lapse, and the PM has taken it over. Anything else (a first submit, or a report the Team Lead sent back) follows
-     * {@link #approverFor(Project, long)}.
-     *
-     * @param previousDeciderId who last approved or sent the report back, or null for a first submit
-     */
-    public AppUser approverFor(Project project, long ownerId, Long previousDeciderId) {
-        AppUser pm = project.getPm();
-        if (previousDeciderId != null && isActive(pm) && pm.getId().equals(previousDeciderId) && pm.getId() != ownerId) return pm;
-        return approverFor(project, ownerId);
     }
 
     /**

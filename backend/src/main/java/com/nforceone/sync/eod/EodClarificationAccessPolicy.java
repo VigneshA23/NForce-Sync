@@ -3,12 +3,10 @@ package com.nforceone.sync.eod;
 import com.nforceone.sync.approval2.EodProjectApproval;
 import com.nforceone.sync.auth.AppUser;
 import com.nforceone.sync.auth.PmReadOnlyPolicy;
-import com.nforceone.sync.project.Project;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * Shared access rules for the EOD Clarification conversation — mirrors EodAccessPolicy's shape

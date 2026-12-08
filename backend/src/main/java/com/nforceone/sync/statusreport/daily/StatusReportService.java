@@ -271,9 +271,9 @@ public class StatusReportService {
         r = takeOver(user, project, r);
 
         // The approver is fixed here: a later change of Team Lead does not move a pending report.
-        // A report the PM sent back (after it escalated) goes back to the PM only, not to the Team Lead again. Read who decided it
-        // BEFORE markSubmitted below, which clears that.
-        AppUser approver = policy.approverFor(project, user.getId(), "SENT_BACK".equals(r.state()) ? r.decidedBy() : null);
+        // A resubmission is routed like a first submit, whoever sent the report back (a report the PM rejected after escalation goes back
+        // to the Team Lead first); markSubmitted below restarts the clock and clears the escalation.
+        AppUser approver = policy.approverFor(project, user.getId());
         if (approver == null) {
             throw StatusReportRejection.conflict("NO_APPROVER", "This project has no active Team Lead or Project Manager who can approve the report. Ask an administrator to fix the project.");
         }

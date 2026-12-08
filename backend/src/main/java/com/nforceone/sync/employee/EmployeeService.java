@@ -47,7 +47,6 @@ import java.util.stream.Collectors;
 public class EmployeeService {
 
     private final EodEntryRepository        entryRepository;
-    private final EodTaskRepository         taskRepository;
     private final EodLogLineRepository      logLineRepository;
     private final BlockerSubjects           blockerSubjects;
     private final UtilSnapshotRepository    snapshotRepository;
@@ -74,7 +73,6 @@ public class EmployeeService {
                            Executor dashboardQueryExecutor,
                            BusinessClock businessClock) {
         this.entryRepository  = entryRepository;
-        this.taskRepository   = taskRepository;
         this.logLineRepository = logLineRepository;
         this.blockerSubjects  = blockerSubjects;
         this.snapshotRepository = snapshotRepository;

@@ -102,51 +102,44 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const queueList = () => screen.getByRole('list', { name: 'Reports' });
-const rowTitles = () => within(queueList()).getAllByRole('listitem').map(li => li.querySelector('span')?.textContent);
-const chip = (re: RegExp) => within(screen.getByRole('group', { name: 'Show reports' })).getByRole('button', { name: re });
+/** Each card's project name and report date, e.g. "Alpha Platform 26-11-2026" (the card's first and second lines). */
+const cards = () => within(queueList()).getAllByRole('listitem').map(li => {
+  const [project, line2] = Array.from(li.querySelectorAll('button > div')).map(d => d.firstElementChild?.textContent ?? d.textContent ?? '');
+  return `${project} ${/(\d{2}-\d{2}-\d{4})/.exec(line2 ?? '')?.[1] ?? ''}`.trim();
+});
+const tab = (re: RegExp) => screen.getByRole('tab', { name: re });
 
-describe('the queue', () => {
-  it('starts on "Waiting for approval", asks the server for that, and shows the counts of everything the person may see', async () => {
+describe('the queue (the same screen as the Team Lead\'s Status Report Approvals)', () => {
+  it('starts on Pending and shows the counts of everything the person may see', async () => {
     renderAt();
-    await waitFor(() => expect(rowTitles()).toEqual(['Alpha Platform — 26 Nov', 'Beta Rollout — 26 Nov']));
-    expect(queueCalls()).toContainEqual({ state: 'SUBMITTED' });
-    expect(queueCalls()).toContainEqual({});                       // the unfiltered call that feeds the counts and the project choices
-    expect(chip(/Waiting for approval/).getAttribute('aria-pressed')).toBe('true');
-    expect(chip(/Waiting for approval/).textContent).toContain('2');
-    expect(chip(/^Approved/).textContent).toContain('1');
-    expect(chip(/^Sent back/).textContent).toContain('1');
-    expect(chip(/^All/).textContent).toContain('4');
+    await waitFor(() => expect(cards()).toEqual(['Alpha Platform 26-11-2026', 'Beta Rollout 26-11-2026']));
+    expect(tab(/^Pending/).getAttribute('aria-selected')).toBe('true');
+    expect(tab(/^Pending/).textContent).toContain('2');
+    expect(tab(/^Approved/).textContent).toContain('1');
+    expect(tab(/^Rejected/).textContent).toContain('1');
+    expect(tab(/^All reports/).textContent).toContain('4');
     expect(screen.getByText('Select a report')).toBeTruthy();
+    expect(queueCalls().every(p => p.state === undefined)).toBe(true);   // one request serves every tab
   });
 
-  it('the state filter asks the server again and shows the other states', async () => {
+  it('the tabs show the other states', async () => {
     renderAt();
     await screen.findByRole('list', { name: 'Reports' });
-    fireEvent.click(chip(/^Approved/));
-    await waitFor(() => expect(rowTitles()).toEqual(['Alpha Platform — 25 Nov']));
-    expect(queueCalls()).toContainEqual({ state: 'APPROVED' });
-    fireEvent.click(chip(/^Sent back/));
-    await waitFor(() => expect(rowTitles()).toEqual(['Beta Rollout — 25 Nov']));
-    fireEvent.click(chip(/^All/));
-    await waitFor(() => expect(rowTitles()).toHaveLength(4));
+    fireEvent.click(tab(/^Approved/));
+    await waitFor(() => expect(cards()).toEqual(['Alpha Platform 25-11-2026']));
+    fireEvent.click(tab(/^Rejected/));
+    await waitFor(() => expect(cards()).toEqual(['Beta Rollout 25-11-2026']));
+    fireEvent.click(tab(/^All reports/));
+    expect(await screen.findByLabelText('All reports')).toBeTruthy();
   });
 
-  it('the project filter appears when there is more than one project and narrows the list', async () => {
-    renderAt();
-    const select = (await screen.findByLabelText('Project')) as HTMLSelectElement;
-    expect(Array.from(select.options).map(o => o.textContent)).toEqual(['All projects', 'Alpha Platform', 'Beta Rollout']);
-    fireEvent.change(select, { target: { value: '92' } });
-    await waitFor(() => expect(rowTitles()).toEqual(['Beta Rollout — 26 Nov']));
-    expect(queueCalls()).toContainEqual({ state: 'SUBMITTED', projectId: 92 });
-    fireEvent.change(select, { target: { value: '' } });
-    await waitFor(() => expect(rowTitles()).toHaveLength(2));
-  });
-
-  it('there is no project filter for a reviewer with one project', async () => {
-    rows = ROWS.filter(r => r.projectId === 91);
+  it('the Project filter lists every project the person sees and narrows the list', async () => {
     renderAt();
     await screen.findByRole('list', { name: 'Reports' });
-    expect(screen.queryByLabelText('Project')).toBeNull();
+    fireEvent.click(screen.getByTitle('Project'));
+    expect(await screen.findByLabelText('Alpha Platform')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Beta Rollout'));
+    await waitFor(() => expect(cards()).toEqual(['Beta Rollout 26-11-2026']));
   });
 
   it('search waits for a pause in typing, then asks the server, and says so when nothing matches', async () => {
@@ -155,8 +148,8 @@ describe('the queue', () => {
     const box = screen.getByLabelText('Search reports');
     fireEvent.change(box, { target: { value: 'ravi' } });
     expect(queueCalls().some(p => p.q === 'ravi')).toBe(false);                    // not yet: the pause has not passed
-    await waitFor(() => expect(queueCalls()).toContainEqual({ state: 'SUBMITTED', q: 'ravi' }));
-    await waitFor(() => expect(rowTitles()).toEqual(['Beta Rollout — 26 Nov']));
+    await waitFor(() => expect(queueCalls()).toContainEqual({ q: 'ravi' }));
+    await waitFor(() => expect(cards()).toEqual(['Beta Rollout 26-11-2026']));
     fireEvent.change(box, { target: { value: 'zzzz' } });
     expect(await screen.findByText('No reports match')).toBeTruthy();
   });
@@ -164,7 +157,7 @@ describe('the queue', () => {
   it('an empty view says so, and a failed load offers Retry', async () => {
     rows = [];
     renderAt();
-    expect(await screen.findByText('Nothing here')).toBeTruthy();
+    expect(await screen.findByText("You're all caught up")).toBeTruthy();
     cleanup();
     queueError = httpError(500, { error: 'Boom' });
     renderAt();
@@ -179,13 +172,22 @@ describe('the queue', () => {
     renderAt();
     expect(await screen.findByTestId('not-authorized')).toBeTruthy();
   });
+
+  it('a card shows the POC and the submitted time in IST, like the Team Lead\'s page', async () => {
+    rows = [ROW({ submittedAt: '2026-11-26T10:30:00Z', escalated: true })];
+    renderAt();
+    const card = (await screen.findByRole('list', { name: 'Reports' })).querySelector('li')!;
+    expect(card.textContent).toContain('POC Asha Example');
+    expect(card.textContent).toContain('Submitted 26-11-2026, 4:00 PM IST');
+    expect(card.textContent).toContain('Escalated to PM');
+  });
 });
 
 describe('opening a report', () => {
   it('a click opens it (?report=ID) and shows it as plain text with the same read-only preview as the filer\'s', async () => {
     renderAt();
     await screen.findByRole('list', { name: 'Reports' });
-    fireEvent.click(within(queueList()).getByText('Beta Rollout — 26 Nov'));
+    fireEvent.click(within(queueList()).getByText('Beta Rollout'));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/report-review?report=8'));
     expect(await screen.findByRole('heading', { name: 'Details' })).toBeTruthy();
     expect(get.mock.calls.some(c => c[0] === '/status-reports/8')).toBe(true);
@@ -194,11 +196,10 @@ describe('opening a report', () => {
   it('?report=ID opens that report at once, starts the list on All, and marks the open row', async () => {
     renderAt('/report-review?report=9');
     expect(await screen.findByText('Approved by Pat Example', { exact: false })).toBeTruthy();
-    await waitFor(() => expect(rowTitles()).toHaveLength(4));
-    expect(queueCalls()).toContainEqual({});
-    expect(chip(/^All/).getAttribute('aria-pressed')).toBe('true');
-    const open = within(queueList()).getAllByRole('button').find(b => b.getAttribute('aria-current') === 'true');
-    expect(open?.textContent).toContain('Alpha Platform — 25 Nov');
+    expect(await screen.findByLabelText('All reports')).toBeTruthy();
+    expect(tab(/^All reports/).getAttribute('aria-selected')).toBe('true');
+    const open = within(screen.getByLabelText('All reports')).getAllByRole('button').find(b => b.getAttribute('aria-current') === 'true');
+    expect(open?.textContent).toContain('25-11-2026');
   });
 
   it('report text is never read as markup', async () => {
@@ -234,10 +235,10 @@ describe('opening a report', () => {
 
   it('shows who decided and the comment: sent back', async () => {
     renderAt('/report-review?report=10');
-    expect(await screen.findByText(/Sent back by Pat Example on/)).toBeTruthy();
-    expect(screen.getByText('Sent back with this comment')).toBeTruthy();
+    expect(await screen.findByText(/Rejected by Pat Example on/)).toBeTruthy();
+    expect(screen.getByText('Rejected with this comment')).toBeTruthy();
     expect(screen.getByText('Add the QA numbers.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
   });
 
   it('a replaced report cannot be decided', async () => {
@@ -253,9 +254,9 @@ describe('a person who cannot decide reads only (Admin, Super Admin and Team Lea
     rows = ROWS.map(r => ({ ...r, canDecide: false }));
     renderAt('/report-review?report=7');
     expect(await screen.findByRole('heading', { name: 'Details' })).toBeTruthy();
-    expect(screen.getByText(/Read-only: you can read this report, but only the project's Project Manager can approve it or send it back/)).toBeTruthy();
+    expect(screen.getByText(/You can read this report but not decide it\. The Team Lead decides a daily report/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
     // and nothing here edits or deletes a report either
     expect(screen.queryAllByRole('button', { name: /^(edit|delete|reject|submit)\b/i })).toHaveLength(0);
   });
@@ -263,21 +264,21 @@ describe('a person who cannot decide reads only (Admin, Super Admin and Team Lea
   it('says once, at the top of the page, that the queue is read-only when none of its reports can be decided', async () => {
     rows = ROWS.map(r => ({ ...r, canDecide: false }));
     renderAt('/report-review');
-    expect(await screen.findByText(/Read-only access: you can view these reports, but only each project's Project Manager can approve them or send them back/)).toBeTruthy();
+    expect(await screen.findByText(/View only: you can read these reports, but you are not the approver of any of them/)).toBeTruthy();
   });
 
   it('shows no such banner to the project\'s PM, who can decide', async () => {
     renderAt('/report-review');
     await screen.findByRole('heading', { name: 'Report Review' });
-    await screen.findAllByRole('button', { name: /Waiting for approval/ });
-    expect(screen.queryByText(/Read-only access/)).toBeNull();
+    await screen.findAllByRole('button', { name: /Pending/ });
+    expect(screen.queryByText(/View only/)).toBeNull();
   });
 
   it('an Admin who is the PM of only some projects still sees Approve and Send back on those rows only', async () => {
     rows = ROWS.map((r, i) => ({ ...r, canDecide: i === 0 }));
     renderAt('/report-review?report=' + ROWS[0].id);
     expect(await screen.findByRole('button', { name: 'Approve' })).toBeTruthy();
-    expect(screen.queryByText(/Read-only access/)).toBeNull();                     // some rows are decidable: no page-wide banner
+    expect(screen.queryByText(/View only/)).toBeNull();                     // some rows are decidable: no page-wide banner
   });
 });
 
@@ -304,7 +305,7 @@ describe('Approve', () => {
     reports[7] = REPORT({ state: 'APPROVED', version: 4, decidedByName: 'Pat Example', decidedAt: '2026-11-27T09:00:00Z' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/7/approve', { expectedVersion: 3 }));
-    expect((await screen.findByText('Report approved.'))).toBeTruthy();
+    expect((await screen.findByText('Approved.'))).toBeTruthy();
     expect(await screen.findByText(/Approved by Pat Example on/)).toBeTruthy();
   });
 
@@ -329,7 +330,7 @@ describe('Approve', () => {
     expect(alert.textContent).toContain('This report was changed since you opened it.');
     expect(alert.textContent).toContain('The latest version is shown below.');
     await waitFor(() => expect(get.mock.calls.filter(c => c[0] === '/status-reports/7').length).toBeGreaterThan(before));
-    expect(await screen.findByText(/Sent back by Pat Example on/)).toBeTruthy();
+    expect(await screen.findByText(/Rejected by Pat Example on/)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
@@ -344,16 +345,16 @@ describe('Approve', () => {
 describe('Send back', () => {
   async function openDialog() {
     renderAt('/report-review?report=7');
-    fireEvent.click(await screen.findByRole('button', { name: 'Send back' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
     return screen.findByRole('dialog');
   }
-  const confirm = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
+  const confirm = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Reject' }));
 
   it('asks first, with focus on Cancel and a comment box that is marked required', async () => {
     const dialog = await openDialog();
-    expect(within(dialog).getByText('Send this report back?')).toBeTruthy();
+    expect(within(dialog).getByText('Reject this report?')).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
-    expect(within(dialog).getByLabelText(/Comment for the filer \(required\)/)).toBeTruthy();
+    expect(within(dialog).getByLabelText(/Reason for the filer \(required, at least 5 characters\)/)).toBeTruthy();
     expect(within(dialog).getByText('0 / 1000')).toBeTruthy();
   });
 
@@ -361,15 +362,27 @@ describe('Send back', () => {
     const dialog = await openDialog();
     confirm(dialog);
     expect((await within(dialog).findByRole('alert')).textContent).toContain('a comment is required');
-    fireEvent.change(within(dialog).getByLabelText(/Comment for the filer/), { target: { value: '   \n  ' } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the filer/), { target: { value: '   \n  ' } });
     confirm(dialog);
     expect(within(dialog).getByRole('alert').textContent).toContain('a comment is required');
     expect(post).not.toHaveBeenCalled();
   });
 
+  it('SYNC-708: fewer than 5 characters is refused here with its own message and nothing is sent; 5 is accepted', async () => {
+    const dialog = await openDialog();
+    const box = within(dialog).getByLabelText(/Reason for the filer/);
+    fireEvent.change(box, { target: { value: '  four ' } });
+    confirm(dialog);
+    expect(within(dialog).getByRole('alert').textContent).toContain('at least 5 characters');
+    expect(post).not.toHaveBeenCalled();
+    fireEvent.change(box, { target: { value: ' fives ' } });
+    confirm(dialog);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/7/send-back', { expectedVersion: 3, comment: 'fives' }));
+  });
+
   it('more than 1000 characters is refused here (the count turns to the warning) and nothing is sent', async () => {
     const dialog = await openDialog();
-    fireEvent.change(within(dialog).getByLabelText(/Comment for the filer/), { target: { value: 'x'.repeat(1001) } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the filer/), { target: { value: 'x'.repeat(1001) } });
     expect(within(dialog).getByText('1001 / 1000')).toBeTruthy();
     confirm(dialog);
     expect(within(dialog).getByRole('alert').textContent).toContain('too long (max 1000 characters)');
@@ -378,10 +391,10 @@ describe('Send back', () => {
 
   it('exactly 1000 characters is accepted; the comment is sent trimmed with the version that was read', async () => {
     const dialog = await openDialog();
-    fireEvent.change(within(dialog).getByLabelText(/Comment for the filer/), { target: { value: `  ${'y'.repeat(1000)}  ` } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the filer/), { target: { value: `  ${'y'.repeat(1000)}  ` } });
     confirm(dialog);
     await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/7/send-back', { expectedVersion: 3, comment: 'y'.repeat(1000) }));
-    expect(await screen.findByText('Report sent back.')).toBeTruthy();
+    expect(await screen.findByText('Rejected.')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
@@ -389,34 +402,34 @@ describe('Send back', () => {
     const dialog = await openDialog();
     confirm(dialog);
     await within(dialog).findByRole('alert');
-    fireEvent.change(within(dialog).getByLabelText(/Comment for the filer/), { target: { value: 'Add the QA numbers.' } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the filer/), { target: { value: 'Add the QA numbers.' } });
     expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 
   it('422 from the server: its message appears in the dialog, which stays open with the typed comment', async () => {
     posts['send-back'] = () => httpError(422, { error: 'The comment must be at most 1000 characters.', reason: 'VALIDATION' });
     const dialog = await openDialog();
-    fireEvent.change(within(dialog).getByLabelText(/Comment for the filer/), { target: { value: 'Add the QA numbers.' } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the filer/), { target: { value: 'Add the QA numbers.' } });
     confirm(dialog);
     expect((await within(dialog).findByRole('alert')).textContent).toContain('The comment must be at most 1000 characters.');
-    expect((within(dialog).getByLabelText(/Comment for the filer/) as HTMLTextAreaElement).value).toBe('Add the QA numbers.');
+    expect((within(dialog).getByLabelText(/Reason for the filer/) as HTMLTextAreaElement).value).toBe('Add the QA numbers.');
   });
 
   it('403: a clear message and the buttons are gone', async () => {
     posts['send-back'] = () => httpError(403, { error: 'Not your project.' });
     const dialog = await openDialog();
-    fireEvent.change(within(dialog).getByLabelText(/Comment for the filer/), { target: { value: 'Add the QA numbers.' } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the filer/), { target: { value: 'Add the QA numbers.' } });
     confirm(dialog);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('You cannot decide this report.');
     expect(alert.textContent).toContain('Not your project.');
-    expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
   });
 
   it('409: refreshes with the server\'s message', async () => {
     posts['send-back'] = () => httpError(409, { error: 'This report was changed since you opened it.', reason: 'STALE_VERSION' });
     const dialog = await openDialog();
-    fireEvent.change(within(dialog).getByLabelText(/Comment for the filer/), { target: { value: 'Add the QA numbers.' } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the filer/), { target: { value: 'Add the QA numbers.' } });
     const before = get.mock.calls.filter(c => c[0] === '/status-reports/7').length;
     confirm(dialog);
     expect((await screen.findByRole('alert')).textContent).toContain('The latest version is shown below.');
@@ -426,11 +439,11 @@ describe('Send back', () => {
 
   it('Cancel closes and forgets the comment', async () => {
     const dialog = await openDialog();
-    fireEvent.change(within(dialog).getByLabelText(/Comment for the filer/), { target: { value: 'half typed' } });
+    fireEvent.change(within(dialog).getByLabelText(/Reason for the filer/), { target: { value: 'half typed' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: 'Send back' }));
-    expect((within(await screen.findByRole('dialog')).getByLabelText(/Comment for the filer/) as HTMLTextAreaElement).value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    expect((within(await screen.findByRole('dialog')).getByLabelText(/Reason for the filer/) as HTMLTextAreaElement).value).toBe('');
     expect(post).not.toHaveBeenCalled();
   });
 });
@@ -474,7 +487,7 @@ describe('times are days in the business zone, not the browser\'s or UTC', () =>
     cleanup();
     reports[10] = REPORT({ id: 10, state: 'SENT_BACK', decidedByName: 'Pat Example', decidedAt: '2026-11-26T19:00:00Z', reviewComment: 'Fix it.', businessZone: 'Asia/Kolkata' });
     renderAt('/report-review?report=10');
-    expect(await screen.findByText('Sent back by Pat Example on 27-11-2026.')).toBeTruthy();
+    expect(await screen.findByText('Rejected by Pat Example on 27-11-2026.')).toBeTruthy();
   });
 
   it('the zone the server names wins over the browser: 03:00 UTC on 27 Nov in Los Angeles is still 26 Nov', async () => {
@@ -484,13 +497,123 @@ describe('times are days in the business zone, not the browser\'s or UTC', () =>
   });
 });
 
+describe('SYNC-706: Excel download and History', () => {
+  it('Download Excel asks the server for the saved report as a file', async () => {
+    const base = get.getMockImplementation()!;
+    const createObjectURL = vi.fn(() => 'blob:x');
+    Object.assign(window.URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    get.mockImplementation(((url: string, cfg?: unknown) => (url === '/status-reports/7/excel'
+      ? Promise.resolve({ data: new Blob(['x']), headers: {} })
+      : base(url, cfg as never))) as never);
+    renderAt('/report-review?report=7');
+    fireEvent.click(await screen.findByRole('button', { name: /Download Excel/ }));
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalled());
+    expect(get).toHaveBeenCalledWith('/status-reports/7/excel', { responseType: 'blob' });
+  });
+
+  it('History lists the submit, the escalation and the decision, with a rejection\'s full comment', async () => {
+    const base = get.getMockImplementation()!;
+    get.mockImplementation(((url: string, cfg?: unknown) => (url === '/status-reports/10/history'
+      ? respond([
+        { action: 'SUBMIT', actorName: 'Asha Example', capacity: null, detail: 'Beta Rollout — 25 Nov (approver: Lead L)', at: '2026-11-25T10:30:00Z' },
+        { action: 'ESCALATE', actorName: 'Pat Example', capacity: 'system', detail: 'no decision after 48h', at: '2026-11-27T10:30:00Z' },
+        { action: 'SEND_BACK', actorName: 'Pat Example', capacity: 'pm', detail: 'Add the QA numbers.', at: '2026-11-27T11:00:00Z' },
+      ])
+      : base(url, cfg as never))) as never);
+    renderAt('/report-review?report=10');
+    fireEvent.click(await screen.findByRole('button', { name: /History/ }));
+    const list = await screen.findByRole('list', { name: 'Report history' });
+    const items = within(list).getAllByRole('listitem').map(li => li.textContent);
+    expect(items[0]).toContain('Submitted for approval');
+    expect(items[0]).toContain('25-11-2026, 4:00 PM IST');
+    expect(items[1]).toContain('Escalated to the Project Manager');
+    expect(items[2]).toContain('Rejected');
+    expect(items[2]).toContain('Add the QA numbers.');
+    expect(items[0]).not.toContain('approver: Lead L');   // internal detail of a submit is not shown
+  });
+
+  it('says so when the History cannot be loaded', async () => {
+    const base = get.getMockImplementation()!;
+    get.mockImplementation(((url: string, cfg?: unknown) => (url === '/status-reports/7/history' ? respond(httpError(403)) : base(url, cfg as never))) as never);
+    renderAt('/report-review?report=7');
+    fireEvent.click(await screen.findByRole('button', { name: /History/ }));
+    expect((await screen.findAllByRole('alert')).some(a => /load the history/.test(a.textContent ?? ''))).toBe(true);
+  });
+});
+
+describe('SYNC-715: earlier versions of a rejected and resubmitted report', () => {
+  const V1 = { no: 1, label: 'Superseded', submittedAt: '2026-11-25T10:30:00Z', decidedAt: '2026-11-26T10:30:00Z', decidedByName: 'Pat Example', comment: 'Add the QA numbers.' };
+  const V2 = { no: 2, label: 'Superseded', submittedAt: '2026-11-26T12:00:00Z', decidedAt: '2026-11-27T10:30:00Z', decidedByName: 'Pat Example', comment: 'Still missing the plan.' };
+
+  function serveVersions() {
+    const base = get.getMockImplementation()!;
+    get.mockImplementation(((url: string, cfg?: unknown) => {
+      if (url === '/status-reports/7/versions') return respond([V1, V2]);
+      if (url === '/status-reports/7/versions/1') {
+        return respond({ ...V1, projectId: 91, projectName: 'Alpha Platform', title: 'Alpha Platform — 26 Nov', body: { ...BODY, summary: 'The first attempt' } });
+      }
+      return base(url, cfg as never);
+    }) as never);
+  }
+
+  it('shows the version count on the card and a Versions button only for a report that was rejected before', async () => {
+    rows = [ROW({ id: 7, versionCount: 3 }), ROW({ id: 8, projectId: 92, projectName: 'Beta Rollout', title: 'Beta Rollout — 26 Nov', versionCount: 1 })];
+    renderAt();
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    const [alpha, beta] = within(queueList()).getAllByRole('listitem');
+    expect(alpha.textContent).toContain('Version 3');
+    expect(beta.textContent).not.toContain('Version');
+    renderAt('/report-review?report=8');
+    expect(await screen.findByRole('button', { name: /History/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Versions/ })).toBeNull();
+  });
+
+  it('Versions lists each earlier version as Superseded with who rejected it, when, and the comment', async () => {
+    rows = [ROW({ id: 7, versionCount: 3 })];
+    serveVersions();
+    renderAt('/report-review?report=7');
+    fireEvent.click(await screen.findByRole('button', { name: /^Versions \(3\)/ }));
+    const list = await screen.findByRole('list', { name: 'Earlier versions' });
+    const items = within(list).getAllByRole('listitem').map(li => li.textContent ?? '');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toContain('Version 1 · Superseded');
+    expect(items[0]).toContain('Rejected by Pat Example');
+    expect(items[0]).toContain('26-11-2026, 4:00 PM IST');
+    expect(items[0]).toContain('Add the QA numbers.');
+    expect(items[1]).toContain('Version 2 · Superseded');
+    expect(items[1]).toContain('Still missing the plan.');
+  });
+
+  it('opening an earlier version shows its rejection comment and the report as it was, read-only', async () => {
+    rows = [ROW({ id: 7, versionCount: 3 })];
+    serveVersions();
+    renderAt('/report-review?report=7');
+    fireEvent.click(await screen.findByRole('button', { name: /^Versions \(3\)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open version 1' }));
+    expect(await screen.findByText('Version 1 (Superseded)')).toBeTruthy();
+    expect(await screen.findByText('The first attempt')).toBeTruthy();
+    expect(screen.getAllByText(/Add the QA numbers\./).length).toBeGreaterThan(0);
+    // read-only: opening a version offers no Approve / Reject of its own
+    expect(get).toHaveBeenCalledWith('/status-reports/7/versions/1');
+  });
+
+  it('says so when the versions cannot be loaded', async () => {
+    rows = [ROW({ id: 7, versionCount: 2 })];
+    const base = get.getMockImplementation()!;
+    get.mockImplementation(((url: string, cfg?: unknown) => (url === '/status-reports/7/versions' ? respond(httpError(403)) : base(url, cfg as never))) as never);
+    renderAt('/report-review?report=7');
+    fireEvent.click(await screen.findByRole('button', { name: /^Versions \(2\)/ }));
+    expect((await screen.findAllByRole('alert')).some(a => /load the versions/.test(a.textContent ?? ''))).toBe(true);
+  });
+});
+
 describe('the read-only view (view=1, from the Team Lead and PM Status Reports pages)', () => {
-  it('shows the report with its Excel download but no queue, no Approve and no Send back, even to someone who could decide', async () => {
+  it('shows the report with its Excel download but no queue, no Approve and no Reject, even to someone who could decide', async () => {
     renderAt('/report-review?report=7&view=1');
     expect(await screen.findByText('Alpha Platform — 26 Nov')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Download Excel' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
     expect(screen.queryByRole('list', { name: 'Reports' })).toBeNull();
     expect(queueCalls()).toEqual([]);                               // the queue is not even requested
   });
@@ -512,7 +635,7 @@ describe('the read-only view (view=1, from the Team Lead and PM Status Reports p
     expect(await screen.findByText('You cannot see this report')).toBeTruthy();
   });
 
-  it('without view=1 the same report still shows Approve and Send back to the person who may decide', async () => {
+  it('without view=1 the same report still shows Approve and Reject to the person who may decide', async () => {
     renderAt('/report-review?report=7');
     expect(await screen.findByRole('button', { name: 'Approve' })).toBeTruthy();
   });

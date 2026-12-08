@@ -55,6 +55,34 @@ final class InMemoryStatusReportStore implements StatusReportStore {
         return (int) events.stream().filter(e -> e.startsWith(action + ":") && e.split(":")[2].equals(String.valueOf(reportId))).count();
     }
 
+    /** The earlier versions kept at each rejection, by report id (oldest first). */
+    final Map<Long, List<VersionRecord>> versionRows = new HashMap<>();
+    /** False pretends the version table is not in the database. */
+    boolean versionTable = true;
+
+    @Override
+    public void saveVersion(long reportId, String bodyJson) {
+        if (!versionTable) return;
+        Rec r = recs.get(reportId);
+        List<VersionRecord> list = versionRows.computeIfAbsent(reportId, k -> new ArrayList<>());
+        list.add(new VersionRecord(list.size() + 1, r.title, bodyJson, r.submittedAt, Instant.EPOCH, r.decidedBy,
+                r.decidedBy == null ? null : userNames.get(r.decidedBy), r.reviewComment == null ? "" : r.reviewComment));
+    }
+
+    @Override public List<VersionRecord> versions(long reportId) { return versionTable ? versionRows.getOrDefault(reportId, List.of()) : List.of(); }
+
+    @Override
+    public Optional<VersionRecord> version(long reportId, int versionNo) {
+        return versions(reportId).stream().filter(v -> v.versionNo() == versionNo).findFirst();
+    }
+
+    @Override
+    public Map<Long, Integer> versionCounts(Collection<Long> reportIds) {
+        Map<Long, Integer> out = new HashMap<>();
+        for (Long id : reportIds) if (!versions(id).isEmpty()) out.put(id, versions(id).size());
+        return out;
+    }
+
     @Override public int escalationSlaHours() { return slaHours; }
 
     @Override
@@ -173,21 +201,37 @@ final class InMemoryStatusReportStore implements StatusReportStore {
     }
 
     @Override
-    public List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query) {
+    public List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query, LocalDate from, LocalDate to) {
         if (projectIds != null && projectIds.isEmpty()) return List.of();
         List<Row> out = new ArrayList<>();
         for (Rec r : recs.values()) {
             if (r.superseded || r.state.equals("DRAFT") || !r.type.equals(reportType)) continue;
             if (state != null && !r.state.equals(state)) continue;
+            if (from != null && (r.period == null || r.period.isBefore(from))) continue;
+            if (to != null && (r.period == null || r.period.isAfter(to))) continue;
             if (projectIds != null && !projectIds.contains(r.projectId)) continue;
             if (projectFilter != null && r.projectId != projectFilter) continue;
             String pn = projectNames.getOrDefault(r.projectId, "P" + r.projectId);
             String un = userNames.getOrDefault(r.ownerId, "User " + r.ownerId);
             String q = query == null ? "" : query.toLowerCase();
             if (!q.isBlank() && !((r.title == null ? "" : r.title).toLowerCase().contains(q) || pn.toLowerCase().contains(q) || un.toLowerCase().contains(q))) continue;
-            out.add(new Row(r.id, r.projectId, pn, r.ownerId, un, r.state, r.period, r.title, Instant.EPOCH, r.approverId, r.escalatedAt, null, null));
+            out.add(new Row(r.id, r.projectId, pn, r.ownerId, un, r.state, r.period, r.title, Instant.EPOCH, r.approverId, r.escalatedAt,
+                    r.decidedBy == null ? null : userNames.getOrDefault(r.decidedBy, "User " + r.decidedBy), null, r.submittedAt, null));
         }
         out.sort((x, y) -> (x.state().equals("SUBMITTED") ? 0 : 1) - (y.state().equals("SUBMITTED") ? 0 : 1));
+        return out;
+    }
+
+    @Override
+    public List<HistoryEvent> history(long reportId) {
+        List<HistoryEvent> out = new ArrayList<>();
+        for (String e : events) {
+            String[] p = e.split(":", 6);   // action:project:report:actor:capacity:detail
+            if (!p[2].equals(String.valueOf(reportId))) continue;
+            if (!List.of("SUBMIT", "ESCALATE", "APPROVE", "SEND_BACK", "TAKEOVER").contains(p[0])) continue;
+            long actor = Long.parseLong(p[3]);
+            out.add(new HistoryEvent(p[0], userNames.getOrDefault(actor, "User " + actor), "null".equals(p[4]) ? null : p[4], p[5], Instant.EPOCH));
+        }
         return out;
     }
 

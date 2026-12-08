@@ -644,7 +644,7 @@ class StatusReportServiceTest {
     }
 
     @Test
-    void aReportThePmSentBackAfterEscalationGoesBackToThePmOnly_notToTheTeamLead() {
+    void aReportThePmSentBackAfterEscalationGoesBackToTheTeamLeadFirst() {
         long id = filed(w.a, "2026-11-23");
         assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId, "first submit: the Team Lead");
         w.store.escalate(id);                                                      // 48 hours without a decision: the PM may decide
@@ -653,11 +653,11 @@ class StatusReportServiceTest {
 
         w.service.submit(w.a.getEmail(), id);                                      // the POC resubmits
 
-        assertEquals(w.pm1.getId(), w.store.recs.get(id).approverId, "the PM is now the approver");
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId, "the Team Lead is the approver again");
+        assertEquals(null, w.store.recs.get(id).escalatedAt, "a fresh clock: the escalation is cleared");
         StatusReportNotice n = notices().get(0);
-        assertEquals(w.pm1.getId(), n.approverId(), "the notice names the PM, so only the PM is told");
+        assertEquals(w.lead1.getId(), n.approverId(), "the notice names the Team Lead, so the Team Lead is told");
         assertEquals(2, n.submission());
-        assertNotNull(w.store.recs.get(id).approverId);
     }
 
     @Test
@@ -746,7 +746,7 @@ class StatusReportServiceTest {
         long rejected = filed(w.a, "2026-11-26");
         w.store.escalate(escalated);
         w.review.approve(w.lead1.getEmail(), approved, (long) w.store.recs.get(approved).version);
-        w.review.sendBack(w.lead1.getEmail(), rejected, (long) w.store.recs.get(rejected).version, "No");
+        w.review.sendBack(w.lead1.getEmail(), rejected, (long) w.store.recs.get(rejected).version, "Not good");
         var counts = w.service.board(w.a.getEmail(), null).counts();
         assertEquals(1, counts.get("SUBMITTED"));
         assertEquals(1, counts.get("ESCALATED"));

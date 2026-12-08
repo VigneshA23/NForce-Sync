@@ -68,12 +68,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('Status Report escalation on the Business Rules page', () => {
-  it('shows its own field beside the EOD one, filled from the server, with a plain explanation', async () => {
+  it('shows its own field beside the EOD one, filled from the server, without a help note under it', async () => {
     renderPage();
     await waitFor(() => expect(sr().value).toBe('48'));
     expect(eod().value).toBe('1');                          // the EOD time is untouched by it
-    expect(screen.getByText(/not decided by its Team Lead within this time goes to the Project Manager too/)).toBeTruthy();
-    expect(sr().getAttribute('aria-describedby')).toBe('sr-sla-help');
+    expect(screen.queryByText(/not decided by its Team Lead within this time goes to the Project Manager too/)).toBeNull();
   });
 
   it('saves it together with the other notification settings, as a whole number', async () => {

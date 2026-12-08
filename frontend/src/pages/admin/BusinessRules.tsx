@@ -560,14 +560,10 @@ export default function BusinessRules() {
                 step={1}
                 value={srSlaDraft}
                 onChange={(e) => setSrSlaDraft(e.target.value)}
-                aria-describedby="sr-sla-help"
                 style={{ ...inputStyle, paddingRight: 40 }}
               />
             </UnitField>
             <FieldError msg={srSlaError ?? undefined} />
-            <p id="sr-sla-help" style={{ margin: '6px 0 0', fontSize: 11.5, color: 'var(--txt-mut)', maxWidth: 220, lineHeight: 1.4 }}>
-              A submitted report not decided by its Team Lead within this time goes to the Project Manager too.
-            </p>
           </div>
           {/* Account Lockout — how many consecutive failed sign-ins lock an account, and for
               how long. Enforced per account by the backend on every sign-in attempt. */}

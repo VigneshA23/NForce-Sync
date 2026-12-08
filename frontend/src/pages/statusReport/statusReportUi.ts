@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import type { CounterKey, DayStatus, ReportState, Stage } from '../../api/statusReport';
 import type { WeekStatus } from '../../api/statusReportWeekly';
 import { formatDate } from '../../lib/date';
@@ -101,6 +102,14 @@ export const STATE_LABEL: Record<ReportState, string> = {
   SENT_BACK: 'Sent back',
 };
 
+/** The words the reviewers' pages use, the same as the EOD approvals: Pending / Approved / Rejected (the stored state stays SENT_BACK). */
+export const REVIEW_STATE_LABEL: Record<ReportState, string> = {
+  DRAFT: 'Draft',
+  SUBMITTED: 'Pending',
+  APPROVED: 'Approved',
+  SENT_BACK: 'Rejected',
+};
+
 export const STATE_COLOR: Record<ReportState, string> = {
   DRAFT: 'var(--txt-mut)',
   SUBMITTED: 'var(--info)',
@@ -190,3 +199,12 @@ export function formatDayInZone(iso: string, zone?: string | null): string {
   }
   return formatDate(at);
 }
+
+/** The tinted note box the review pages use (a theme colour token in, a style out). */
+export const noticeStyle = (color: string): CSSProperties => ({
+  background: `color-mix(in srgb, ${color} 10%, var(--panel))`, border: `1px solid color-mix(in srgb, ${color} 50%, var(--line))`,
+  borderRadius: 10, padding: '10px 14px', fontSize: 13, color: 'var(--txt)', lineHeight: 1.5,
+});
+
+/** "23-11-2026" from "2026-11-23", without going through Date (no timezone shift). */
+export const dmy = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : iso);

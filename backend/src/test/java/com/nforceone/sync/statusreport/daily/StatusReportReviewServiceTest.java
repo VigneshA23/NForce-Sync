@@ -174,16 +174,16 @@ class StatusReportReviewServiceTest {
     }
 
     @Test
-    void aResubmitAfterThePmSentItBackGoesToThePmOnlyAndClearsTheEscalation() {
+    void aResubmitAfterThePmSentItBackGoesToTheTeamLeadFirstAndClearsTheEscalation() {
         long id = submitted("2026-11-23");
         w.store.escalate(id);
         w.review.sendBack(w.pm1.getEmail(), id, (long) version(id), "Fix it");
         w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected((long) version(id)));
         w.service.submit(w.a.getEmail(), id);
-        assertEquals(null, w.store.recs.get(id).escalatedAt);
-        assertEquals(w.pm1.getId(), w.store.recs.get(id).approverId);                          // the PM took it over: it goes back to the PM
-        assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), id, (long) version(id))); // the Team Lead is no longer the one to decide it
-        w.review.approve(w.pm1.getEmail(), id, (long) version(id));
+        assertEquals(null, w.store.recs.get(id).escalatedAt);                                  // a fresh clock: not escalated any more
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);                        // back to the Team Lead first
+        assertStatus(403, () -> w.review.approve(w.pm1.getEmail(), id, (long) version(id)));   // the PM waits for escalation again
+        w.review.approve(w.lead1.getEmail(), id, (long) version(id));
         assertEquals("APPROVED", state(id));
     }
 
@@ -217,7 +217,7 @@ class StatusReportReviewServiceTest {
         long draft = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-24")).id(); // 23 Nov is approved, so the 24th may start
         w.published.clear();
         assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.lead1.getEmail(), id, v + 1)).getCode());     // already approved
-        assertEquals("BAD_STATE", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v + 1, "c")).getCode());
+        assertEquals("BAD_STATE", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v + 1, "Comment")).getCode());
         w.store.force(id, "SENT_BACK");
         assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.lead1.getEmail(), id, v + 1)).getCode());     // sent back: the owner fixes it first
         w.store.force(id, "SUBMITTED");
@@ -244,10 +244,51 @@ class StatusReportReviewServiceTest {
         long v = version(id);
         for (String bad : new String[]{null, "", "   "}) assertEquals("COMMENT_REQUIRED", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, bad)).getCode());
         assertEquals("COMMENT_TOO_LONG", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, "x".repeat(1001))).getCode());
-        assertEquals("COMMENT_INVALID", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, "ba\u0000d")).getCode()); // (a NUL at either end is trimmed away, never stored)
+        assertEquals("COMMENT_INVALID", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, "bad\u0000word")).getCode()); // (a NUL at either end is trimmed away, never stored)
         assertEquals("SUBMITTED", state(id));
         w.review.sendBack(w.lead1.getEmail(), id, v, "x".repeat(1000)); // exactly the limit is fine
         assertEquals("SENT_BACK", state(id));
+    }
+
+    /** SYNC-708: a rejection comment must have at least 5 characters once trimmed; 5 exactly is fine. */
+    @Test
+    void aRejectionCommentOfFewerThanFiveCharactersIsRefusedAndNothingChanges() {
+        long id = submitted("2026-11-23");
+        long v = version(id);
+        for (String tooShort : new String[]{"a", "four", "  four  ", "ab\n\t "}) {
+            StatusReportRejection r = rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, tooShort));
+            assertEquals(422, r.getStatusCode().value());
+            assertEquals("COMMENT_TOO_SHORT", r.getCode());
+            assertEquals("The comment must be at least 5 characters.", r.getReason());
+        }
+        assertEquals("SUBMITTED", state(id));
+        assertEquals(v, version(id));
+        assertEquals(0, notices().stream().filter(n -> n.kind() == StatusReportNotice.Kind.SENT_BACK).count());
+        w.review.sendBack(w.lead1.getEmail(), id, v, "  fives  ");
+        assertEquals("SENT_BACK", state(id));
+    }
+
+    /** SYNC-705: the queue can be limited to a range of report days, both ends included, and a backwards range is a 422. */
+    @Test
+    void theQueueCanBeLimitedToADateRange() {
+        long a = submitted("2026-11-23");
+        long b = submitted("2026-11-24");
+        long c = submitted("2026-11-25");
+        java.time.LocalDate d24 = java.time.LocalDate.of(2026, 11, 24), d25 = java.time.LocalDate.of(2026, 11, 25);
+        var ids = w.review.queue(w.lead1.getEmail(), "daily", null, null, null, d24, d25).stream().map(r -> r.id()).toList();
+        assertTrue(ids.contains(b) && ids.contains(c) && !ids.contains(a), ids.toString());
+        assertEquals("BAD_DATE_RANGE", rejection(() -> w.review.queue(w.lead1.getEmail(), "daily", null, null, null, d25, d24)).getCode());
+    }
+
+    /** SYNC-706: the history lists the submit and the decision, with a rejection's full comment; a stranger gets 403. */
+    @Test
+    void historyListsTheSubmitAndTheDecisionAndIsClosedToStrangers() {
+        long id = submitted("2026-11-23");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Add the failed test ids.");
+        var h =w.review.history(w.lead1.getEmail(), id);
+        assertEquals(List.of("SUBMIT", "SEND_BACK"), h.stream().map(e -> e.action()).toList());
+        assertEquals("Add the failed test ids.", h.get(1).detail());
+        assertStatus(403, () -> w.review.history(w.lead2.getEmail(), id));
     }
 
     /** Direct pins (P5 follow-up): the exact status, code and wording the page shows, for a missing and an over-long comment. */
@@ -259,7 +300,7 @@ class StatusReportReviewServiceTest {
             StatusReportRejection r = rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, missing));
             assertEquals(422, r.getStatusCode().value());
             assertEquals("COMMENT_REQUIRED", r.getCode());
-            assertEquals("Say what needs to change: a comment is required to send a report back.", r.getReason());
+            assertEquals("Say what needs to change: a comment is required to reject a report.", r.getReason());
         }
         for (String tooLong : new String[]{"x".repeat(1001), "  " + "x".repeat(1001) + "  ", "x".repeat(5000)}) {
             StatusReportRejection r = rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, v, tooLong));
@@ -399,6 +440,100 @@ class StatusReportReviewServiceTest {
         assertEquals("BAD_STATE_FILTER", rejection(() -> w.review.queue(w.admin.getEmail(), "DRAFT", null, null)).getCode());
         assertEquals(1, w.review.queue(w.admin.getEmail(), null, null, "emp b").size()); // by owner name
         assertEquals(1, w.review.queue(w.admin.getEmail(), null, 20L, null).size());
+    }
+
+    @Test
+    void anEscalatedPendingRowNamesTheTeamLead_andNoOtherRowDoes() {
+        seedTwoProjects();
+        long p1Id = w.store.recs.values().stream().filter(r -> r.projectId == 10 && r.state.equals("SUBMITTED")).findFirst().orElseThrow().id;
+        assertTrue(w.review.queue(w.pm1.getEmail(), null, null, null).stream().allMatch(r -> r.approverName() == null));   // nothing escalated yet
+        w.store.escalate(p1Id);
+        ReviewRow escalated = w.review.queue(w.pm1.getEmail(), null, null, null).stream().filter(r -> r.id() == p1Id).findFirst().orElseThrow();
+        assertTrue(escalated.escalated());
+        assertEquals(w.lead1.getFullName(), escalated.approverName());
+        w.review.approve(w.pm1.getEmail(), p1Id, (long) version(p1Id));   // once decided the name is no longer needed
+        assertEquals(null, w.review.queue(w.pm1.getEmail(), null, null, null).stream().filter(r -> r.id() == p1Id).findFirst().orElseThrow().approverName());
+    }
+
+    /* -------------------------------------------------------------------------------- earlier versions (SYNC-715) */
+
+    private static DailyReportBody withSummary(DailyReportBody b, String summary) {
+        return new DailyReportBody(b.projectId(), b.sprint(), b.sprintStart(), b.sprintEnd(), b.date(), b.preparedBy(), b.reviewedBy(), b.status(),
+                summary, b.scope(), b.devSummary(), b.qaSummary(), b.tests(), b.defects(), b.blockers(), b.plan(), b.expectedVersion());
+    }
+
+    /** The POC corrects the report (a new summary) and sends it again. */
+    private void correctAndResubmit(long id, String summary) {
+        w.service.update(w.a.getEmail(), id, withSummary(DailyFixtures.valid(10L, "2026-11-23"), summary).withExpected((long) version(id)));
+        w.service.submit(w.a.getEmail(), id);
+    }
+
+    private int countOnCard(String email, long id) {
+        return w.review.queue(email, null, null, null).stream().filter(r -> r.id() == id).findFirst().orElseThrow().versionCount();
+    }
+
+    @Test
+    void eachRejectionKeepsThatVersionWithItsCommentAndContent_andNothingIsOverwritten() {
+        long id = submitted("2026-11-23");
+        String original = DailyFixtures.valid(10L, "2026-11-23").summary();
+        assertEquals(1, countOnCard(w.lead1.getEmail(), id));                               // never rejected: one version
+
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Fix the numbers");
+        assertEquals(2, countOnCard(w.lead1.getEmail(), id));
+        var first = w.review.versions(w.lead1.getEmail(), id);
+        assertEquals(1, first.size());
+        assertEquals(1, first.get(0).no());
+        assertEquals("Superseded", first.get(0).label());
+        assertEquals("Fix the numbers", first.get(0).comment());
+        assertEquals(w.lead1.getFullName(), first.get(0).decidedByName());
+
+        correctAndResubmit(id, "Second try");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Still not right");
+        assertEquals(3, countOnCard(w.lead1.getEmail(), id));
+        assertEquals(2, w.review.versions(w.lead1.getEmail(), id).size());
+
+        // version 1 still holds what was rejected the first time, version 2 the second; the report itself holds the newest
+        assertEquals(original, w.review.version(w.lead1.getEmail(), id, 1).body().summary());
+        assertEquals("Fix the numbers", w.review.version(w.lead1.getEmail(), id, 1).comment());
+        assertEquals("Second try", w.review.version(w.lead1.getEmail(), id, 2).body().summary());
+        assertEquals("Still not right", w.review.version(w.lead1.getEmail(), id, 2).comment());
+        assertEquals("Second try", w.service.get(w.a.getEmail(), id).body().summary());
+    }
+
+    @Test
+    void anApprovalOrAFailedRejectionKeepsNoVersion() {
+        long id = submitted("2026-11-23");
+        assertEquals("COMMENT_TOO_SHORT", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "x")).getCode());
+        assertEquals("STALE_VERSION", rejection(() -> w.review.sendBack(w.lead1.getEmail(), id, 99L, "A long enough reason")).getCode());
+        assertEquals(List.of(), w.review.versions(w.lead1.getEmail(), id));
+        w.review.approve(w.lead1.getEmail(), id, (long) version(id));
+        assertEquals(List.of(), w.review.versions(w.lead1.getEmail(), id));
+        assertEquals(1, countOnCard(w.lead1.getEmail(), id));
+    }
+
+    @Test
+    void earlierVersionsFollowTheReportsOwnReadRules() {
+        long id = submitted("2026-11-23");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Fix the numbers");
+        for (AppUser may : new AppUser[]{w.a, w.lead1, w.pm1, w.admin, w.superAdmin}) {      // the POC, the project's TL and PM, Admins read-only
+            assertEquals(1, w.review.versions(may.getEmail(), id).size(), may.getEmail());
+            assertEquals("Fix the numbers", w.review.version(may.getEmail(), id, 1).comment(), may.getEmail());
+        }
+        for (AppUser no : new AppUser[]{w.lead2, w.pm2}) {                                     // people of another project
+            assertStatus(403, () -> w.review.versions(no.getEmail(), id));
+            assertStatus(403, () -> w.review.version(no.getEmail(), id, 1));
+        }
+        assertStatus(404, () -> w.review.version(w.lead1.getEmail(), id, 9));                  // no such version
+    }
+
+    @Test
+    void withoutTheVersionTableARejectionStillWorks_andThereAreNoEarlierVersions() {
+        w.store.versionTable = false;                                                           // a database that does not have the table yet
+        long id = submitted("2026-11-23");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Fix the numbers");
+        assertEquals("SENT_BACK", state(id));
+        assertEquals(List.of(), w.review.versions(w.lead1.getEmail(), id));
+        assertEquals(1, countOnCard(w.lead1.getEmail(), id));
     }
 
     @Test

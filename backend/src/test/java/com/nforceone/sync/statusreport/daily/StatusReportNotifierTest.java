@@ -92,8 +92,8 @@ class StatusReportNotifierTest {
         verify(notifications).send(eq(1L), eq("STATUS_REPORT_APPROVED"), eq("Weekly report approved: Weekly - P1 - 23-11-2026 to 27-11-2026"),
                 eq("PM One approved \"Weekly - P1 - 23-11-2026 to 27-11-2026\"."), eq("/status-report/weekly/56"));
         notifier.deliver(weekly(StatusReportNotice.Kind.SENT_BACK, 3, "Add the risks"));
-        verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), eq("Weekly report sent back: Weekly - P1 - 23-11-2026 to 27-11-2026"),
-                eq("PM One sent \"Weekly - P1 - 23-11-2026 to 27-11-2026\" back: Add the risks"), eq("/status-report/weekly/56"));
+        verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), eq("Weekly report rejected: Weekly - P1 - 23-11-2026 to 27-11-2026"),
+                eq("PM One rejected \"Weekly - P1 - 23-11-2026 to 27-11-2026\". Reason: Add the risks"), eq("/status-report/weekly/56"));
     }
 
     private StatusReportNotice submittedTo(long actor, long approverId) {
@@ -183,10 +183,10 @@ class StatusReportNotifierTest {
     }
 
     @Test
-    void aResubmissionRoutedToThePmTellsThePmOnly_notTheTeamLeadWhoLetItLapse() {
+    void aResubmissionRoutedToThePmTellsThePmOnly_notTheTeamLead() {
         teamLead();
         when(users.findById(3L)).thenReturn(Optional.of(pm));
-        notifier.deliver(submittedTo(1, 3).withSubmission(2));        // the PM sent it back after escalation, so the PM is the stored approver
+        notifier.deliver(submittedTo(1, 3).withSubmission(2));        // the PM is the stored approver (the POC is the Team Lead, or there is no Team Lead)
         assertEquals(Set.of(3L), sentTo());
         verify(notifications).send(eq(3L), eq("STATUS_REPORT_RESUBMITTED"), anyString(), anyString(), eq("/report-review?report=55"));
         verify(notifications, never()).send(eq(20L), anyString(), anyString(), anyString(), any());
@@ -227,8 +227,8 @@ class StatusReportNotifierTest {
         verify(notifications).send(eq(1L), eq("STATUS_REPORT_APPROVED"), eq("Report approved: Daily - P1 - 23-11-2026"),
                 eq("Daily report for project P1 on 23-11-2026 is approved by PM One."), eq("/status-report?report=55"));
         notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.SENT_BACK, 56, 10, 3, "PM One", 1, "Emp A", "Daily - P1 - 24-11-2026", "Add the failed ids"));
-        verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), eq("Report sent back: Daily - P1 - 24-11-2026"),
-                eq("PM One sent back the Daily report for project P1 on 24-11-2026: Add the failed ids"), eq("/status-report?report=56"));
+        verify(notifications).send(eq(1L), eq("STATUS_REPORT_SENT_BACK"), eq("Report rejected: Daily - P1 - 24-11-2026"),
+                eq("PM One rejected the Daily report for project P1 on 24-11-2026. Reason: Add the failed ids"), eq("/status-report?report=56"));
     }
 
     @Test

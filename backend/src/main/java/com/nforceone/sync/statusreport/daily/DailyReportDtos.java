@@ -36,16 +36,44 @@ public final class DailyReportDtos {
                          String reviewComment, Instant submittedAt, Instant decidedAt, String decidedByName, String businessZone, Instant updatedAt,
                          String stage, String approverName, boolean canWithdraw) {}
 
-    /** A row of the reviewers' queue. {@code canDecide} is false for a Team Lead (read-only), for the owner and for anyone not allowed to decide. */
+    /**
+     * A row of the reviewers' queue. {@code canDecide} is true for the report's approver (the Team Lead, or the PM when the POC is the
+     * Team Lead), and for the PM once the report has escalated; it is false for the owner, Admins and anyone else who only reads.
+     * {@code submittedAt} is when it was sent for approval, {@code escalated} says it now waits on the PM too, and
+     * {@code decidedByName} / {@code decidedAt} say who approved or rejected it and when. {@code approverName} is the Team Lead the report
+     * was waiting on; it is filled only for a pending escalated report (null otherwise). {@code versionCount} is how many versions the
+     * report has: 1 until it is rejected, then one more for each rejection (the earlier ones are kept, see {@link VersionItem}).
+     */
     public record ReviewRow(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
-                            String title, Instant updatedAt, boolean canDecide, String reportType, LocalDate periodStart) {
+                            String title, Instant updatedAt, boolean canDecide, String reportType, LocalDate periodStart,
+                            Instant submittedAt, boolean escalated, String decidedByName, Instant decidedAt, String approverName,
+                            int versionCount) {
+
+        /** The shape before the Team Lead's name and the version count were added: no approver name, one version. */
+        public ReviewRow(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
+                         String title, Instant updatedAt, boolean canDecide, String reportType, LocalDate periodStart,
+                         Instant submittedAt, boolean escalated, String decidedByName, Instant decidedAt) {
+            this(id, projectId, projectName, ownerId, ownerName, state, periodDate, title, updatedAt, canDecide, reportType, periodStart,
+                    submittedAt, escalated, decidedByName, decidedAt, null, 1);
+        }
 
         /** A Daily row (the original shape): the type is DAILY and the period starts on its day. */
         public ReviewRow(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,
                          String title, Instant updatedAt, boolean canDecide) {
-            this(id, projectId, projectName, ownerId, ownerName, state, periodDate, title, updatedAt, canDecide, "DAILY", periodDate);
+            this(id, projectId, projectName, ownerId, ownerName, state, periodDate, title, updatedAt, canDecide, "DAILY", periodDate,
+                    null, false, null, null);
         }
     }
+
+    /** One line of a report's history: {@code action} is SUBMIT, ESCALATE, APPROVE, SEND_BACK (rejected) or TAKEOVER; {@code detail} carries a rejection's full comment. */
+    public record HistoryItem(String action, String actorName, String capacity, String detail, Instant at) {}
+
+    /** An earlier version of a report, kept when it was rejected: {@code no} counts from 1, {@code label} is always "Superseded", {@code comment} is the rejection comment. */
+    public record VersionItem(int no, String label, Instant submittedAt, Instant decidedAt, String decidedByName, String comment) {}
+
+    /** One earlier version in full, read-only: its content as it was rejected, plus what {@link VersionItem} says. */
+    public record VersionDetail(int no, String label, long projectId, String projectName, String title, Instant submittedAt, Instant decidedAt,
+                                String decidedByName, String comment, DailyReportBody body) {}
 
     /** The reviewer's body for approve / send back: the version they read, and (send back only) the required comment. */
     public record DecisionRequest(Long expectedVersion, String comment) {}

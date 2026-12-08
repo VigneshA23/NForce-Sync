@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  PROJECT_STATUS_SECTION, PROJECT_WORKSPACE_PATH, REPORT_REVIEW_PATH, STATUS_REPORT_PATH, STATUS_REPORT_POC_PATH,
+  PROJECT_STATUS_SECTION, PROJECT_WORKSPACE_PATH, REPORT_REVIEW_PATH, STATUS_REPORT_APPROVALS_PATH, STATUS_REPORT_PATH, STATUS_REPORT_POC_PATH,
   detailCrumbFor, getNavItem, getNavPaths, getNavSections, isNavGroup, navPathFor, projectStatusSection,
 } from './nav';
 import type { NavItem } from './nav';
@@ -275,5 +275,35 @@ describe('Project Workspace: its own item, its own rule (unchanged)', () => {
     expect(allowed('pm', on, '/project-workspace')).toBe(false);
     expect(allowed('admin', on, '/project-workspace')).toBe(false);
     expect(allowed('employee', caps({ statusAppConfigured: false }), '/project-workspace')).toBe(false);
+  });
+});
+
+describe('SYNC-705: "Status Report Approvals" in the Team Lead section', () => {
+  const leadItems = (role: Role, c: ServerUserCapabilities) =>
+    (getNavSections(role, c).find(s => s.section === 'Team Lead')?.items ?? []).map(e => (e as NavItem).path);
+
+  it.each(['employee', 'admin', 'superadmin'] as Role[])('%s: appears only for a user who leads at least one project', (role) => {
+    expect(leadItems(role, caps({ leadsProjectIds: [91], leadsProjectNames: ['Alpha'] }))).toContain(STATUS_REPORT_APPROVALS_PATH);
+    expect(leadItems(role, caps())).not.toContain(STATUS_REPORT_APPROVALS_PATH);
+  });
+
+  it('is a Team Lead path, distinct from the EOD Approvals and from Report Review', () => {
+    expect(STATUS_REPORT_APPROVALS_PATH).toBe('/team/status-report-approvals');
+    expect(STATUS_REPORT_APPROVALS_PATH).not.toBe('/team/approvals');
+    expect(STATUS_REPORT_APPROVALS_PATH).not.toBe(REPORT_REVIEW_PATH);
+  });
+
+  it('a Team Lead who manages no project does not also get "Report Review" (one place for the same reports)', () => {
+    const c = caps({ leadsProjectIds: [91], leadsProjectNames: ['Alpha'], statusReviewVisible: true });
+    expect(labels('employee', c)).not.toContain('Report Review');
+  });
+
+  it.each(['pm', 'admin', 'superadmin'] as Role[])('%s keeps "Report Review" when the server says they review', (role) => {
+    expect(labels(role, caps({ leadsProjectIds: [91], leadsProjectNames: ['Alpha'], managesProjectIds: [91], statusReviewVisible: true }))).toContain('Report Review');
+  });
+
+  it('the route is allowed exactly when the person leads a project', () => {
+    expect(getNavPaths('employee', caps({ leadsProjectIds: [91], leadsProjectNames: ['Alpha'] }))).toContain(STATUS_REPORT_APPROVALS_PATH);
+    expect(getNavPaths('employee', caps())).not.toContain(STATUS_REPORT_APPROVALS_PATH);
   });
 });
