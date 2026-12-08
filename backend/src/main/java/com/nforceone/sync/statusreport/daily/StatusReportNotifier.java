@@ -48,6 +48,8 @@ public class StatusReportNotifier {
     public static final String TYPE_APPROVED = "STATUS_REPORT_APPROVED";
     public static final String TYPE_SENT_BACK = "STATUS_REPORT_SENT_BACK";
     public static final String TYPE_ESCALATED = "STATUS_REPORT_ESCALATED";
+    /** The POC took a submitted report back before it was decided; goes to its approver only, informational (no decide link). */
+    public static final String TYPE_WITHDRAWN = "STATUS_REPORT_WITHDRAWN";
 
     private static final Logger log = LoggerFactory.getLogger(StatusReportNotifier.class);
 
@@ -114,6 +116,15 @@ public class StatusReportNotifier {
                     dailyParts(n).map(p -> n.actorName() + " sent back the Daily report for project " + p.project() + " on " + p.date() + ": " + n.comment())
                             .orElseGet(() -> n.actorName() + " sent \"" + n.title() + "\" back: " + n.comment()));
             case ESCALATED -> escalated(n);
+            // Only the approver the report was waiting for (the same person a submit tells). The link opens the review list, where the
+            // report is no longer queued; it comes back, as a resubmission, if the POC submits it again.
+            case WITHDRAWN -> {
+                for (Long id : submitRecipients(n)) {
+                    notifications.send(id, TYPE_WITHDRAWN, clip(what + " withdrawn: " + n.title(), 200),
+                            n.actorName() + " withdrew \"" + n.title() + "\" before it was decided. It is no longer waiting for you; you will be told if it is submitted again.",
+                            "/report-review" + (n.weekly() ? "?type=weekly" : ""));
+                }
+            }
         }
     }
 

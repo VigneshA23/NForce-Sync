@@ -149,6 +149,14 @@ final class InMemoryStatusReportStore implements StatusReportStore {
     }
 
     @Override
+    public boolean markWithdrawn(long id, int expectedVersion) {
+        Rec r = recs.get(id);
+        if (r == null || r.version != expectedVersion || r.superseded || !r.state.equals("SUBMITTED")) return false;
+        r.state = "DRAFT"; r.version++; r.decidedBy = null; r.reviewComment = null; r.approverId = null; r.escalatedAt = null; r.submittedAt = null;
+        return true;
+    }
+
+    @Override
     public boolean reassignOwner(long id, long newOwnerId) {
         Rec r = recs.get(id);
         if (r == null || r.superseded || !r.type.equals("DAILY") || !(r.state.equals("DRAFT") || r.state.equals("SENT_BACK"))) return false;

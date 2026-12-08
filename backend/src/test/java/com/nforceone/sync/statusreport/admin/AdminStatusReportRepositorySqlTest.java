@@ -119,14 +119,16 @@ class AdminStatusReportRepositorySqlTest {
         repo.counts("DAILY", f);
         String countPredicate = predicate(jdbc.sql);
         List<Object> countArgs = jdbc.args;
-        assertTrue(jdbc.sql.contains("GROUP BY r.state"));
+        assertTrue(jdbc.sql.contains("GROUP BY 1"));   // by the bucket expression: the same one the list rows and the state filter use
+        assertTrue(jdbc.sql.contains(AdminStatusReportRepository.BUCKET));
 
-        for (String shown : new String[]{"PENDING", "APPROVED", "REJECTED"}) {
+        for (String shown : new String[]{"PENDING", "PENDING_TL", "PENDING_PM", "ESCALATED", "APPROVED", "REJECTED"}) {
             repo.list("DAILY", new Filters(10L, 7L, 4L, 3L, shown, "2026-11-01", "2026-11-25", "alpha"), 100);
-            assertEquals(countPredicate, predicate(jdbc.sql).replace(" AND r.state = ?", ""), shown + ": same predicate apart from the state");
-            List<Object> listArgs = new ArrayList<>(jdbc.args);
-            assertTrue(listArgs.remove(shown.equals("PENDING") ? "SUBMITTED" : shown.equals("REJECTED") ? "SENT_BACK" : "APPROVED"));
-            assertEquals(countArgs, listArgs, shown + ": same arguments apart from the state");
+            // the state is a fixed predicate in the SQL (never a request value), added on top of the very same filters the counts use
+            String statePredicate = " AND " + AdminStatusReportRepository.statePredicate(shown);
+            assertTrue(predicate(jdbc.sql).contains(statePredicate), shown + ": the state is a fixed predicate in the SQL");
+            assertEquals(countPredicate, predicate(jdbc.sql).replace(statePredicate, ""), shown + ": same predicate apart from the state");
+            assertEquals(countArgs, jdbc.args, shown + ": same arguments, none for the state");
         }
         // the date range is the report's own day, as in the chips
         assertTrue(countPredicate.contains("r.period_date >= ?") && countPredicate.contains("r.period_date <= ?"));

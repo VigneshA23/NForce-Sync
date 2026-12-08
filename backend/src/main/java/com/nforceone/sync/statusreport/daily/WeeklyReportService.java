@@ -254,6 +254,28 @@ public class WeeklyReportService {
                 r.ownerId(), r.ownerName(), r.title(), null, true));
     }
 
+    /**
+     * The POC takes back a submitted weekly report that nobody has decided yet: SUBMITTED -> DRAFT. Same rules as the Daily one: only the
+     * report's owner while still the project's filing POC (403), nothing but a submitted report (409), recorded as a WITHDRAW event.
+     */
+    public void withdraw(String email, long id) {
+        store.requireSchema();
+        AppUser user = actor(email);
+        StoredReport r = load(id);
+        Project project = ownFilingProject(user, r);
+        if (r.superseded()) throw StatusReportRejection.conflict("SUPERSEDED", "This report was replaced by a newer report for the same week and is read-only.");
+        if (!"SUBMITTED".equals(r.state())) {
+            throw StatusReportRejection.conflict("BAD_STATE", "APPROVED".equals(r.state()) ? "This report is approved and cannot be withdrawn."
+                    : "SENT_BACK".equals(r.state()) ? "This report was sent back, so you can edit it and submit it again." : "Only a submitted report can be withdrawn.");
+        }
+        if (!store.markWithdrawn(id, r.version())) {
+            throw StatusReportRejection.conflict("ALREADY_DECIDED", "This report was decided or changed just now, so it can no longer be withdrawn. Reload it.");
+        }
+        store.addEvent(project.getId(), id, user.getId(), "WITHDRAW", null, r.title());
+        events.publishEvent(new StatusReportNotice(StatusReportNotice.Kind.WITHDRAWN, id, project.getId(), user.getId(), user.getFullName(),
+                r.ownerId(), r.ownerName(), r.title(), null, true));
+    }
+
     /* --------------------------------------------------------------------------------------------- helpers */
 
     private AppUser actor(String email) {
@@ -372,6 +394,7 @@ public class WeeklyReportService {
         else if (!may) reason = "NOT_POC";
         return new Report(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), mine, r.state(), r.title(), r.version(),
                 r.superseded(), reason == null, reason, r.body(), r.periodDate() == null ? null : r.periodDate().minusDays(4), r.periodDate(), late(r),
-                r.reviewComment(), r.submittedAt(), r.decidedAt(), decidedByName(r), clock.zone().getId(), r.updatedAt());
+                r.reviewComment(), r.submittedAt(), r.decidedAt(), decidedByName(r), clock.zone().getId(), r.updatedAt(),
+                mine && may && !r.superseded() && "SUBMITTED".equals(r.state()));   // its owner, who is still the POC, while nobody has decided it
     }
 }

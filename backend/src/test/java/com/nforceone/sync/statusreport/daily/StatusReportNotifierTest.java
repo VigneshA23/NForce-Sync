@@ -297,6 +297,31 @@ class StatusReportNotifierTest {
     }
 
     @Test
+    void aWithdrawalTellsTheApproverItWasWaitingForAndNobodyElse() {
+        teamLead();
+        notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.WITHDRAWN, 55, 10, 1, "Emp A", 1, "Emp A", "Daily - P1 - 23-11-2026", null, 20L));
+        assertEquals(Set.of(20L), sentTo(), "only the approver: not the PM, an Admin or the owner");
+        verify(notifications).send(eq(20L), eq("STATUS_REPORT_WITHDRAWN"), eq("Report withdrawn: Daily - P1 - 23-11-2026"),
+                eq("Emp A withdrew \"Daily - P1 - 23-11-2026\" before it was decided. It is no longer waiting for you; you will be told if it is submitted again."),
+                eq("/report-review"));
+    }
+
+    @Test
+    void aWeeklyWithdrawalGoesToThePmAndLinksToTheWeeklyReviewList() {
+        project.setLead(teamLead());
+        notifier.deliver(weekly(StatusReportNotice.Kind.WITHDRAWN, 1, null));
+        assertEquals(Set.of(3L), sentTo());
+        verify(notifications).send(eq(3L), eq("STATUS_REPORT_WITHDRAWN"), eq("Weekly report withdrawn: Weekly - P1 - 23-11-2026 to 27-11-2026"), anyString(), eq("/report-review?type=weekly"));
+    }
+
+    @Test
+    void aWithdrawalIsNotToldToTheActorOrAnInactiveApprover() {
+        teamLead().setStatus(AppUser.Status.INACTIVE);
+        notifier.deliver(new StatusReportNotice(StatusReportNotice.Kind.WITHDRAWN, 55, 10, 1, "Emp A", 1, "Emp A", "t", null, 20L));
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
     void aWeeklySubmitIsToldToThePmOnly_neverToTheTeamLeadWhoCannotDecideIt() {
         project.setLead(teamLead());
         notifier.deliver(weekly(StatusReportNotice.Kind.SUBMITTED, 1, null));

@@ -21,6 +21,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
@@ -38,7 +39,7 @@ class AdminStatusReportTest {
     AdminStatusReportRepository repo = mock(AdminStatusReportRepository.class);
     StatusReportStore store = mock(StatusReportStore.class);
     AdminStatusReportService service(int cap) {
-        return new AdminStatusReportService(repo, new AdminStatusReportExporter(), store, new com.nforceone.sync.config.BusinessClock(java.time.ZoneId.of("Asia/Kolkata"), java.time.Clock.fixed(Instant.parse("2026-11-26T05:00:00Z"), java.time.ZoneOffset.UTC)), cap, false);
+        return new AdminStatusReportService(repo, new AdminStatusReportExporter(), store, new com.nforceone.sync.config.BusinessClock(java.time.ZoneId.of("Asia/Kolkata"), java.time.Clock.fixed(Instant.parse("2026-11-26T05:00:00Z"), java.time.ZoneOffset.UTC)), cap);
     }
 
     @Test
@@ -49,13 +50,32 @@ class AdminStatusReportTest {
     }
 
     @Test
-    void storedStatesMapToThePageStatesAndEscalatedMapsToNothing() {
-        assertThat(AdminStatusReportRepository.shown("SUBMITTED")).isEqualTo("PENDING");
-        assertThat(AdminStatusReportRepository.shown("SENT_BACK")).isEqualTo("REJECTED");
-        assertThat(AdminStatusReportRepository.stored("PENDING")).isEqualTo("SUBMITTED");
-        assertThat(AdminStatusReportRepository.stored("REJECTED")).isEqualTo("SENT_BACK");
-        assertThat(AdminStatusReportRepository.stored("ESCALATED")).isNull();
+    void everyPageStateHasAPredicateAndAnUnknownOneHasNone() {
+        assertThat(AdminStatusReportRepository.statePredicate("PENDING")).isEqualTo("r.state = 'SUBMITTED'");   // all three pending buckets together
+        for (String s : List.of("PENDING_TL", "PENDING_PM", "ESCALATED", "APPROVED", "REJECTED")) {
+            assertThat(AdminStatusReportRepository.statePredicate(s)).isEqualTo(AdminStatusReportRepository.BUCKET + " = '" + s + "'");
+        }
+        assertThat(AdminStatusReportRepository.statePredicate("PENDING' OR '1'='1")).isNull();   // never request text in the SQL
+        assertThat(AdminStatusReportRepository.statePredicate("SENT_BACK")).isNull();              // the stored word is not a page state
         assertThat(AdminStatusReportRepository.roleLabel("SUPERADMIN")).isEqualTo("Super Admin");
+    }
+
+    @Test
+    void theBucketSplitsASubmittedReportByWhoMustDecideItNow() {
+        String b = AdminStatusReportRepository.BUCKET;
+        // escalated first (it wins over the approver), then the PM as approver or no recorded approver, else the Team Lead
+        assertThat(b.indexOf("r.escalated_at IS NOT NULL")).isLessThan(b.indexOf("'PENDING_PM'"));
+        assertThat(b).contains("r.approver_id IS NULL OR r.approver_id = p.pm_id").contains("ELSE 'PENDING_TL'").contains("WHEN 'SENT_BACK' THEN 'REJECTED'");
+    }
+
+    @Test
+    void theListCountsGivePendingAsTheSumOfItsThreeBucketsAndAllWithoutCountingItTwice() {
+        when(repo.list(any(), any(), anyInt())).thenReturn(List.of());
+        when(repo.counts(any(), any())).thenReturn(new java.util.LinkedHashMap<>(java.util.Map.of("PENDING_TL", 2, "PENDING_PM", 3, "ESCALATED", 1, "APPROVED", 4, "REJECTED", 5)));
+        when(repo.options(any())).thenReturn(new AdminStatusReportDtos.Options(List.of(), List.of(), List.of(), List.of()));
+        java.util.Map<String, Integer> counts = service(500).list("daily", null).counts();
+        assertThat(counts).containsEntry("PENDING", 6).containsEntry("PENDING_TL", 2).containsEntry("PENDING_PM", 3).containsEntry("ESCALATED", 1)
+                .containsEntry("APPROVED", 4).containsEntry("REJECTED", 5).containsEntry("ALL", 15);
     }
 
     static Row weeklyRow(long id, long projectId, String project, String state, LocalDate monday) {

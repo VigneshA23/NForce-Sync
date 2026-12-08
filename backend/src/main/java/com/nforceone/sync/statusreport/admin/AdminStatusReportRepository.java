@@ -32,14 +32,12 @@ public class AdminStatusReportRepository {
 
     private static final String FROM = " FROM status_report r JOIN project p ON p.id = r.project_id JOIN app_user u ON u.id = r.owner_id "
             + "LEFT JOIN app_user tl ON tl.id = p.lead_id LEFT JOIN app_user pm ON pm.id = p.pm_id LEFT JOIN app_user d ON d.id = r.decided_by ";
-    private static final String COLUMNS = "SELECT r.id, r.project_id, p.name, tl.full_name, pm.full_name, r.owner_id, u.full_name, r.period_start, "
-            + "r.period_date, r.state, d.full_name, d.role, r.decided_at, r.review_comment";
 
     /**
      * The shared WHERE start for one report type ("DAILY" or "WEEKLY", always a constant from the service, never request text).
      * Every query goes through it, so a Daily page can never see a Weekly row and vice versa.
      */
-    static String base(String reportType) {
+    public static String base(String reportType) {
         if (!"DAILY".equals(reportType) && !"WEEKLY".equals(reportType)) throw new IllegalArgumentException("report type: " + reportType);
         return " WHERE r.report_type = '" + reportType + "' AND r.superseded_at IS NULL AND r.state IN ('SUBMITTED', 'APPROVED', 'SENT_BACK')";
     }
@@ -50,21 +48,24 @@ public class AdminStatusReportRepository {
         this.jdbc = jdbc;
     }
 
-    /** Dashboard state name -> stored state. ESCALATED maps to nothing: no stored state means it yet. */
-    static String stored(String state) {
-        return switch (state) {
-            case "PENDING" -> "SUBMITTED";
-            case "APPROVED" -> "APPROVED";
-            case "REJECTED" -> "SENT_BACK";
-            default -> null;
-        };
-    }
+    /**
+     * The page's bucket for one report row, as SQL (needs the {@code r} and {@code p} aliases). A SUBMITTED report is ESCALATED once
+     * {@code escalated_at} is set, PENDING_PM when the PM is its approver (or no approver was recorded: submitted before V123), else
+     * PENDING_TL. SENT_BACK is shown as REJECTED. One expression for the list rows, the counts and the state filter, so they agree.
+     */
+    public static final String BUCKET = "CASE r.state WHEN 'SUBMITTED' THEN CASE WHEN r.escalated_at IS NOT NULL THEN 'ESCALATED' "
+            + "WHEN r.approver_id IS NULL OR r.approver_id = p.pm_id THEN 'PENDING_PM' ELSE 'PENDING_TL' END "
+            + "WHEN 'SENT_BACK' THEN 'REJECTED' ELSE r.state END";
 
-    static String shown(String stored) {
-        return switch (stored) {
-            case "SUBMITTED" -> "PENDING";
-            case "SENT_BACK" -> "REJECTED";
-            default -> stored;
+    private static final String COLUMNS = "SELECT r.id, r.project_id, p.name, tl.full_name, pm.full_name, r.owner_id, u.full_name, r.period_start, "
+            + "r.period_date, " + BUCKET + ", d.full_name, d.role, r.decided_at, r.review_comment";
+
+    /** The SQL predicate for a state filter, or null for an unknown name (it then matches nothing, never everything). */
+    static String statePredicate(String state) {
+        return switch (state) {
+            case "PENDING" -> "r.state = 'SUBMITTED'";
+            case "PENDING_TL", "PENDING_PM", "ESCALATED", "APPROVED", "REJECTED" -> BUCKET + " = '" + state + "'";   // constants only
+            default -> null;
         };
     }
 
@@ -76,9 +77,8 @@ public class AdminStatusReportRepository {
         if (f.tl() != null) { sql.append(" AND p.lead_id = ?"); args.add(f.tl()); }
         if (f.pm() != null) { sql.append(" AND p.pm_id = ?"); args.add(f.pm()); }
         if (withState && f.state() != null && !f.state().isBlank()) {
-            String s = stored(f.state());
-            // ESCALATED (or anything unknown) matches nothing rather than everything.
-            if (s == null) sql.append(" AND FALSE"); else { sql.append(" AND r.state = ?"); args.add(s); }
+            String s = statePredicate(f.state());
+            sql.append(" AND ").append(s == null ? "FALSE" : s);   // an unknown state matches nothing rather than everything
         }
         if (f.isSubmittedToday()) {
             // "Submitted today" REPLACES the date range. The bounds are absolute instants chosen by the service from BusinessClock, so the
@@ -122,15 +122,15 @@ public class AdminStatusReportRepository {
         return jdbc.query(sql.toString(), (rs, i) -> map(rs), args.toArray());
     }
 
-    /** Counts per page state for the current filters, ignoring the state filter itself. */
+    /** Counts per bucket ({@link AdminStatusReportDtos#BUCKETS}: they sum to every listed report) for the current filters, ignoring the state filter. */
     public Map<String, Integer> counts(String type, Filters f) {
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (String s : AdminStatusReportDtos.STATES) out.put(s, 0);
+        for (String s : AdminStatusReportDtos.BUCKETS) out.put(s, 0);
         List<Object> args = new ArrayList<>();
-        StringBuilder sql = new StringBuilder("SELECT r.state, COUNT(*)").append(FROM).append(base(type));
+        StringBuilder sql = new StringBuilder("SELECT " + BUCKET + ", COUNT(*)").append(FROM).append(base(type));
         where(f, false, sql, args);
-        sql.append(" GROUP BY r.state");
-        jdbc.query(sql.toString(), rs -> { out.put(shown(rs.getString(1)), rs.getInt(2)); }, args.toArray());
+        sql.append(" GROUP BY 1");
+        jdbc.query(sql.toString(), rs -> { out.put(rs.getString(1), rs.getInt(2)); }, args.toArray());
         return out;
     }
 
@@ -193,7 +193,7 @@ public class AdminStatusReportRepository {
 
     private static Row map(ResultSet rs) throws SQLException {
         return new Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getLong(6), rs.getString(7),
-                rs.getObject(8, LocalDate.class), rs.getObject(9, LocalDate.class), shown(rs.getString(10)), rs.getString(11),
+                rs.getObject(8, LocalDate.class), rs.getObject(9, LocalDate.class), rs.getString(10), rs.getString(11),
                 roleLabel(rs.getString(12)), instant(rs, 13), rs.getString(14));
     }
 

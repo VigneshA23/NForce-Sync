@@ -6,12 +6,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** The one JSON shape every Status Report controller answers a {@link StatusReportRejection} with. */
-final class StatusReportErrors {
+public final class StatusReportErrors {
 
     private StatusReportErrors() {}
 
     /** {"error": message, "reason": code} plus "issues" (422), "rules" (409) and, for a duplicate, "existingReportId". */
-    static ResponseEntity<Map<String, Object>> body(StatusReportRejection ex) {
+    public static ResponseEntity<Map<String, Object>> body(StatusReportRejection ex) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("error", ex.getReason());
         body.put("reason", ex.getCode());

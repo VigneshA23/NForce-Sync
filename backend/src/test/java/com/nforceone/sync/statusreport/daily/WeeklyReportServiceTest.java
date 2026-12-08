@@ -57,6 +57,61 @@ class WeeklyReportServiceTest {
         return id;
     }
 
+    /* ------------------------------------------------------------------------------------------------ withdraw */
+
+    @Test
+    void thePocCanWithdrawASubmittedWeeklyReportBackToADraftAndSubmitItAgain() {
+        w.at(FRI_27_NOV);
+        long id = filed(w.a, "2026-11-23");
+        assertTrue(w.weekly.get(w.a.getEmail(), id).canWithdraw());
+        w.published.clear();
+
+        w.weekly.withdraw(w.a.getEmail(), id);
+
+        assertEquals("DRAFT", w.store.recs.get(id).state);
+        assertTrue(w.store.events.stream().anyMatch(e -> e.contains("WITHDRAW")), w.store.events.toString());
+        var n = w.published.stream().filter(StatusReportNotice.class::isInstance).map(StatusReportNotice.class::cast).toList();
+        assertEquals(1, n.size());
+        assertEquals(StatusReportNotice.Kind.WITHDRAWN, n.get(0).kind());
+        assertTrue(n.get(0).weekly());
+        var dto = w.weekly.get(w.a.getEmail(), id);
+        assertTrue(dto.editable());
+        assertFalse(dto.canWithdraw());
+        w.weekly.submit(w.a.getEmail(), id);
+        assertEquals("SUBMITTED", w.store.recs.get(id).state);
+    }
+
+    @Test
+    void onlyTheOwnerWhoIsStillThePocMayWithdrawAWeeklyReport() {
+        w.at(FRI_27_NOV);
+        long id = filed(w.a, "2026-11-23");
+        for (var who : List.of(w.b, w.pm1, w.lead1, w.pm2, w.admin, w.superAdmin)) {
+            String e = who.getEmail();
+            assertStatus(403, () -> w.weekly.withdraw(e, id));
+        }
+        assertEquals("SUBMITTED", w.store.recs.get(id).state);
+    }
+
+    @Test
+    void aDecidedOrDraftWeeklyReportCannotBeWithdrawn() {
+        w.at(FRI_27_NOV);
+        long id = filed(w.a, "2026-11-23");
+        w.store.force(id, "APPROVED");
+        assertTrue(rejection(() -> w.weekly.withdraw(w.a.getEmail(), id)).getReason().contains("approved"));
+        w.store.force(id, "SENT_BACK");
+        assertEquals("BAD_STATE", rejection(() -> w.weekly.withdraw(w.a.getEmail(), id)).getCode());
+        w.at(MON_30_NOV);
+        long d = draft(w.a, "2026-11-30");
+        assertEquals("BAD_STATE", rejection(() -> w.weekly.withdraw(w.a.getEmail(), d)).getCode());
+    }
+
+    @Test
+    void aDailyReportIdIsNotFoundByTheWeeklyWithdraw() {
+        w.at(FRI_27_NOV);
+        long daily = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
+        assertStatus(404, () -> w.weekly.withdraw(w.a.getEmail(), daily));
+    }
+
     /* ------------------------------------------------------------------------------------------- who may file */
 
     @Test

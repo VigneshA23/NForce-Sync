@@ -44,6 +44,7 @@ const BASE_PRIORITY_BY_TYPE: Record<string, NotificationPriority> = {
   EOD_CLARIFICATION_REQUESTED: 'High',  // emitted today (EodClarificationService.open) — employee must respond
   STATUS_REPORT_SENT_BACK: 'High',      // emitted today (StatusReportNotifier) — the POC must fix and resubmit a report
   STATUS_REPORT_DAILY_MISSING: 'High',  // emitted today (DailyReportReminder) — a Daily report is past its cutoff and not submitted
+  STATUS_REPORT_MISSING_REMINDER: 'High',  // emitted today (MissingStatusReportService) — a Team Lead or PM asks the POC to file the missing Daily reports
   STATUS_REPORT_WEEKLY_LAST_CALL: 'High',  // emitted today (WeeklyReportReminder) — last week's report is still not submitted
   BLOCKER_REPLY: 'High',           // emitted today (BlockerConversationService.postReplyAsLead)
   EOD_MISSED: 'High',              // not yet emitted

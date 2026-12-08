@@ -29,20 +29,23 @@ const respond = (v: unknown) => (v instanceof Error ? Promise.reject(v) : Promis
 
 const row = (id: number, over: Partial<AdminReportRow> = {}): AdminReportRow => ({
   id, projectId: 91, projectName: 'Alpha Platform', tlName: 'Tara Lead', pmName: 'Pat Manager', pocId: 7, pocName: 'Olu Poc',
-  periodStart: '2026-11-24', periodDate: '2026-11-24', state: 'PENDING', decidedByName: null, decidedByRole: null, decidedAt: null, rejectionComment: null, ...over,
+  periodStart: '2026-11-24', periodDate: '2026-11-24', state: 'PENDING_TL', decidedByName: null, decidedByRole: null, decidedAt: null, rejectionComment: null, ...over,
 });
 
 const list = (rows: AdminReportRow[], over: Partial<AdminReportList> = {}): AdminReportList => ({
   type: 'daily', rows,
-  counts: { PENDING: rows.filter(r => r.state === 'PENDING').length, ESCALATED: 0, APPROVED: rows.filter(r => r.state === 'APPROVED').length,
+  counts: {
+    PENDING: rows.filter(r => ['PENDING_TL', 'PENDING_PM', 'ESCALATED'].includes(r.state)).length,
+    PENDING_TL: rows.filter(r => r.state === 'PENDING_TL').length, PENDING_PM: rows.filter(r => r.state === 'PENDING_PM').length,
+    ESCALATED: rows.filter(r => r.state === 'ESCALATED').length, APPROVED: rows.filter(r => r.state === 'APPROVED').length,
     REJECTED: rows.filter(r => r.state === 'REJECTED').length, ALL: rows.length },
   options: { projects: [{ id: 91, name: 'Alpha Platform' }], pocs: [{ id: 7, name: 'Olu Poc' }], tls: [{ id: 5, name: 'Tara Lead' }], pms: [{ id: 3, name: 'Pat Manager' }] },
-  escalatedEnabled: false, truncated: false, exportLimit: 500, ...over,
+  truncated: false, exportLimit: 500, ...over,
 });
 
 const summaryOf = (over: Partial<AdminSummary> = {}): AdminSummary => ({
-  asOf: '2026-11-26T05:00:00Z', zone: 'Asia/Kolkata', escalatedEnabled: false, workingDay: true,
-  submittedToday: 2, pending: 2, approved: 1, rejected: 1, escalated: 0, pendingWithTl: 0, missingToday: 2, ...over,
+  asOf: '2026-11-26T05:00:00Z', zone: 'Asia/Kolkata', workingDay: true,
+  submittedToday: 2, pending: 2, pendingWithTl: 1, pendingWithPm: 1, escalated: 0, approved: 1, rejected: 1, missingToday: 2, ...over,
 });
 
 const missingOf = (over: Partial<AdminMissingToday> = {}): AdminMissingToday => ({
@@ -58,7 +61,7 @@ const DATA = [
   { r: row(1), submittedToday: true },
   { r: row(2, { state: 'APPROVED' }), submittedToday: true },
   { r: row(3, { state: 'REJECTED' }), submittedToday: false },
-  { r: row(4), submittedToday: false },
+  { r: row(4, { state: 'PENDING_PM' }), submittedToday: false },
 ];
 
 let summaryAnswer: AdminSummary | Error;
@@ -74,7 +77,8 @@ function serve() {
     if (params.type === 'weekly') return respond({ ...list([]), type: 'weekly' });
     let rows = DATA;
     if (params.submittedToday === true) rows = rows.filter(d => d.submittedToday);
-    if (params.state) rows = rows.filter(d => d.r.state === params.state);
+    if (params.state === 'PENDING') rows = rows.filter(d => ['PENDING_TL', 'PENDING_PM', 'ESCALATED'].includes(d.r.state));
+    else if (params.state) rows = rows.filter(d => d.r.state === params.state);
     return respond(list(rows.map(d => d.r), listOver));
   });
 }
@@ -103,15 +107,16 @@ const bodyRows = () => within(screen.getByRole('table')).getAllByRole('row').len
 const ready = () => screen.findByRole('group', { name: 'Status summary' });
 
 describe('the tiles', () => {
-  it('show the five counts and the "as of" time in IST, and no TL or Escalated tile while the flag is off', async () => {
+  it('show the seven counts and the "as of" time in IST', async () => {
     renderPage();
     await ready();
     expect(tile(/^Submitted today\s*2/)).toBeTruthy();
-    expect(tile(/^Pending\s*2/)).toBeTruthy();
+    expect(tile(/^Pending with TL\s*1/)).toBeTruthy();
+    expect(tile(/^Pending with PM\s*1/)).toBeTruthy();
+    expect(tile(/^Escalated to PM\s*0/)).toBeTruthy();
     expect(tile(/^Approved\s*1/)).toBeTruthy();
     expect(tile(/^Rejected\s*1/)).toBeTruthy();
     expect(tile(/^Missing today\s*2/).textContent).toContain('as of 10:30 IST');            // 05:00 UTC is 10:30 in India, whatever the browser's zone
-    expect(within(group()).queryByRole('button', { name: /Pending with TL|Escalated to PM/ })).toBeNull();
     expect(summaryCalls().at(-1)).toEqual({ type: 'daily' });
   });
 
@@ -126,7 +131,7 @@ describe('the tiles', () => {
     renderPage();
     await ready();
     const buttons = within(group()).getAllByRole('button');
-    expect(buttons).toHaveLength(5);
+    expect(buttons).toHaveLength(7);
     for (const b of buttons) expect(b.getAttribute('aria-pressed')).toBe('false');
     expect(within(group()).queryAllByRole('link')).toHaveLength(0);
   });
@@ -155,7 +160,8 @@ describe('the tiles', () => {
 describe('opening a tile', () => {
   it.each([
     ['Submitted today', 2, { submittedToday: true }],
-    ['Pending', 2, { state: 'PENDING' }],
+    ['Pending with TL', 1, { state: 'PENDING_TL' }],
+    ['Pending with PM', 1, { state: 'PENDING_PM' }],
     ['Approved', 1, { state: 'APPROVED' }],
     ['Rejected', 1, { state: 'REJECTED' }],
   ])('"%s" opens the list filtered to exactly its set and its count equals the rows shown (%i)', async (label, expected, expectedParams) => {
@@ -198,10 +204,10 @@ describe('opening a tile', () => {
     renderPage();
     await ready();
     fireEvent.change(screen.getByLabelText('Project'), { target: { value: '91' } });
-    fireEvent.click(tile(/^Pending/));
-    await waitFor(() => expect(lastListParams()).toEqual({ type: 'daily', project: 91, state: 'PENDING' }));
+    fireEvent.click(tile(/^Pending with TL/));
+    await waitFor(() => expect(lastListParams()).toEqual({ type: 'daily', project: 91, state: 'PENDING_TL' }));
     const chips = within(screen.getByRole('group', { name: 'State' }));
-    expect(chips.getByRole('button', { name: /^Pending/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(chips.getByRole('button', { name: /^Pending with TL/ }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('Clear filters turns the tile selection off', async () => {
@@ -250,7 +256,7 @@ describe('Missing today', () => {
     expect(within(table).queryAllByRole('button')).toHaveLength(0);                                  // read-only: no action on any line
     expect(within(table).queryAllByRole('link')).toHaveLength(0);
     // choosing another tile brings the list back
-    fireEvent.click(tile(/^Pending/));
+    fireEvent.click(tile(/^Pending with TL/));
     expect(await screen.findByRole('group', { name: 'State' })).toBeTruthy();
     expect(tile(/^Missing today/).getAttribute('aria-pressed')).toBe('false');
   });
@@ -287,16 +293,42 @@ describe('Missing today', () => {
   });
 });
 
-describe('the Escalated flag', () => {
-  it('shows "Pending with TL" and "Escalated to PM" only when the server says the step exists; they are 0 and open an empty list', async () => {
-    summaryAnswer = summaryOf({ escalatedEnabled: true });
-    listOver = { escalatedEnabled: true };
+describe('the pending split', () => {
+  it('shows who must decide each submitted report: the Team Lead, the PM directly, or the PM after an escalation', async () => {
+    summaryAnswer = summaryOf({ pending: 9, pendingWithTl: 4, pendingWithPm: 3, escalated: 2 });
     renderPage();
     await ready();
-    expect(tile(/^Pending with TL\s*0/)).toBeTruthy();
+    expect(tile(/^Pending with TL\s*4/)).toBeTruthy();
+    expect(tile(/^Pending with PM\s*3/)).toBeTruthy();
+    expect(tile(/^Escalated to PM\s*2/)).toBeTruthy();
+  });
+
+  it('"Escalated to PM" opens the escalated list (here none of the sample reports is escalated)', async () => {
+    renderPage();
+    await ready();
     fireEvent.click(tile(/^Escalated to PM\s*0/));
     await waitFor(() => expect(lastListParams()).toMatchObject({ state: 'ESCALATED' }));
     expect(await screen.findByText('No reports match')).toBeTruthy();
+  });
+});
+
+describe('the tile look (the Audit Log\'s KpiCard)', () => {
+  it('uses the same coloured left edge, icon tile and bold figure as the Audit Log tiles', async () => {
+    renderPage();
+    await ready();
+    const card = tile(/^Approved/).querySelector('.nf-kpi-tile') as HTMLElement;
+    expect(card).toBeTruthy();
+    expect(card.style.borderLeft).toContain('6px solid');
+    expect(card.style.borderLeft).toContain('rgb(47, 182, 124)');   // #2FB67C
+    expect(card.querySelector('.nf-kpi-ico')).toBeTruthy();                              // the accent icon tile, top right
+    expect((tile(/^Rejected/).querySelector('.nf-kpi-tile') as HTMLElement).style.borderLeft).toContain('rgb(228, 55, 61)');   // #E4373D
+  });
+
+  it('rings the active tile', async () => {
+    renderPage();
+    await ready();
+    fireEvent.click(tile(/^Approved/));
+    await waitFor(() => expect((tile(/^Approved/).querySelector('.nf-kpi-tile') as HTMLElement).style.boxShadow).toContain('0 0 0 2px'));
   });
 });
 
@@ -308,7 +340,7 @@ describe('loading, errors and layout', () => {
     });
     renderPage();
     const loading = await screen.findByRole('status', { name: 'Loading status summary' });
-    expect(loading.children).toHaveLength(5);
+    expect(loading.children).toHaveLength(7);
     expect((loading.children[0] as HTMLElement).style.height).toBe('92px');
   });
 
@@ -334,9 +366,9 @@ describe('loading, errors and layout', () => {
     });
     fireEvent.change(screen.getByLabelText('Project'), { target: { value: '91' } });
     await waitFor(() => expect(summaryCalls().at(-1)).toEqual({ type: 'daily', project: 91 }));
-    expect(tile(/^Pending\s*2/)).toBeTruthy();                                                              // still the old, real numbers
+    expect(tile(/^Pending with TL\s*1/)).toBeTruthy();                                                      // still the old, real numbers
     expect(screen.queryByRole('status', { name: 'Loading status summary' })).toBeNull();
-    release({ data: summaryOf({ pending: 9 }), headers: {} });
-    await waitFor(() => expect(tile(/^Pending\s*9/)).toBeTruthy());
+    release({ data: summaryOf({ pendingWithTl: 9 }), headers: {} });
+    await waitFor(() => expect(tile(/^Pending with TL\s*9/)).toBeTruthy());
   });
 });

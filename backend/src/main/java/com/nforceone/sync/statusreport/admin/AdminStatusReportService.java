@@ -47,18 +47,15 @@ public class AdminStatusReportService {
     private final StatusReportStore store;
     private final BusinessClock clock;
     private final int maxExport;
-    private final boolean escalatedEnabled;
 
     public AdminStatusReportService(AdminStatusReportRepository repository, AdminStatusReportExporter exporter, StatusReportStore store,
                                     BusinessClock clock,
-                                    @Value("${app.status-reports.export.max-reports:500}") int maxExport,
-                                    @Value("${app.status-reports.escalated-enabled:false}") boolean escalatedEnabled) {
+                                    @Value("${app.status-reports.export.max-reports:500}") int maxExport) {
         this.repository = repository;
         this.exporter = exporter;
         this.store = store;
         this.clock = clock;
         this.maxExport = Math.max(1, maxExport);
-        this.escalatedEnabled = escalatedEnabled;
     }
 
     public ListResponse list(String type, Filters filters) {
@@ -68,13 +65,16 @@ public class AdminStatusReportService {
         List<Row> rows = repository.list(t, f, AdminStatusReportRepository.LIST_LIMIT + 1);
         boolean truncated = rows.size() > AdminStatusReportRepository.LIST_LIMIT;
         if (truncated) rows = rows.subList(0, AdminStatusReportRepository.LIST_LIMIT);
-        return new ListResponse(t.toLowerCase(Locale.ROOT), rows, withAll(repository.counts(t, f)), repository.options(t), escalatedEnabled,
+        return new ListResponse(t.toLowerCase(Locale.ROOT), rows, withAll(repository.counts(t, f)), repository.options(t),
                 truncated, maxExport);
     }
 
     private static java.util.Map<String, Integer> withAll(java.util.Map<String, Integer> counts) {
         java.util.Map<String, Integer> out = new java.util.LinkedHashMap<>(counts);
-        out.put("ALL", counts.values().stream().mapToInt(Integer::intValue).sum());
+        // PENDING is the three pending buckets together (the "Pending" chip). ALL is summed from the buckets BEFORE it is added, so nothing counts twice.
+        int all = counts.values().stream().mapToInt(Integer::intValue).sum();
+        out.put("PENDING", counts.getOrDefault("PENDING_TL", 0) + counts.getOrDefault("PENDING_PM", 0) + counts.getOrDefault("ESCALATED", 0));
+        out.put("ALL", all);
         return out;
     }
 

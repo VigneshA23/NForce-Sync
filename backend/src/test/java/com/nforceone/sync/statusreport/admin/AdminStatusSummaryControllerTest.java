@@ -75,10 +75,10 @@ class AdminStatusSummaryControllerTest {
             when(jwtService.validateToken("tok-" + role)).thenReturn(claims);
         }
         Instant asOf = Instant.parse("2026-11-26T05:00:00Z");
-        when(summary.summary(any(), any())).thenReturn(new Summary(asOf, "Asia/Kolkata", false, true, 4, 2, 3, 1, 0, 0, 5));
+        when(summary.summary(any(), any())).thenReturn(new Summary(asOf, "Asia/Kolkata", true, 4, 2, 1, 1, 0, 3, 1, 5));
         when(summary.missingToday(any(), any())).thenReturn(new MissingToday(asOf, "Asia/Kolkata", true,
                 List.of(new MissingProject(10, "Alpha Platform", 7, "Olu Poc", "Tara Lead", "Pat Manager"))));
-        when(service.list(any(), any())).thenReturn(new ListResponse("daily", List.of(), Map.of(), new Options(List.of(), List.of(), List.of(), List.of()), false, false, 500));
+        when(service.list(any(), any())).thenReturn(new ListResponse("daily", List.of(), Map.of(), new Options(List.of(), List.of(), List.of(), List.of()), false, 500));
     }
 
     @Test
@@ -89,7 +89,8 @@ class AdminStatusSummaryControllerTest {
                     .andExpect(jsonPath("$.submittedToday").value(4)).andExpect(jsonPath("$.pending").value(2))
                     .andExpect(jsonPath("$.approved").value(3)).andExpect(jsonPath("$.rejected").value(1))
                     .andExpect(jsonPath("$.missingToday").value(5)).andExpect(jsonPath("$.zone").value("Asia/Kolkata"))
-                    .andExpect(jsonPath("$.escalatedEnabled").value(false)).andExpect(jsonPath("$.asOf").exists());
+                    .andExpect(jsonPath("$.pendingWithTl").value(1)).andExpect(jsonPath("$.pendingWithPm").value(1)).andExpect(jsonPath("$.escalated").value(0))
+                    .andExpect(jsonPath("$.asOf").exists());
             mvc.perform(get("/api/admin/status-reports/missing-today").header("Authorization", "Bearer tok-" + role))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.workingDay").value(true))

@@ -109,6 +109,13 @@ public class StatusReportController {
         return Map.of("ok", true);
     }
 
+    /** The POC takes back a submitted report nobody has decided yet (back to Draft). 403 for anyone but the project's POC, 409 once decided. */
+    @PostMapping("/{id}/withdraw")
+    public Map<String, Object> withdraw(@PathVariable long id) {
+        service.withdraw(email(), id);
+        return Map.of("ok", true);
+    }
+
     /** {"error": message, "reason": code} plus "issues" (422) or "rules" (409) and, for a duplicate, "existingReportId". */
     @ExceptionHandler(StatusReportRejection.class)
     public ResponseEntity<Map<String, Object>> rejected(StatusReportRejection ex) {

@@ -158,6 +158,13 @@ public class JdbcStatusReportStore implements StatusReportStore {
     }
 
     @Override
+    public boolean markWithdrawn(long id, int expectedVersion) {
+        return jdbc.update("UPDATE status_report SET state = 'DRAFT', submitted_at = NULL, approver_id = NULL, escalated_at = NULL, escalated_to_id = NULL, "
+                + "decided_at = NULL, decided_by = NULL, review_comment = NULL, version = version + 1, updated_at = NOW() "
+                + "WHERE id = ? AND version = ? AND superseded_at IS NULL AND state = 'SUBMITTED'", id, expectedVersion) == 1;
+    }
+
+    @Override
     public boolean reassignOwner(long id, long newOwnerId) {
         return jdbc.update("UPDATE status_report SET owner_id = ?, updated_at = NOW() "
                 + "WHERE id = ? AND report_type = 'DAILY' AND superseded_at IS NULL AND state IN ('DRAFT', 'SENT_BACK')", newOwnerId, id) == 1;

@@ -338,6 +338,49 @@ describe('Submit', () => {
   });
 });
 
+describe('Withdraw', () => {
+  const submitted = (over: Partial<ReportDto> = {}) => REPORT({ state: 'SUBMITTED', editable: false, submittedAt: '2026-11-26T11:00:00Z', ...over });
+  beforeEach(() => { posts['/withdraw'] = () => ({ ok: true }); });
+
+  it('is offered to the POC on a submitted report that can still be withdrawn', async () => {
+    reports[7] = submitted({ canWithdraw: true });
+    renderAt('/status-report/7');
+    expect(await screen.findByRole('button', { name: 'Withdraw report' })).toBeTruthy();
+  });
+  it('is not offered when the server says it cannot be withdrawn, or on a draft', async () => {
+    reports[7] = submitted({ canWithdraw: false });
+    const first = renderAt('/status-report/7');
+    await screen.findByRole('button', { name: 'Download Excel' });
+    expect(screen.queryByRole('button', { name: 'Withdraw report' })).toBeNull();
+    first.unmount();
+    reports[7] = REPORT();
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
+    expect(screen.queryByRole('button', { name: 'Withdraw report' })).toBeNull();
+  });
+  it('asks to confirm with focus on Cancel; Cancel sends nothing', async () => {
+    reports[7] = submitted({ canWithdraw: true });
+    renderAt('/status-report/7');
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw report' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(post.mock.calls.some(c => String(c[0]).endsWith('/withdraw'))).toBe(false);
+  });
+  it('confirming withdraws the report, reloads it as an editable draft and says so', async () => {
+    reports[7] = submitted({ canWithdraw: true });
+    posts['/withdraw'] = () => { reports[7] = REPORT({ version: 4 }); return { ok: true }; };
+    renderAt('/status-report/7');
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw report' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Withdraw' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/7/withdraw'));
+    expect(await screen.findByText(/Report withdrawn. It is a draft again/)).toBeTruthy();
+    await screen.findByRole('button', { name: 'Submit for approval' });
+    expect(screen.queryByRole('button', { name: 'Withdraw report' })).toBeNull();
+  });
+});
+
 describe('the Excel download', () => {
   const xlsx = (name = 'Daily-Report-Alpha-Platform-2026-11-26.xlsx') =>
     ({ data: new Blob(['x']), headers: { 'content-disposition': `attachment; filename="${name}"` } }) as never;

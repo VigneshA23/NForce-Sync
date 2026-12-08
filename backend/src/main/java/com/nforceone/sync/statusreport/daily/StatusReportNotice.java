@@ -32,7 +32,9 @@ public record StatusReportNotice(Kind kind, long reportId, long projectId, long 
     }
 
     /** ESCALATED: the Team Lead did not decide in time, so the PM may now decide too (told by the escalation job, actor = nobody). */
-    public enum Kind { SUBMITTED, APPROVED, SENT_BACK, ESCALATED }
+    public enum Kind { SUBMITTED, APPROVED, SENT_BACK, ESCALATED,
+        /** The POC took the report back before anyone decided it: its approver is told it is no longer waiting (actor = the POC). */
+        WITHDRAWN }
 
     /** A Daily report's notice with no approver (the original shape). */
     public StatusReportNotice(Kind kind, long reportId, long projectId, long actorId, String actorName, long ownerId, String ownerName,

@@ -211,6 +211,44 @@ describe('the week rules', () => {
   });
 });
 
+describe('Withdraw', () => {
+  const submitted = (over: Partial<WeeklyReportDto> = {}) => REPORT({ state: 'SUBMITTED', editable: false, submittedAt: '2026-11-27T11:00:00Z', ...over });
+
+  it('is offered only when the server says the report can be withdrawn', async () => {
+    reports[7] = submitted({ canWithdraw: true });
+    const first = renderAt('/status-report/weekly/7');
+    expect(await screen.findByRole('button', { name: 'Withdraw report' })).toBeTruthy();
+    first.unmount();
+    reports[7] = submitted({ canWithdraw: false });
+    renderAt('/status-report/weekly/7');
+    await screen.findByText('Saved summary');
+    expect(screen.queryByRole('button', { name: 'Withdraw report' })).toBeNull();
+  });
+  it('Cancel on the confirmation sends nothing', async () => {
+    reports[7] = submitted({ canWithdraw: true });
+    renderAt('/status-report/weekly/7');
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw report' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' })));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(lastPost('/withdraw')).toBeUndefined();
+  });
+  it('confirming withdraws it, reloads the draft and says so', async () => {
+    reports[7] = submitted({ canWithdraw: true });
+    post.mockImplementation((url: string) => {
+      if (url === '/status-reports/weekly/7/withdraw') { reports[7] = REPORT({ version: 4 }); return respond({ ok: true }); }
+      return respond({ ok: true, issues: [], today: '2026-11-27' });
+    });
+    renderAt('/status-report/weekly/7');
+    fireEvent.click(await screen.findByRole('button', { name: 'Withdraw report' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Withdraw' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/weekly/7/withdraw'));
+    expect(await screen.findByText(/Report withdrawn. It is a draft again/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Withdraw report' })).toBeNull();
+  });
+});
+
 describe('a saved weekly report', () => {
   it('opens for edit, saves with its version, and a stale version keeps the typed text', async () => {
     renderAt('/status-report/weekly/7');

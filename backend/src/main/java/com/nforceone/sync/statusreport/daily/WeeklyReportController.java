@@ -88,6 +88,13 @@ public class WeeklyReportController {
         return Map.of("ok", true);
     }
 
+    /** The POC takes back a submitted weekly report nobody has decided yet (back to Draft). 403 for anyone but its owner-POC, 409 once decided. */
+    @PostMapping("/{id}/withdraw")
+    public Map<String, Object> withdraw(@PathVariable long id) {
+        service.withdraw(email(), id);
+        return Map.of("ok", true);
+    }
+
     @ExceptionHandler(StatusReportRejection.class)
     public ResponseEntity<Map<String, Object>> rejected(StatusReportRejection ex) {
         return StatusReportErrors.body(ex);

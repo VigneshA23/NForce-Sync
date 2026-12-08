@@ -170,6 +170,8 @@ export interface ReportDto {
   updatedAt: string;
   stage?: Stage;
   approverName?: string | null;
+  /** The caller is the project's POC and the report is submitted but not yet decided. Optional for older servers. */
+  canWithdraw?: boolean;
 }
 
 /** One day rule the server refused (409 RULES) or warns about (rules-check). */
@@ -265,6 +267,11 @@ export async function updateReport(id: number, body: DailyBody & { expectedVersi
 
 export async function submitReport(id: number): Promise<void> {
   await api.post(`/status-reports/${id}/submit`);
+}
+
+/** The POC takes back a submitted report nobody has decided yet (back to Draft). 409 once it was decided. */
+export async function withdrawReport(id: number): Promise<void> {
+  await api.post(`/status-reports/${id}/withdraw`);
 }
 
 export async function checkRules(body: DailyBody, excludeId: number | null): Promise<RulesCheckDto> {

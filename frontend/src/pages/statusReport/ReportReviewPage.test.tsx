@@ -483,3 +483,37 @@ describe('times are days in the business zone, not the browser\'s or UTC', () =>
     expect(await screen.findByText('Approved by Pat Example on 26-11-2026.')).toBeTruthy();
   });
 });
+
+describe('the read-only view (view=1, from the Team Lead and PM Status Reports pages)', () => {
+  it('shows the report with its Excel download but no queue, no Approve and no Send back, even to someone who could decide', async () => {
+    renderAt('/report-review?report=7&view=1');
+    expect(await screen.findByText('Alpha Platform — 26 Nov')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download Excel' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Reports' })).toBeNull();
+    expect(queueCalls()).toEqual([]);                               // the queue is not even requested
+  });
+
+  it('the Excel button asks for that report as a file', async () => {
+    get.mockImplementation((url: string) => {
+      if (url === '/status-reports/7') return respond(reports[7]);
+      if (url === '/status-reports/7/excel') return Promise.resolve({ data: new Blob(['x']), headers: {} }) as never;
+      return respond(httpError(500));
+    });
+    renderAt('/report-review?report=7&view=1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Download Excel' }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/status-reports/7/excel', { responseType: 'blob' }));
+  });
+
+  it('another project\'s report (403) is a clear message, not the report', async () => {
+    reports[7] = httpError(403);
+    renderAt('/report-review?report=7&view=1');
+    expect(await screen.findByText('You cannot see this report')).toBeTruthy();
+  });
+
+  it('without view=1 the same report still shows Approve and Send back to the person who may decide', async () => {
+    renderAt('/report-review?report=7');
+    expect(await screen.findByRole('button', { name: 'Approve' })).toBeTruthy();
+  });
+});

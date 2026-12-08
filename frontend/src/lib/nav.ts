@@ -2,7 +2,7 @@ import {
   LayoutDashboard, ClipboardList, BarChart3, Activity,
   ClipboardCheck, AlertOctagon, Inbox,
   FolderKanban, Users,
-  Lock, Settings, Bot, ScrollText, Building2, UserCheck, CalendarOff, FileText,
+  Lock, Settings, Bot, ScrollText, Building2, UserCheck, CalendarOff, FileText, FileSearch,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Role } from './types';
@@ -78,6 +78,18 @@ export const ADMIN_EXCUSES_PATH = '/admin/status-report-excuses';
 
 /** Admin / Super Admin: every submitted Status Report across all projects (Daily and Weekly tabs, filters, PDF / Excel downloads). */
 export const ADMIN_STATUS_REPORTS_PATH = '/admin/status-reports';
+
+/** Team Lead (leads at least one project): the Daily status reports of the projects they lead, with the missing-reports tab. */
+export const TEAM_STATUS_REPORTS_PATH = '/team/status-reports';
+
+/** Project Manager (manages at least one project): every submitted Daily status report of the projects they manage. */
+export const PM_STATUS_REPORTS_PATH = '/projects/status-reports';
+
+/** The assigned POC (pocProjectIds not empty): every Daily report they filed, with filters, View and Edit and resubmit. */
+export const POC_STATUS_HISTORY_PATH = '/status-report/history';
+
+/** Admin / Super Admin: the read-only audit trail of every status-report action (separate from the general Audit Log). */
+export const ADMIN_STATUS_AUDIT_PATH = '/admin/status-report-audit';
 /**
  * The "Project Status" section, gated here (what the menu shows) and on the server (the server's 403 is the authority):
  *  - "Status Report" (filing, NATIVE page): shown whenever `pocProjectIds` is not empty (a filing POC of any role, Super Admin
@@ -96,6 +108,7 @@ export const PROJECT_WORKSPACE_PATH = '/project-workspace';
 export const PROJECT_STATUS_SECTION = 'Project Status';
 const PROJECT_WORKSPACE_ROLES: readonly Role[] = ['employee', 'superadmin'];
 const STATUS_REPORT_ITEM: NavItem = { key: 'status-report', label: 'Status Report', path: STATUS_REPORT_PATH, icon: ClipboardList };
+const POC_HISTORY_ITEM: NavItem = { key: 'status-history', label: 'Daily Project Status History', path: POC_STATUS_HISTORY_PATH, icon: FileText };
 const REPORT_REVIEW_ITEM: NavItem = { key: 'report-review', label: 'Report Review', path: REPORT_REVIEW_PATH, icon: ClipboardCheck };
 const PROJECT_WORKSPACE_ITEM: NavItem = { key: 'project-workspace', label: 'Project Workspace', path: PROJECT_WORKSPACE_PATH, icon: FolderKanban };
 
@@ -191,6 +204,8 @@ export const NAV: Record<Role, RoleNav> = {
         { key: 'eod-inbox',      label: 'EOD Inbox',            path: '/projects/eod-inbox',     icon: Inbox },
         { key: 'approvals',      label: 'Escalated Approvals',  path: '/projects/approvals',     icon: ClipboardCheck },
         { key: 'reports',        label: 'Reports',              path: '/projects/reports',       icon: BarChart3 },
+        // SYNC-725: only for someone who manages at least one project (getNavSections strips it from a PM with none).
+        { key: 'pm-status-reports', label: 'Status Reports',    path: PM_STATUS_REPORTS_PATH,   icon: FileText },
       ],
     },
   ],
@@ -219,6 +234,7 @@ export const NAV: Record<Role, RoleNav> = {
         { key: 'poc-coverage',   label: 'Status Report POC',    path: ADMIN_POC_COVERAGE_PATH, icon: UserCheck },
         { key: 'sr-admin',       label: 'Status Reports',       path: ADMIN_STATUS_REPORTS_PATH, icon: FileText },
         { key: 'sr-excuses',     label: 'Report Excuses',       path: ADMIN_EXCUSES_PATH,      icon: CalendarOff },
+        { key: 'sr-audit',       label: 'Status Report Audit',  path: ADMIN_STATUS_AUDIT_PATH, icon: FileSearch },
       ],
     },
   ],
@@ -244,6 +260,7 @@ export const NAV: Record<Role, RoleNav> = {
         { key: 'poc-coverage',   label: 'Status Report POC', path: ADMIN_POC_COVERAGE_PATH, icon: UserCheck },
         { key: 'sr-admin',       label: 'Status Reports',    path: ADMIN_STATUS_REPORTS_PATH, icon: FileText },
         { key: 'sr-excuses',     label: 'Report Excuses',    path: ADMIN_EXCUSES_PATH,      icon: CalendarOff },
+        { key: 'sr-audit',       label: 'Status Report Audit', path: ADMIN_STATUS_AUDIT_PATH, icon: FileSearch },
       ],
     },
     {
@@ -353,6 +370,8 @@ const LEAD_COMBINED_SECTIONS: RoleNav = [
       { key: 'blockers',      label: 'Team Blockers',    path: '/team/blockers',    icon: AlertOctagon },
       { key: 'eod-inbox',     label: 'Team Inbox',       path: '/team/eod-inbox',   icon: Inbox },
       { key: 'reports',       label: 'Reports',          path: '/team/reports',     icon: BarChart3 },
+      // Only built from LEAD_COMBINED_SECTIONS, i.e. for someone who leads at least one project.
+      { key: 'lead-status-reports', label: 'Status Reports', path: TEAM_STATUS_REPORTS_PATH, icon: FileText },
     ],
   },
 ];
@@ -428,7 +447,7 @@ export function getNavSections(role: Role, capabilities: ServerUserCapabilities)
     // All other PM pages (Projects, Utilization, etc.) stay as they serve general oversight.
     sections = sections.map(s => ({
       ...s,
-      items: s.items.filter(e => !('path' in e) || (e as NavItem).path !== '/projects/approvals'),
+      items: s.items.filter(e => !('path' in e) || ((e as NavItem).path !== '/projects/approvals' && (e as NavItem).path !== PM_STATUS_REPORTS_PATH)),
     }));
   }
 
@@ -454,9 +473,24 @@ export function getNavSections(role: Role, capabilities: ServerUserCapabilities)
     sections = relabelEodSubmit(sections, DAILY_LOG_LABEL);
   }
 
+  // "Daily Project Status History": only while the person is POC of at least one project (the server's pocProjectIds, never the role).
+  // It goes right after "My EOD History" (My Work, or the employee's main group); a POC without one (a PM, an Admin) finds it in Project Status.
+  const isPoc = (capabilities.pocProjectIds?.length ?? 0) > 0;
+  let historyPlaced = false;
+  if (isPoc) {
+    sections = sections.map(sec => {
+      const i = sec.items.findIndex(e => !isNavGroup(e) && (e as NavItem).key === 'eod-history');
+      if (i < 0 || historyPlaced) return sec;
+      historyPlaced = true;
+      return { ...sec, items: [...sec.items.slice(0, i + 1), POC_HISTORY_ITEM, ...sec.items.slice(i + 1)] };
+    });
+  }
+
   // Last, so it sits at the bottom of the menu. Only the server's flags decide it: nothing here is derived from the role alone.
   const projectStatus = projectStatusSection(role, capabilities);
-  if (projectStatus) sections = [...sections, projectStatus];
+  if (projectStatus) {
+    sections = [...sections, isPoc && !historyPlaced ? { ...projectStatus, items: [...projectStatus.items, POC_HISTORY_ITEM] } : projectStatus];
+  }
 
   return sections;
 }

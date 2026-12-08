@@ -56,7 +56,9 @@ public class AdminStatusReportExporter {
     static String stateLabel(String s) {
         return switch (s) {
             case "PENDING" -> "Pending";
-            case "ESCALATED" -> "Escalated";
+            case "PENDING_TL" -> "Pending with TL";
+            case "PENDING_PM" -> "Pending with PM";
+            case "ESCALATED" -> "Escalated to PM";
             case "APPROVED" -> "Approved";
             case "REJECTED" -> "Rejected";
             default -> s;

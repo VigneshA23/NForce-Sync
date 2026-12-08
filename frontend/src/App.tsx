@@ -29,11 +29,16 @@ const UserManagement      = lazy(() => import('./pages/admin/UserManagement'));
 const AuditLog            = lazy(() => import('./pages/admin/AuditLog'));
 const StatusReportPocCoverage = lazy(() => import('./pages/admin/StatusReportPocCoverage'));
 const StatusReport        = lazy(() => import('./pages/statusReport/StatusReportPage'));
+const StatusHistory       = lazy(() => import('./pages/statusReport/StatusHistoryPage'));
 const DailyReport          = lazy(() => import('./pages/statusReport/DailyReportPage'));
 const WeeklyReport         = lazy(() => import('./pages/statusReport/WeeklyReportPage'));
 const ReportReview        = lazy(() => import('./pages/statusReport/ReportReviewPage'));
+const TeamLeadStatusReports = lazy(() => import('./pages/statusReport/ScopedStatusReports').then(m => ({ default: m.TeamLeadStatusReports })));
+const PmStatusReports     = lazy(() => import('./pages/statusReport/ScopedStatusReports').then(m => ({ default: m.PmStatusReports })));
 const AdminStatusReports = lazy(() => import('./pages/admin/AdminStatusReports'));
-const StatusReportExcuses = lazy(() => import('./pages/admin/StatusReportExcuses'));const ProjectWorkspace    = lazy(() => import('./pages/ProjectStatus').then(m => ({ default: m.ProjectWorkspacePage })));
+const StatusReportExcuses = lazy(() => import('./pages/admin/StatusReportExcuses'));
+const StatusReportAudit   = lazy(() => import('./pages/admin/StatusReportAudit'));
+const ProjectWorkspace    = lazy(() => import('./pages/ProjectStatus').then(m => ({ default: m.ProjectWorkspacePage })));
 const RolesAccess         = lazy(() => import('./pages/admin/RolesAccess'));
 const AiAssistantAdmin    = lazy(() => import('./pages/admin/AiAssistantAdmin'));
 const OrganizationMasters = lazy(() => import('./pages/admin/OrganizationMasters'));
@@ -245,10 +250,12 @@ function AppRoutes() {
             <Route path="/team/blockers"    element={<Blockers />} />
             <Route path="/team/eod-inbox"   element={<EodInbox />} />
             <Route path="/team/reports"     element={<LeadReportsDashboard />} />
+            <Route path="/team/status-reports" element={<TeamLeadStatusReports />} />
 
             {/* ── Project Manager ────────────────────── */}
             <Route path="/projects/dashboard"      element={<ProjectDashboard />} />
             <Route path="/projects/status-report-poc" element={<StatusReportPocProjects />} />
+            <Route path="/projects/status-reports" element={<PmStatusReports />} />
             <Route path="/projects/:id/settings"   element={<ProjectSettings />} />
             {/* Projects & Allocation is Admin-only (/admin/projects); old PM URLs go to the PM dashboard. */}
             <Route path="/projects"                element={<ProjectsDashboardRedirect />} />
@@ -268,6 +275,7 @@ function AppRoutes() {
             <Route path="/admin/status-report-poc" element={<StatusReportPocCoverage />} />
             <Route path="/admin/status-reports" element={<AdminStatusReports />} />
             <Route path="/admin/status-report-excuses" element={<StatusReportExcuses />} />
+            <Route path="/admin/status-report-audit" element={<StatusReportAudit />} />
             {/* ── Super Admin (executive oversight) ──── */}
             <Route path="/admin/executive-dashboard" element={<ExecutiveDashboard />} />
             <Route path="/admin/unallocated-resources" element={<UnallocatedResources />} />
@@ -295,6 +303,7 @@ function AppRoutes() {
             {/* ── Project Status (NForce One), opened inside Sync. Reachable only when the "Project Status" menu item is
                  offered to the user (the Shell guard, from the server's capabilities); the launch endpoint's 403 is the authority. ── */}
             <Route path="/status-report"   element={<StatusReport />} />
+            <Route path="/status-report/history" element={<StatusHistory />} />
             <Route path="/status-report/new" element={<DailyReport />} />
             <Route path="/status-report/weekly/new" element={<WeeklyReport />} />
             <Route path="/status-report/weekly/:id" element={<WeeklyReport />} />

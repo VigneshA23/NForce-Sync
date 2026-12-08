@@ -431,6 +431,87 @@ class StatusReportServiceTest {
         assertEquals(w.a.getId(), w.store.recs.get(copy).ownerId);
     }
 
+    /* ------------------------------------------------------------------------------------------------ withdraw */
+
+    @Test
+    void thePocCanWithdrawASubmittedReportBackToADraftAndSubmitItAgainAsAResubmission() {
+        long id = filed(w.a, "2026-11-23");
+        assertTrue(w.service.get(w.a.getEmail(), id).canWithdraw());
+
+        w.service.withdraw(w.a.getEmail(), id);
+
+        var r = w.store.recs.get(id);
+        assertEquals("DRAFT", r.state);
+        assertNull(r.approverId);          // the approver, the escalation and the submit time are cleared
+        assertNull(r.escalatedAt);
+        assertNull(r.submittedAt);
+        assertTrue(w.store.events.stream().anyMatch(e -> e.contains("WITHDRAW")), w.store.events.toString());
+        var dto = w.service.get(w.a.getEmail(), id);
+        assertTrue(dto.editable());
+        assertFalse(dto.canWithdraw());
+
+        w.service.submit(w.a.getEmail(), id);                 // it can go again
+        assertEquals("SUBMITTED", w.store.recs.get(id).state);
+        assertEquals(2, w.store.countEvents(id, "SUBMIT"));   // so the audit shows the second one as a resubmit
+    }
+
+    @Test
+    void aWithdrawIsRecordedWithTheActorAndTellsTheApproverOnly() {
+        long id = filed(w.a, "2026-11-23");
+        w.published.clear();
+        w.service.withdraw(w.a.getEmail(), id);
+        var n = notices();
+        assertEquals(1, n.size());
+        assertEquals(StatusReportNotice.Kind.WITHDRAWN, n.get(0).kind());
+        assertEquals(w.a.getId(), n.get(0).actorId());
+        assertEquals(id, n.get(0).reportId());
+    }
+
+    @Test
+    void onlyTheCurrentFilingPocMayWithdrawAndNoRoleIsExempt() {
+        long id = filed(w.a, "2026-11-23");
+        for (var who : List.of(w.b, w.pm1, w.admin, w.superAdmin, w.lead1, w.pm2)) {
+            String e = who.getEmail();
+            assertStatus(403, () -> w.service.withdraw(e, id));
+        }
+        assertEquals("SUBMITTED", w.store.recs.get(id).state);   // nothing happened
+        assertFalse(w.service.get(w.a.getEmail(), id).superseded());
+    }
+
+    @Test
+    void anApprovedOrSentBackOrDraftReportCannotBeWithdrawn() {
+        long id = filed(w.a, "2026-11-23");
+        w.store.force(id, "APPROVED");
+        assertTrue(rejection(() -> w.service.withdraw(w.a.getEmail(), id)).getReason().contains("approved"));
+        w.store.force(id, "SENT_BACK");
+        assertEquals("BAD_STATE", rejection(() -> w.service.withdraw(w.a.getEmail(), id)).getCode());
+        long d = draft(w.a, "2026-11-24");
+        assertEquals("BAD_STATE", rejection(() -> w.service.withdraw(w.a.getEmail(), d)).getCode());
+        assertFalse(w.service.get(w.a.getEmail(), id).canWithdraw());
+    }
+
+    @Test
+    void aReportDecidedWhileTheWithdrawWasInFlightIsA409AndStaysDecided() {
+        long id = filed(w.a, "2026-11-23");
+        w.store.force(id, "APPROVED");                       // the approver won the race: the version the service read is stale for this state
+        assertEquals("BAD_STATE", rejection(() -> w.service.withdraw(w.a.getEmail(), id)).getCode());
+        assertEquals("APPROVED", w.store.recs.get(id).state);
+    }
+
+    @Test
+    void anEscalatedReportCanStillBeWithdrawnAndLeavesNoEscalationBehind() {
+        long id = filed(w.a, "2026-11-23");
+        w.store.escalate(id);
+        w.service.withdraw(w.a.getEmail(), id);
+        assertEquals("DRAFT", w.store.recs.get(id).state);
+        assertNull(w.store.recs.get(id).escalatedAt);
+    }
+
+    @Test
+    void aWithdrawOfAnUnknownReportIs404() {
+        assertStatus(404, () -> w.service.withdraw(w.a.getEmail(), 9999L));
+    }
+
     @Test
     void aSentBackReportCanBeEditedAndResubmittedAndADraftCanBeDeleted() {
         long id = filed(w.a, "2026-11-23");

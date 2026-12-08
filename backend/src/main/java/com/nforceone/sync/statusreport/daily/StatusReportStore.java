@@ -55,6 +55,13 @@ public interface StatusReportStore {
     boolean markSubmitted(long id, int expectedVersion, Long approverId);
 
     /**
+     * SUBMITTED -> DRAFT for a LIVE report at {@code expectedVersion}: the POC takes back a report that nobody has decided yet. Clears the
+     * submit time, the approver and any escalation, so the next submit starts the approval (and the 48-hour clock) afresh. False when
+     * nothing matched (already decided, superseded, or a stale version).
+     */
+    boolean markWithdrawn(long id, int expectedVersion);
+
+    /**
      * Hands a Daily DRAFT or SENT_BACK report to {@code newOwnerId} (the project's new POC taking over what the previous POC left).
      * Does not change the version, so the editor that is open keeps its place. False when the report is not live or not editable.
      */

@@ -76,13 +76,17 @@ interface KpiProps {
   loading?: boolean;
   /** Native tooltip on the tile, for a label that needs a qualifier (e.g. "approved entries only"). */
   title?: string;
+  /** Optional small muted line under the value (e.g. "as of 10:30 IST"). Reserves its height only when given. */
+  caption?: string;
+  /** The tile is the active choice (a toggle tile): a ring in the accent colour. Purely visual; the wrapper carries aria-pressed. */
+  selected?: boolean;
   style?: React.CSSProperties;
 }
 
 /** KPI tile — OneHR's `nf-dash-tile`: a 6px accent edge on the left, a diagonal wash toward the
  *  accent, label + accent icon tile on top, the value underneath. The value keeps the accent
  *  colour because in Sync the colour carries meaning (risk/warn/ok), not decoration. */
-export function KpiCard({ icon, label, value, accent = 'var(--txt)', trend, loading = false, title, style: extraStyle }: KpiProps) {
+export function KpiCard({ icon, label, value, accent = 'var(--txt)', trend, loading = false, title, caption, selected = false, style: extraStyle }: KpiProps) {
   const [hov, setHov] = useState(false);
   // A neutral (text-coloured) tile still gets a visible edge — use the brand crimson for it.
   const edge = accent === 'var(--txt)' ? 'var(--brand)' : accent;
@@ -112,9 +116,9 @@ export function KpiCard({ icon, label, value, accent = 'var(--txt)', trend, load
         overflow: 'hidden',
         transform: hov ? 'translateY(-2px)' : 'translateY(0)',
         transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-        boxShadow: hov
+        boxShadow: (hov
           ? `0 10px 22px -10px color-mix(in srgb, ${edge} 65%, transparent)`
-          : `0 6px 18px -10px color-mix(in srgb, ${edge} 55%, transparent)`,
+          : `0 6px 18px -10px color-mix(in srgb, ${edge} 55%, transparent)`) + (selected ? `, 0 0 0 2px ${edge}` : ''),
         cursor: 'default',
         ...extraStyle,
       }}
@@ -162,6 +166,7 @@ export function KpiCard({ icon, label, value, accent = 'var(--txt)', trend, load
           {trend.label}
         </div>
       )}
+      {caption && <div style={{ fontSize: 11, color: 'var(--txt-dim)', lineHeight: 1.3 }}>{caption}</div>}
     </div>
   );
 }
@@ -169,11 +174,19 @@ export function KpiCard({ icon, label, value, accent = 'var(--txt)', trend, load
 /** Accessible click wrapper for a KpiCard (or any tile) that navigates somewhere — hover-lift +
  *  a chevron that brightens on hover, so a tile reads as clickable at a glance instead of only
  *  on hover. Keyboard-activatable (role="button", Enter/Space) to match a real <button>. */
-export function ClickableKpi({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+export function ClickableKpi({ onClick, children, pressed, label }: {
+  onClick: () => void; children: React.ReactNode;
+  /** A toggle tile: exposes aria-pressed. Leave undefined for a plain navigating tile. */
+  pressed?: boolean;
+  /** Accessible name when the tile should be announced by its label rather than all its text. */
+  label?: string;
+}) {
   const [hover, setHover] = useState(false);
   return (
     <div
       onClick={onClick}
+      aria-pressed={pressed}
+      aria-label={label}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       role="button"

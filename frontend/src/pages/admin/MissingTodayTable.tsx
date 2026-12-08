@@ -3,7 +3,7 @@ import { useAdminMissingToday, type AdminReportFilters } from '../../api/adminSt
 import { extractError } from '../../lib/extractError';
 import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
 import { btnPrimary } from '../../lib/uiStyles';
-import { formatAsOf } from './StatusSummaryTiles';
+import { formatAsOf } from '../../lib/formatAsOf';
 
 /**
  * What the "Missing today" tile opens: the projects that owe today's Daily report and have none submitted, approved or sent back. A

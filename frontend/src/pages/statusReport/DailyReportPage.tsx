@@ -10,7 +10,7 @@ import { extractError } from '../../lib/extractError';
 import { useUnsavedChangesGuard } from '../../lib/useUnsavedChangesGuard';
 import { btnNeutral, btnPrimary, btnSecondary, statusPillStyle } from '../../lib/uiStyles';
 import {
-  BOARD_KEY, checkRules, copyReport, createReport, httpStatusOf, downloadReportExcel, readRefusal, submitReport, updateReport, useReport, useReportContext, useStatusReportBoard,
+  BOARD_KEY, checkRules, copyReport, createReport, httpStatusOf, downloadReportExcel, readRefusal, submitReport, updateReport, withdrawReport, useReport, useReportContext, useStatusReportBoard,
   type ReportDto, type RuleIssueDto,
 } from '../../api/statusReport';
 import { parseDate, parseSprint, validate } from '../../lib/statusReport/dailyValidator';
@@ -155,6 +155,7 @@ function ReportEditor({ reportId, report, initial, projects, canClone, carriedNo
   const [forbidden, setForbidden] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
@@ -345,6 +346,22 @@ function ReportEditor({ reportId, report, initial, projects, canClone, carriedNo
     }
   }
 
+  /** Takes a submitted, undecided report back to Draft; the page then reloads it as an editable draft. */
+  async function withdraw() {
+    setWithdrawOpen(false);
+    if (savedId === null) return;
+    setBusy(true);
+    try {
+      await withdrawReport(savedId);
+      void qc.invalidateQueries({ queryKey: ['status-report'] });
+      await onReload('Report withdrawn. It is a draft again: edit it and submit it when it is ready.');
+    } catch (err) {
+      applyError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const title = savedId === null ? 'New daily report' : (report?.title || `Report ${savedId}`);
   const disabled = !canEdit || busy;
   const reviewComment = report?.reviewComment?.trim() ? report.reviewComment : null;
@@ -445,6 +462,9 @@ function ReportEditor({ reportId, report, initial, projects, canClone, carriedNo
 
         {!canEdit && forbidden === null && savedId !== null && (
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {report?.canWithdraw && (
+              <button type="button" className="nf-btn nf-btn--secondary" style={btnSecondary} disabled={busy} onClick={() => setWithdrawOpen(true)}>Withdraw report</button>
+            )}
             <button type="button" className="nf-btn nf-btn--neutral" style={btnNeutral} disabled={downloading} onClick={() => void downloadExcel()}>Download Excel</button>
           </div>
         )}
@@ -454,6 +474,11 @@ function ReportEditor({ reportId, report, initial, projects, canClone, carriedNo
         open={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={() => void submit()}
         title="Submit this report?" confirmLabel="Submit" confirmTone="primary" initialFocus="cancel"
         message="Once submitted, the report is locked while it waits for approval. You can change it again only if it is sent back."
+      />
+      <ConfirmModal
+        open={withdrawOpen} onClose={() => setWithdrawOpen(false)} onConfirm={() => void withdraw()}
+        title="Withdraw this report?" confirmLabel="Withdraw" confirmTone="primary" initialFocus="cancel"
+        message="The report goes back to a draft and leaves the approver's queue. You can edit it and submit it again; the approval starts again from the new submit."
       />
       {leaveDialog}
     </div>

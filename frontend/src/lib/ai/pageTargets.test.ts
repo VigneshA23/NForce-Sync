@@ -19,9 +19,9 @@ const REACHABLE: Array<[string, (typeof ALL_ROLES)[number]]> = [
   ['utilization', 'pm'],
   ['blockers', 'employee'],
   ['blockers', 'pm'],
-  ['approvals', 'employee'],
+  // ['approvals', 'employee'] and ['reports', 'employee'] are not here: /team/approvals and /team/reports are Team Lead pages, built only for someone who leads a project (capability-gated),
+  // so the capability-less employee nav that resolvePageTarget checks does not list it. See the capability-gated test below.
   ['approvals', 'pm'],
-  ['reports', 'employee'],
   ['reports', 'pm'],
   ['user-management', 'admin'],
   ['org-masters', 'admin'],
@@ -49,6 +49,11 @@ describe('resolvePageTarget', () => {
       expect(target, `${pageId} for ${role} should resolve`).not.toBeNull();
       expect(getNavPaths(role).includes(target!.route) || isSharedRoute(target!.route)).toBe(true);
     }
+  });
+
+  it('keeps the Team Lead pages out of the capability-less employee nav (they need leadsProjectIds)', () => {
+    expect(resolvePageTarget('approvals', 'employee')).toBeNull();
+    expect(resolvePageTarget('reports', 'employee')).toBeNull();
   });
 
   it('never resolves a placeholder, unauthorized, or unknown pageId', () => {

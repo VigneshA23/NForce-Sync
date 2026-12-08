@@ -12,8 +12,15 @@ public final class AdminStatusReportDtos {
 
     private AdminStatusReportDtos() {}
 
-    /** The states the page shows. PENDING = SUBMITTED, REJECTED = SENT_BACK. ESCALATED has no source yet (no TL step exists). */
-    public static final List<String> STATES = List.of("PENDING", "ESCALATED", "APPROVED", "REJECTED");
+    /**
+     * The states the page shows. REJECTED = SENT_BACK. A SUBMITTED report is exactly one of PENDING_TL (waiting for the Team Lead),
+     * PENDING_PM (the PM decides it directly: the Team Lead filed it, or it predates the approver column) or ESCALATED (waited past
+     * the limit, now with the PM). PENDING is the filter for all three together; it is never a bucket of its own.
+     */
+    public static final List<String> STATES = List.of("PENDING", "PENDING_TL", "PENDING_PM", "ESCALATED", "APPROVED", "REJECTED");
+
+    /** The mutually exclusive buckets (their sum is every listed report). */
+    public static final List<String> BUCKETS = List.of("PENDING_TL", "PENDING_PM", "ESCALATED", "APPROVED", "REJECTED");
 
     /** {@code periodStart} / {@code periodDate}: the same day for a Daily report; Monday / Friday of the week for a Weekly one. */
     public record Row(long id, long projectId, String projectName, String tlName, String pmName, long pocId, String pocName,
@@ -25,7 +32,7 @@ public final class AdminStatusReportDtos {
     public record Options(List<Option> projects, List<Option> pocs, List<Option> tls, List<Option> pms) {}
 
     /** {@code counts} ignore the state filter itself; {@code ALL} is their sum. */
-    public record ListResponse(String type, List<Row> rows, Map<String, Integer> counts, Options options, boolean escalatedEnabled,
+    public record ListResponse(String type, List<Row> rows, Map<String, Integer> counts, Options options,
                                boolean truncated, int exportLimit) {}
 
     /**
@@ -71,12 +78,11 @@ public final class AdminStatusReportDtos {
 
     /**
      * GET /summary (Daily only). {@code submittedToday} ignores the date range; {@code pending} / {@code approved} / {@code rejected}
-     * are the list's own counts for the same filters; {@code missingToday} is the size of the missing-today list. {@code escalated} and
-     * {@code pendingWithTl} have no source yet (no TL review or escalation step exists) so they are 0; the page shows them only when
-     * {@code escalatedEnabled}.
+     * are the list's own counts for the same filters; {@code missingToday} is the size of the missing-today list. The three pending
+     * counts ({@code pendingWithTl}, {@code pendingWithPm}, {@code escalated}) never overlap; {@code pending} is their sum.
      */
-    public record Summary(Instant asOf, String zone, boolean escalatedEnabled, boolean workingDay, int submittedToday, int pending,
-                          int approved, int rejected, int escalated, int pendingWithTl, int missingToday) {}
+    public record Summary(Instant asOf, String zone, boolean workingDay, int submittedToday, int pending, int pendingWithTl,
+                          int pendingWithPm, int escalated, int approved, int rejected, int missingToday) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ExportRequest(String type, String format, String scope, List<Long> reportIds, Filters filters) {}

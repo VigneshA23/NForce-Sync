@@ -45,11 +45,11 @@ class AdminStatusSummaryServiceTest {
     @BeforeEach
     void setUp() {
         w = new StatusReportWorld();
-        svc = build(false);
+        svc = build();
     }
 
-    private AdminStatusSummaryService build(boolean escalated) {
-        return new AdminStatusSummaryService(repo, w.store, w.projects, w.users, w.holidays, new ReportingWindow(""), w.validity, w.clock, escalated);
+    private AdminStatusSummaryService build() {
+        return new AdminStatusSummaryService(repo, w.store, w.projects, w.users, w.holidays, new ReportingWindow(""), w.validity, w.clock);
     }
 
     private static MissingProject cand(Project p, AppUser poc) {
@@ -67,7 +67,7 @@ class AdminStatusSummaryServiceTest {
     @Test
     void eachTileIsBuiltFromTheRightQueryAndTheSameFiltersAsTheList() {
         when(repo.countSubmittedToday(any(), any())).thenReturn(4);
-        when(repo.counts(any(), any())).thenReturn(Map.of("PENDING", 2, "ESCALATED", 0, "APPROVED", 3, "REJECTED", 1));
+        when(repo.counts(any(), any())).thenReturn(Map.of("PENDING_TL", 1, "PENDING_PM", 1, "ESCALATED", 0, "APPROVED", 3, "REJECTED", 1));
         when(repo.missingCandidates(any())).thenReturn(List.of());
         filed();
 
@@ -79,12 +79,12 @@ class AdminStatusSummaryServiceTest {
         assertEquals(3, s.approved());
         assertEquals(1, s.rejected());
         assertEquals(0, s.escalated());
-        assertEquals(0, s.pendingWithTl());
+        assertEquals(1, s.pendingWithTl());
+        assertEquals(1, s.pendingWithPm());
         assertEquals(0, s.missingToday());
         assertTrue(s.workingDay());
         assertEquals("Asia/Kolkata", s.zone());
         assertEquals(w.clock.instant(), s.asOf());
-        assertFalse(s.escalatedEnabled());
 
         // Pending / Approved / Rejected: the list's own grouped counts with the SAME filters and the date range, no "submitted today"
         ArgumentCaptor<Filters> counted = ArgumentCaptor.forClass(Filters.class);
@@ -114,15 +114,26 @@ class AdminStatusSummaryServiceTest {
     }
 
     @Test
-    void theTlAndEscalatedTilesHaveNoSourceSoTheyAreZeroAndOnlyTheFlagShowsThem() {
-        when(repo.counts(any(), any())).thenReturn(Map.of("PENDING", 5, "ESCALATED", 0, "APPROVED", 0, "REJECTED", 0));
+    void thePendingTilesNeverOverlapAndPendingIsTheirSum() {
+        when(repo.counts(any(), any())).thenReturn(Map.of("PENDING_TL", 4, "PENDING_PM", 3, "ESCALATED", 2, "APPROVED", 7, "REJECTED", 1));
         when(repo.missingCandidates(any())).thenReturn(List.of());
         filed();
-        assertFalse(svc.summary("daily", null).escalatedEnabled());
-        Summary on = build(true).summary("daily", null);
-        assertTrue(on.escalatedEnabled());
-        assertEquals(0, on.escalated());
-        assertEquals(0, on.pendingWithTl());
+        Summary s = svc.summary("daily", null);
+        assertEquals(4, s.pendingWithTl());
+        assertEquals(3, s.pendingWithPm());
+        assertEquals(2, s.escalated());
+        assertEquals(9, s.pending());                   // with the TL + with the PM + escalated: each submitted report counted once
+        assertEquals(7, s.approved());
+        assertEquals(1, s.rejected());
+    }
+
+    @Test
+    void anEmptyCountsMapGivesZeroesNotAFailure() {
+        when(repo.counts(any(), any())).thenReturn(Map.of());
+        when(repo.missingCandidates(any())).thenReturn(List.of());
+        filed();
+        Summary s = svc.summary("daily", null);
+        assertEquals(0, s.pending() + s.pendingWithTl() + s.pendingWithPm() + s.escalated() + s.approved() + s.rejected());
     }
 
     @Test
@@ -205,14 +216,14 @@ class AdminStatusSummaryServiceTest {
         filed();
         // Saturday 28 Nov 2026
         w.at(Instant.parse("2026-11-28T05:00:00Z"));
-        MissingToday weekend = new AdminStatusSummaryService(repo, w.store, w.projects, w.users, w.holidays, new ReportingWindow(""), w.validity, w.clock, false)
+        MissingToday weekend = new AdminStatusSummaryService(repo, w.store, w.projects, w.users, w.holidays, new ReportingWindow(""), w.validity, w.clock)
                 .missingToday("daily", null);
         assertFalse(weekend.workingDay());
         assertTrue(weekend.projects().isEmpty());
         // a company holiday on Thursday 26 Nov
         w.at(StatusReportWorld.TEN_THIRTY_IST_26_NOV);
         w.holidayDates.add(LocalDate.of(2026, 11, 26));
-        MissingToday holiday = build(false).missingToday("daily", null);
+        MissingToday holiday = build().missingToday("daily", null);
         assertFalse(holiday.workingDay());
         assertTrue(holiday.projects().isEmpty());
         verify(repo, never()).missingCandidates(any());     // not even asked: nothing is owed on a non-working day

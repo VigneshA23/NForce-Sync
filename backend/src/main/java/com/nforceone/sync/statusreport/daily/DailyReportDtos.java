@@ -34,7 +34,7 @@ public final class DailyReportDtos {
     public record Report(long id, long projectId, String projectName, long ownerId, String ownerName, boolean ownedByMe, String state,
                          String title, int version, boolean superseded, boolean editable, String readOnlyReason, DailyReportBody body,
                          String reviewComment, Instant submittedAt, Instant decidedAt, String decidedByName, String businessZone, Instant updatedAt,
-                         String stage, String approverName) {}
+                         String stage, String approverName, boolean canWithdraw) {}
 
     /** A row of the reviewers' queue. {@code canDecide} is false for a Team Lead (read-only), for the owner and for anyone not allowed to decide. */
     public record ReviewRow(long id, long projectId, String projectName, long ownerId, String ownerName, String state, LocalDate periodDate,

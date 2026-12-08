@@ -10,8 +10,11 @@ import { toExportError } from '../lib/exportError';
  */
 
 export type AdminReportType = 'daily' | 'weekly';
-/** The page's state names (the server maps PENDING = submitted, REJECTED = sent back). */
-export type AdminReportState = 'PENDING' | 'ESCALATED' | 'APPROVED' | 'REJECTED';
+/**
+ * The page's state names. REJECTED = sent back. A submitted report is exactly one of PENDING_TL (waiting for the Team Lead), PENDING_PM (the PM
+ * decides it directly) or ESCALATED (waited past the limit, now with the PM); PENDING is the filter for those three together (a row never has it).
+ */
+export type AdminReportState = 'PENDING' | 'PENDING_TL' | 'PENDING_PM' | 'ESCALATED' | 'APPROVED' | 'REJECTED';
 
 export interface AdminReportRow {
   id: number;
@@ -37,11 +40,9 @@ export interface AdminOption { id: number; name: string }
 export interface AdminReportList {
   type: AdminReportType;
   rows: AdminReportRow[];
-  /** Per state for the current filters, ignoring the state filter itself; ALL is their sum. */
+  /** Per state for the current filters, ignoring the state filter itself; PENDING is the three pending buckets, ALL the sum of every bucket. */
   counts: Partial<Record<AdminReportState | 'ALL', number>>;
   options: { projects: AdminOption[]; pocs: AdminOption[]; tls: AdminOption[]; pms: AdminOption[] };
-  /** Off until a Team Lead step exists: the Escalated state is then neither shown nor selectable. */
-  escalatedEnabled: boolean;
   /** The list hit the server's row ceiling and was cut off. */
   truncated: boolean;
   /** The most reports one download may hold. */
@@ -117,16 +118,16 @@ export async function exportAdminReports(
 export interface AdminSummary {
   asOf: string;
   zone: string;
-  /** Escalated / Pending-with-TL tiles show only when this is true (no TL or escalation flow exists, so both are 0). */
-  escalatedEnabled: boolean;
   /** False on a weekend or a company holiday: nothing is owed, so Missing today is 0. */
   workingDay: boolean;
   submittedToday: number;
+  /** The three pending counts together. */
   pending: number;
+  pendingWithTl: number;
+  pendingWithPm: number;
+  escalated: number;
   approved: number;
   rejected: number;
-  escalated: number;
-  pendingWithTl: number;
   missingToday: number;
 }
 

@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The HTTP shapes: 403 / 409 / 422 bodies, and that there is no withdraw route. The service is a mock; its rules are tested elsewhere. */
+/** The HTTP shapes: 403 / 409 / 422 bodies and the withdraw route. The service is a mock; its rules are tested elsewhere. */
 class StatusReportControllerTest {
 
     StatusReportService service = mock(StatusReportService.class);
@@ -104,9 +104,16 @@ class StatusReportControllerTest {
     }
 
     @Test
-    void thereIsNoWithdrawRoute() throws Exception {
-        // a plain MockMvc (no catch-all advice) so an unmapped path shows as the 404 it is
-        MockMvc plain = MockMvcBuilders.standaloneSetup(new StatusReportController(service)).build();
-        plain.perform(post("/api/status-reports/12/withdraw")).andExpect(status().isNotFound());
+    void withdrawPassesTheCallerAndIdAndAnswersOk() throws Exception {
+        mvc.perform(post("/api/status-reports/12/withdraw")).andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true));
+        verify(service).withdraw("a@example.test", 12L);
+    }
+
+    @Test
+    void aWithdrawOfADecidedReportIs409WithItsReasonAndANonPocIs403() throws Exception {
+        org.mockito.Mockito.doThrow(StatusReportRejection.conflict("BAD_STATE", "This report is approved and cannot be withdrawn.")).when(service).withdraw(any(), anyLong());
+        mvc.perform(post("/api/status-reports/9/withdraw")).andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("BAD_STATE"));
+        org.mockito.Mockito.doThrow(new org.springframework.web.server.ResponseStatusException(HttpStatus.FORBIDDEN, "no")).when(service).withdraw(any(), org.mockito.ArgumentMatchers.eq(10L));
+        mvc.perform(post("/api/status-reports/10/withdraw")).andExpect(status().isForbidden());
     }
 }

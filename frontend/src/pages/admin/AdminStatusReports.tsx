@@ -22,8 +22,12 @@ import {
 
 const TABS: { type: AdminReportType; label: string }[] = [{ type: 'daily', label: 'Daily' }, { type: 'weekly', label: 'Weekly' }];
 
-const STATE_LABEL: Record<AdminReportState, string> = { PENDING: 'Pending', ESCALATED: 'Escalated', APPROVED: 'Approved', REJECTED: 'Rejected' };
-const STATE_COLOR: Record<AdminReportState, string> = { PENDING: 'var(--warn)', ESCALATED: 'var(--info)', APPROVED: 'var(--ok)', REJECTED: 'var(--risk)' };
+const STATE_LABEL: Record<AdminReportState, string> = {
+  PENDING: 'Pending', PENDING_TL: 'Pending with TL', PENDING_PM: 'Pending with PM', ESCALATED: 'Escalated to PM', APPROVED: 'Approved', REJECTED: 'Rejected',
+};
+const STATE_COLOR: Record<AdminReportState, string> = {
+  PENDING: 'var(--warn)', PENDING_TL: 'var(--warn)', PENDING_PM: 'var(--warn)', ESCALATED: '#9B6DFF', APPROVED: 'var(--ok)', REJECTED: 'var(--risk)',
+};
 
 /** yyyy-MM-dd to dd-MM-yyyy, as the exports print it. */
 function formatDay(d: string | null): string {
@@ -123,7 +127,7 @@ export default function AdminStatusReports() {
   const allTicked = rows.length > 0 && rows.every(r => selected.has(r.id));
   const toggleAll = () => setTicked(allTicked ? new Set() : new Set(rows.map(r => r.id)));
 
-  const states: (AdminReportState | '')[] = ['', 'PENDING', ...(data?.escalatedEnabled ? ['ESCALATED' as const] : []), 'APPROVED', 'REJECTED'];
+  const states: (AdminReportState | '')[] = ['', 'PENDING', 'PENDING_TL', 'PENDING_PM', 'ESCALATED', 'APPROVED', 'REJECTED'];
   const count = (s: AdminReportState | '') => data?.counts[s === '' ? 'ALL' : s] ?? 0;
   const filtersActive = JSON.stringify({ ...filters, state: '' }) !== JSON.stringify(EMPTY_ADMIN_FILTERS);
   const missingView = type === 'daily' && missingOpen;

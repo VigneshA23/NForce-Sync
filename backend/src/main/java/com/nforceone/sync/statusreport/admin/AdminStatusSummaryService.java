@@ -15,7 +15,6 @@ import com.nforceone.sync.statusreport.admin.AdminStatusReportDtos.Summary;
 import com.nforceone.sync.statusreport.daily.DailyReportCalendar;
 import com.nforceone.sync.statusreport.daily.ReportingWindow;
 import com.nforceone.sync.statusreport.daily.StatusReportStore;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,8 +43,9 @@ import java.util.stream.Collectors;
  *       missing; a sent-back report does not (a report exists). Ignores the date range; honours project, POC, Team Lead and PM, not
  *       text search.</li>
  * </ul>
- * "Pending with TL" and "Escalated to PM" have no source yet (no TL review or escalation flow), so they are always 0 and the page only
- * shows them when {@code app.status-reports.escalated-enabled} is on.
+ * <b>Pending with TL / Pending with PM / Escalated to PM</b> split the submitted reports by who must decide them now
+ * ({@code AdminStatusReportRepository.BUCKET}: V123's {@code approver_id} and {@code escalated_at}); they never overlap and add up to
+ * {@code pending}.
  */
 @Service
 public class AdminStatusSummaryService {
@@ -58,11 +58,10 @@ public class AdminStatusSummaryService {
     private final ReportingWindow window;
     private final PocValidity validity;
     private final BusinessClock clock;
-    private final boolean escalatedEnabled;
 
     public AdminStatusSummaryService(AdminStatusReportRepository repository, StatusReportStore store, ProjectRepository projects,
                                      AppUserRepository users, HolidayRepository holidays, ReportingWindow window, PocValidity validity,
-                                     BusinessClock clock, @Value("${app.status-reports.escalated-enabled:false}") boolean escalatedEnabled) {
+                                     BusinessClock clock) {
         this.repository = repository;
         this.store = store;
         this.projects = projects;
@@ -71,7 +70,6 @@ public class AdminStatusSummaryService {
         this.window = window;
         this.validity = validity;
         this.clock = clock;
-        this.escalatedEnabled = escalatedEnabled;
     }
 
     @Transactional(readOnly = true)
@@ -84,9 +82,11 @@ public class AdminStatusSummaryService {
         int submittedToday = repository.countSubmittedToday("DAILY", f.forSubmittedToday(today));
         Map<String, Integer> counts = repository.counts("DAILY", f);
         MissingToday missing = missing(f);
-        return new Summary(clock.instant(), clock.zone().getId(), escalatedEnabled, missing.workingDay(), submittedToday,
-                counts.getOrDefault("PENDING", 0), counts.getOrDefault("APPROVED", 0), counts.getOrDefault("REJECTED", 0),
-                counts.getOrDefault("ESCALATED", 0), 0, missing.projects().size());
+        int withTl = counts.getOrDefault("PENDING_TL", 0);
+        int withPm = counts.getOrDefault("PENDING_PM", 0);
+        int escalated = counts.getOrDefault("ESCALATED", 0);
+        return new Summary(clock.instant(), clock.zone().getId(), missing.workingDay(), submittedToday, withTl + withPm + escalated,
+                withTl, withPm, escalated, counts.getOrDefault("APPROVED", 0), counts.getOrDefault("REJECTED", 0), missing.projects().size());
     }
 
     @Transactional(readOnly = true)

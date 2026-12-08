@@ -1,9 +1,14 @@
+import {
+  AlertTriangle, CalendarClock, CheckCircle2, CircleSlash, ShieldAlert, UserCog, Users,
+} from 'lucide-react';
+import { ClickableKpi, KpiCard } from '../../components/KpiCard';
 import { useAdminSummary, type AdminReportFilters, type AdminReportState, type AdminSummary } from '../../api/adminStatusReports';
 import { extractError } from '../../lib/extractError';
+import { formatAsOf } from '../../lib/formatAsOf';
 import { btnPrimary } from '../../lib/uiStyles';
 
-/** The tiles the page can open: the other states are chosen with the existing chips. */
-export type TileState = Extract<AdminReportState, 'PENDING' | 'APPROVED' | 'REJECTED' | 'ESCALATED'>;
+/** The tiles that open a state of the list below (Submitted today and Missing today are their own views). */
+export type TileState = Extract<AdminReportState, 'PENDING_TL' | 'PENDING_PM' | 'ESCALATED' | 'APPROVED' | 'REJECTED'>;
 
 interface Props {
   filters: AdminReportFilters;
@@ -14,45 +19,22 @@ interface Props {
   onMissing: () => void;
 }
 
-/** One tile is this tall whether it is loading, loaded or failed, so nothing below it jumps. */
-const TILE_HEIGHT = 92;
+/** The Audit Log's tile palette (pages/admin/AuditLog.tsx), so the two pages read as one family. */
+const ACCENT = { info: '#4C8DD6', ok: '#2FB67C', warn: '#E0A93B', risk: '#E4373D', purple: '#9B6DFF' };
 
+/** Seven tiles across on a wide screen, wrapping on a narrow one (the Audit Log strip is a fixed seven). */
 const GRID: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 };
 
-/** "10:30 IST" for the business zone, else the zone's own name; the server's instant is shown in the server's zone, never the browser's. */
-export function formatAsOf(asOf: string, zone: string): string {
-  const t = new Date(asOf);
-  if (Number.isNaN(t.getTime())) return '';
-  const time = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(t);
-  return `${time} ${zone === 'Asia/Kolkata' ? 'IST' : zone}`;
-}
+const SKELETON_HEIGHT = 92;
 
-function tileStyle(pressed: boolean, accent: string): React.CSSProperties {
-  return {
-    display: 'flex', flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-start', gap: 4,
-    height: TILE_HEIGHT, padding: '10px 14px', textAlign: 'left', cursor: 'pointer', borderRadius: 10,
-    border: `1px solid ${pressed ? 'var(--brand-bright)' : 'var(--line2)'}`, borderLeft: `4px solid ${accent}`,
-    background: pressed ? 'color-mix(in srgb, var(--brand) 10%, var(--panel))' : 'var(--raised)', color: 'var(--txt)',
-  };
-}
-
-function Tile({ label, count, caption, pressed, accent, onClick }: {
-  label: string; count: number; caption?: string; pressed: boolean; accent: string; onClick: () => void;
-}) {
-  return (
-    <button type="button" className="nf-tile" aria-pressed={pressed} style={tileStyle(pressed, accent)} onClick={onClick}>
-      <span style={{ fontSize: 12, fontWeight: 600, color: pressed ? 'var(--brand-bright)' : 'var(--txt-mut)' }}>{label}</span>
-      <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>{count}</span>
-      <span style={{ fontSize: 11, color: 'var(--txt-mut)', minHeight: 14 }}>{caption ?? ''}</span>
-    </button>
-  );
-}
+const ICON = 17;
 
 /**
- * The Daily "Status summary": read-only counts above the filters. Each tile is a toggle button (aria-pressed): the first four open
- * the list below filtered to exactly the set they count; Missing today opens a small table of the projects that owe a report (a missing
- * report has no row). The counts come from the server for the same filters as the list, so a tile's number is the list's row count.
- * Pending with TL and Escalated to PM exist only behind the Escalated flag (no TL or escalation flow yet: they are 0 and open an empty list).
+ * The Daily "Status summary": read-only counts above the filters, drawn with the same KpiCard as the Audit Log (coloured left edge,
+ * diagonal wash, accent icon, bold figure). Each tile is a toggle (aria-pressed): the first six open the list below filtered to exactly
+ * the set they count; Missing today opens a small table of the projects that owe a report (a missing report has no row). The counts come
+ * from the server for the same filters as the list, so a tile's number is the list's row count. The three pending tiles never overlap:
+ * a submitted report is with the Team Lead, with the PM directly (the Team Lead filed it), or escalated to the PM.
  */
 export function StatusSummaryTiles({ filters, missingOpen, onSubmittedToday, onState, onMissing }: Props) {
   const q = useAdminSummary(filters, true);
@@ -61,7 +43,10 @@ export function StatusSummaryTiles({ filters, missingOpen, onSubmittedToday, onS
   if (!s && q.isError) {
     return (
       <div role="alert" aria-label="Status summary" style={{ ...GRID, gridTemplateColumns: '1fr' }}>
-        <div style={{ ...tileStyle(false, 'var(--risk)'), cursor: 'default', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '10px 14px', borderRadius: 16,
+          border: '1px solid var(--line)', borderLeft: `6px solid ${ACCENT.risk}`, background: 'var(--panel)', color: 'var(--txt)',
+        }}>
           <span style={{ fontSize: 13 }}>Couldn&apos;t load the status summary. {extractError(q.error)}</span>
           <button type="button" className="nf-btn nf-btn--primary" style={btnPrimary} onClick={() => void q.refetch()}>Retry</button>
         </div>
@@ -71,7 +56,7 @@ export function StatusSummaryTiles({ filters, missingOpen, onSubmittedToday, onS
   if (!s) {
     return (
       <div role="status" aria-label="Loading status summary" style={GRID}>
-        {[0, 1, 2, 3, 4].map(i => <div key={i} className="nf-skeleton" style={{ height: TILE_HEIGHT, borderRadius: 10 }} />)}
+        {[0, 1, 2, 3, 4, 5, 6].map(i => <div key={i} className="nf-skeleton" style={{ height: SKELETON_HEIGHT, borderRadius: 16 }} />)}
       </div>
     );
   }
@@ -79,21 +64,28 @@ export function StatusSummaryTiles({ filters, missingOpen, onSubmittedToday, onS
   const asOf = formatAsOf(s.asOf, s.zone);
   const stateOn = (st: TileState) => !missingOpen && !filters.submittedToday && filters.state === st;
   const missingCaption = s.workingDay ? `as of ${asOf}` : `Not a working day · as of ${asOf}`;
+  const icon = (I: React.ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' }>) => <I size={ICON} aria-hidden="true" />;
+
+  const stateTile = (st: TileState, label: string, value: number, accent: string, ic: React.ReactNode, caption?: string) => (
+    <ClickableKpi key={st} pressed={stateOn(st)} onClick={() => onState(st)}>
+      <KpiCard icon={ic} label={label} value={value} accent={accent} caption={caption} selected={stateOn(st)} />
+    </ClickableKpi>
+  );
 
   return (
     <div role="group" aria-label="Status summary" style={GRID}>
-      <Tile label="Submitted today" count={s.submittedToday} caption="reports submitted today" accent="var(--info)"
-        pressed={!missingOpen && filters.submittedToday} onClick={onSubmittedToday} />
-      <Tile label="Pending" count={s.pending} caption="awaiting PM" accent="var(--warn)" pressed={stateOn('PENDING')} onClick={() => onState('PENDING')} />
-      {s.escalatedEnabled && (
-        <>
-          <Tile label="Pending with TL" count={s.pendingWithTl} accent="var(--info)" pressed={stateOn('ESCALATED')} onClick={() => onState('ESCALATED')} />
-          <Tile label="Escalated to PM" count={s.escalated} accent="var(--info)" pressed={stateOn('ESCALATED')} onClick={() => onState('ESCALATED')} />
-        </>
-      )}
-      <Tile label="Approved" count={s.approved} accent="var(--ok)" pressed={stateOn('APPROVED')} onClick={() => onState('APPROVED')} />
-      <Tile label="Rejected" count={s.rejected} caption="sent back" accent="var(--risk)" pressed={stateOn('REJECTED')} onClick={() => onState('REJECTED')} />
-      <Tile label="Missing today" count={s.missingToday} caption={missingCaption} accent="var(--risk)" pressed={missingOpen} onClick={onMissing} />
+      <ClickableKpi pressed={!missingOpen && filters.submittedToday} onClick={onSubmittedToday}>
+        <KpiCard icon={icon(CalendarClock)} label="Submitted today" value={s.submittedToday} accent={ACCENT.info} caption="reports submitted today"
+          selected={!missingOpen && filters.submittedToday} />
+      </ClickableKpi>
+      {stateTile('PENDING_TL', 'Pending with TL', s.pendingWithTl, ACCENT.warn, icon(Users), 'awaiting Team Lead')}
+      {stateTile('PENDING_PM', 'Pending with PM', s.pendingWithPm, ACCENT.warn, icon(UserCog), 'awaiting PM')}
+      {stateTile('ESCALATED', 'Escalated to PM', s.escalated, ACCENT.purple, icon(ShieldAlert), 'waited past the limit')}
+      {stateTile('APPROVED', 'Approved', s.approved, ACCENT.ok, icon(CheckCircle2))}
+      {stateTile('REJECTED', 'Rejected', s.rejected, ACCENT.risk, icon(CircleSlash), 'sent back')}
+      <ClickableKpi pressed={missingOpen} onClick={onMissing}>
+        <KpiCard icon={icon(AlertTriangle)} label="Missing today" value={s.missingToday} accent={ACCENT.risk} caption={missingCaption} selected={missingOpen} />
+      </ClickableKpi>
     </div>
   );
 }

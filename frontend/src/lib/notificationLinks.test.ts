@@ -92,10 +92,10 @@ describe('canOpenNotificationLink', () => {
   // settings page, which a PM could not open from the notification without this fourth entry.
   // CHANGED on purpose (Status Report, Phase 2): the list was exactly four types; a PM reviewer must reach the report that awaits
   // approval, and a PM who is also a project's POC must reach a report that was approved or sent back. Now exactly seven.
-  it('the PM allow-list is exactly those ten types and no other POC type sneaks in', () => {
-    expect([...PM_OPENABLE_LINK_TYPES].sort()).toEqual(['PROJECT_PM_ASSIGNED', 'STATUS_REPORT_APPROVED', 'STATUS_REPORT_DAILY_MISSING', 'STATUS_REPORT_ESCALATED',
+  it('the PM allow-list is exactly those twelve types and no other POC type sneaks in', () => {
+    expect([...PM_OPENABLE_LINK_TYPES].sort()).toEqual(['PROJECT_PM_ASSIGNED', 'STATUS_REPORT_APPROVED', 'STATUS_REPORT_DAILY_MISSING', 'STATUS_REPORT_ESCALATED', 'STATUS_REPORT_MISSING_REMINDER',
       'STATUS_REPORT_POC_AUTO_CLEARED', 'STATUS_REPORT_POC_NUDGE', 'STATUS_REPORT_POC_REMOVED', 'STATUS_REPORT_RESUBMITTED', 'STATUS_REPORT_SENT_BACK',
-      'STATUS_REPORT_SUBMITTED']);
+      'STATUS_REPORT_SUBMITTED', 'STATUS_REPORT_WITHDRAWN']);
     expect(canOpenNotificationLink('pm', 'STATUS_REPORT_POC_ASSIGNED')).toBe(false);   // "you are the POC": informational for a PM
   });
 

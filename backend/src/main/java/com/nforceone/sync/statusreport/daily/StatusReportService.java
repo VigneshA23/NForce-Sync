@@ -311,6 +311,34 @@ public class StatusReportService {
                 r.ownerId(), r.ownerName(), r.title(), null, approver.getId()).withSubmission(submission));
     }
 
+    /**
+     * The POC takes back a submitted report that nobody has decided yet: SUBMITTED -> DRAFT, so it can be edited and submitted again.
+     * Only the project's current filing POC may (403 otherwise); an approved or sent-back report cannot be withdrawn (409). The
+     * submit time, approver and any escalation are cleared. Recorded as a WITHDRAW event and the approver is told after the commit.
+     */
+    public void withdraw(String email, long id) {
+        store.requireSchema();
+        AppUser user = actor(email);
+        StoredReport r = load(id);
+        Project project = ownFilingProject(user, r);
+        requireWithdrawable(r);
+        String approverName = r.approverId() == null ? null : nameOf(r.approverId());
+        if (!store.markWithdrawn(id, r.version())) {
+            throw StatusReportRejection.conflict("ALREADY_DECIDED", "This report was decided or changed just now, so it can no longer be withdrawn. Reload it.");
+        }
+        store.addEvent(project.getId(), id, user.getId(), "WITHDRAW", null, r.title() + (approverName == null ? "" : " (was with " + approverName + ")"));
+        events.publishEvent(new StatusReportNotice(StatusReportNotice.Kind.WITHDRAWN, id, project.getId(), user.getId(), user.getFullName(),
+                r.ownerId(), r.ownerName(), r.title(), null, r.approverId()));
+    }
+
+    private static void requireWithdrawable(StoredReport r) {
+        if (r.superseded()) throw StatusReportRejection.conflict("SUPERSEDED", "This report was replaced by a newer report for the same day and is read-only.");
+        if (!"SUBMITTED".equals(r.state())) {
+            throw StatusReportRejection.conflict("BAD_STATE", "APPROVED".equals(r.state()) ? "This report is approved and cannot be withdrawn."
+                    : "SENT_BACK".equals(r.state()) ? "This report was sent back, so you can edit it and submit it again." : "Only a submitted report can be withdrawn.");
+        }
+    }
+
     /* --------------------------------------------------------------------------------------------- helpers */
 
     private AppUser actor(String email) {
@@ -457,9 +485,10 @@ public class StatusReportService {
         else if (!"DRAFT".equals(r.state()) && !"SENT_BACK".equals(r.state())) reason = "LOCKED";
         else if (!poc) reason = "NOT_POC";   // the project's current POC may edit it, whoever started it
         String approver = "SUBMITTED".equals(r.state()) && r.approverId() != null ? nameOf(r.approverId()) : null;
+        boolean canWithdraw = poc && !r.superseded() && "SUBMITTED".equals(r.state());   // the project's current POC, while nobody has decided it
         return new Report(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), mine, r.state(), r.title(), r.version(),
                 r.superseded(), reason == null, reason, r.body(), r.reviewComment(), r.submittedAt(), r.decidedAt(), decidedByName(r), clock.zone().getId(), r.updatedAt(),
-                stage(r.state(), r.escalatedAt() != null, isPm(project, r.approverId())), approver);
+                stage(r.state(), r.escalatedAt() != null, isPm(project, r.approverId())), approver, canWithdraw);
     }
 
     /**

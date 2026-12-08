@@ -24,21 +24,24 @@ const respond = (v: unknown) => (v instanceof Error ? Promise.reject(v) : Promis
 
 const row = (id: number, over: Partial<AdminReportRow> = {}): AdminReportRow => ({
   id, projectId: 91, projectName: 'Alpha Platform', tlName: 'Tara Lead', pmName: 'Pat Manager', pocId: 7, pocName: 'Olu Poc',
-  periodStart: '2026-11-24', periodDate: '2026-11-24', state: 'PENDING', decidedByName: null, decidedByRole: null, decidedAt: null, rejectionComment: null, ...over,
+  periodStart: '2026-11-24', periodDate: '2026-11-24', state: 'PENDING_TL', decidedByName: null, decidedByRole: null, decidedAt: null, rejectionComment: null, ...over,
 });
 
 const list = (type: 'daily' | 'weekly', rows: AdminReportRow[], over: Partial<AdminReportList> = {}): AdminReportList => ({
-  type, rows, counts: { PENDING: rows.filter(r => r.state === 'PENDING').length, ESCALATED: 0, APPROVED: rows.filter(r => r.state === 'APPROVED').length,
+  type, rows, counts: {
+    PENDING: rows.filter(r => ['PENDING_TL', 'PENDING_PM', 'ESCALATED'].includes(r.state)).length,
+    PENDING_TL: rows.filter(r => r.state === 'PENDING_TL').length, PENDING_PM: rows.filter(r => r.state === 'PENDING_PM').length,
+    ESCALATED: rows.filter(r => r.state === 'ESCALATED').length, APPROVED: rows.filter(r => r.state === 'APPROVED').length,
     REJECTED: rows.filter(r => r.state === 'REJECTED').length, ALL: rows.length },
   options: { projects: [{ id: 91, name: 'Alpha Platform' }], pocs: [{ id: 7, name: 'Olu Poc' }], tls: [{ id: 5, name: 'Tara Lead' }], pms: [{ id: 3, name: 'Pat Manager' }] },
-  escalatedEnabled: false, truncated: false, exportLimit: 500, ...over,
+  truncated: false, exportLimit: 500, ...over,
 });
 
 let answers: { daily: AdminReportList | Error; weekly: AdminReportList | Error };
 
 const summaryOf = (over: Partial<AdminSummary> = {}): AdminSummary => ({
-  asOf: '2026-11-26T05:00:00Z', zone: 'Asia/Kolkata', escalatedEnabled: false, workingDay: true,
-  submittedToday: 2, pending: 1, approved: 1, rejected: 1, escalated: 0, pendingWithTl: 0, missingToday: 2, ...over,
+  asOf: '2026-11-26T05:00:00Z', zone: 'Asia/Kolkata', workingDay: true,
+  submittedToday: 2, pending: 1, pendingWithTl: 1, pendingWithPm: 0, escalated: 0, approved: 1, rejected: 1, missingToday: 2, ...over,
 });
 const missingOf = (over: Partial<AdminMissingToday> = {}): AdminMissingToday => ({
   asOf: '2026-11-26T05:00:00Z', zone: 'Asia/Kolkata', workingDay: true,
@@ -78,7 +81,7 @@ afterEach(cleanup);
 const lastParams = () => (get.mock.calls.filter(c => c[0] === '/admin/status-reports').at(-1)?.[1] as { params: Record<string, unknown> }).params;
 
 describe('the Daily tab', () => {
-  it('asks the server for daily reports and shows the rows, the state counts and no Escalated chip while the flag is off', async () => {
+  it('asks the server for daily reports and shows the rows and the state counts, including the three pending sub-states', async () => {
     renderPage();
     expect(await screen.findByText('Add ticket numbers')).toBeTruthy();
     expect(lastParams()).toEqual({ type: 'daily' });
@@ -87,15 +90,20 @@ describe('the Daily tab', () => {
     expect(states.getByRole('button', { name: /^All\s*3$/ })).toBeTruthy();
     expect(states.getByRole('button', { name: /^Pending\s*1$/ })).toBeTruthy();
     expect(states.getByRole('button', { name: /^Rejected\s*1$/ })).toBeTruthy();
-    expect(states.queryByRole('button', { name: /Escalated/ })).toBeNull();
+    expect(states.getByRole('button', { name: /^Pending with TL\s*1$/ })).toBeTruthy();
+    expect(states.getByRole('button', { name: /^Pending with PM\s*0$/ })).toBeTruthy();
+    expect(states.getByRole('button', { name: /^Escalated to PM\s*0$/ })).toBeTruthy();
     expect(screen.getByText('24-11-2026')).toBeTruthy();
     expect(screen.getByText('25-11-2026 10:00 AM IST')).toBeTruthy();
   });
 
-  it('shows the Escalated chip only when the server says the step exists', async () => {
-    answers.daily = list('daily', [row(1)], { escalatedEnabled: true });
+  it('shows a report waiting for the Team Lead as "Pending with TL" and sends a sub-state chip to the server', async () => {
+    answers.daily = list('daily', [row(1), row(2, { state: 'ESCALATED' })]);
     renderPage();
-    expect(await screen.findByRole('button', { name: /^Escalated/ })).toBeTruthy();
+    const chips = within(await screen.findByRole('group', { name: 'State' }));
+    await waitFor(() => expect(chips.getByRole('button', { name: /^Pending\s*2$/ })).toBeTruthy());       // the three sub-states together
+    fireEvent.click(chips.getByRole('button', { name: /^Escalated to PM/ }));
+    await waitFor(() => expect(lastParams()).toMatchObject({ type: 'daily', state: 'ESCALATED' }));
   });
 
   it('sends the chosen state and project to the server', async () => {

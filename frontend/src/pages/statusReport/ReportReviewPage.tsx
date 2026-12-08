@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ClipboardCheck, Search } from 'lucide-react';
 import { ConfirmModal } from '../../components/ConfirmModal';
@@ -7,8 +7,8 @@ import { EmptyState } from '../../components/EmptyState';
 import { PageHeader } from '../../components/PageHeader';
 import { NotAuthorized } from '../NotAuthorized';
 import { extractError } from '../../lib/extractError';
-import { btnPrimary, btnSecondary, chipStyle, fieldStyle, selectStyle, statusPillStyle, tabCountStyle, textareaStyle } from '../../lib/uiStyles';
-import { MAX_REPORT_SEARCH_LENGTH, httpStatusOf, readRefusal, useReport, type ReportDto } from '../../api/statusReport';
+import { btnNeutral, btnPrimary, btnSecondary, chipStyle, fieldStyle, selectStyle, statusPillStyle, tabCountStyle, textareaStyle } from '../../lib/uiStyles';
+import { MAX_REPORT_SEARCH_LENGTH, downloadReportExcel, httpStatusOf, readRefusal, useReport, type ReportDto } from '../../api/statusReport';
 import {
   MAX_SEND_BACK_COMMENT, REVIEW_QUEUE_LIMIT, approveReport, sendBackReport, useReviewQueue, type ReviewRowDto, type ReviewState,
 } from '../../api/statusReportReview';
@@ -39,7 +39,34 @@ const noticeStyle = (color: string): React.CSSProperties => ({
  * report that is open. The server decides who may see and who may decide (a 403 shows not-authorized, a Team Lead gets no buttons).
  * /report-review?report=ID opens that report. Everything the server sends is shown as plain text.
  */
+/**
+ * /report-review?report=ID&view=1 is the read-only preview (the View link of the Team Lead and PM Status Reports pages): the report, who
+ * decided it and why, and its Excel download, with no Approve or Send back. Without view=1 this is the approval screen.
+ */
 export default function ReportReviewPage() {
+  const [params] = useSearchParams();
+  const parsed = Number(params.get('report'));
+  const id = Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  if (params.get('view') === '1' && id !== null) return <ReportView id={id} type={params.get('type') === 'weekly' ? 'weekly' : 'daily'} />;
+  return <ReviewScreen />;
+}
+
+function ReportView({ id, type }: { id: number; type: ReportType }) {
+  const navigate = useNavigate();
+  return (
+    <div>
+      <PageHeader title="Status report" subtitle="Read-only view of the report." icon={ClipboardCheck} />
+      <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 980 }}>
+        <div>
+          <button type="button" className="nf-btn nf-btn--neutral" style={btnNeutral} onClick={() => navigate(-1)}>Back</button>
+        </div>
+        <Detail key={`${type}:${id}`} id={id} canDecide={false} type={type} readOnly />
+      </div>
+    </div>
+  );
+}
+
+function ReviewScreen() {
   const [params, setParams] = useSearchParams();
   const parsed = Number(params.get('report'));
   const selected = Number.isInteger(parsed) && parsed > 0 ? parsed : null;
@@ -193,7 +220,7 @@ function Queue({ list, selected, onOpen, searching, type }: { list: ReturnType<t
 type Dialog = 'approve' | 'sendBack' | null;
 type Banner = { kind: 'error' | 'ok'; text: string } | null;
 
-function Detail({ id, canDecide, type }: { id: number; canDecide: boolean; type: ReportType }) {
+function Detail({ id, canDecide, type, readOnly = false }: { id: number; canDecide: boolean; type: ReportType; readOnly?: boolean }) {
   const qc = useQueryClient();
   // one of the two is asked for, by the open report's type; both answers have the same shape for what is shown here
   const dailyReport = useReport(type === 'daily' ? id : null);
@@ -205,6 +232,7 @@ function Detail({ id, canDecide, type }: { id: number; canDecide: boolean; type:
   const [banner, setBanner] = useState<Banner>(null);
   const [forbidden, setForbidden] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   if (report.isLoading) {
     return (
@@ -258,6 +286,17 @@ function Detail({ id, canDecide, type }: { id: number; canDecide: boolean; type:
     }
   }
 
+  async function downloadExcel() {
+    setDownloading(true);
+    try {
+      await downloadReportExcel(id);
+    } catch (err) {
+      setBanner({ kind: 'error', text: err instanceof Error && err.message ? err.message : 'Could not download the Excel file.' });
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   async function approve() {
     setBusy(true);
     try {
@@ -298,7 +337,12 @@ function Detail({ id, canDecide, type }: { id: number; canDecide: boolean; type:
       <div style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: '14px 18px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--txt)', overflowWrap: 'anywhere' }}>{r.title}</h2>
-          <span style={statusPillStyle(STATE_COLOR[r.state])}>{STATE_LABEL[r.state]}</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+            <span style={statusPillStyle(STATE_COLOR[r.state])}>{STATE_LABEL[r.state]}</span>
+            {!weekly && (
+              <button type="button" className="nf-btn nf-btn--neutral" style={btnNeutral} disabled={downloading} onClick={() => void downloadExcel()}>Download Excel</button>
+            )}
+          </span>
         </div>
         <div style={{ marginTop: 6, fontSize: 12.5, color: 'var(--txt-mut)' }}>
           {r.projectName}{weekText} · Filed by {r.ownerName}{r.submittedAt ? ` · submitted ${formatDayInZone(r.submittedAt, r.businessZone)}` : ''}
@@ -316,7 +360,7 @@ function Detail({ id, canDecide, type }: { id: number; canDecide: boolean; type:
       {r.superseded && <div role="note" style={noticeStyle('var(--info)')}>This report was replaced by a newer report for the same {weekly ? 'week' : 'day'} and cannot be decided.</div>}
       {banner && <div role={banner.kind === 'error' ? 'alert' : 'status'} style={noticeStyle(banner.kind === 'error' ? 'var(--risk)' : 'var(--ok)')}>{banner.text}</div>}
 
-      {waiting && !forbidden && (canDecide ? (
+      {!readOnly && waiting && !forbidden && (canDecide ? (
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button type="button" className="nf-btn nf-btn--primary" style={btnPrimary} disabled={busy} onClick={() => { setBanner(null); setDialog('approve'); }}>Approve</button>
           <button type="button" className="nf-btn nf-btn--secondary" style={btnSecondary} disabled={busy} onClick={() => { setBanner(null); setDialog('sendBack'); }}>Send back</button>

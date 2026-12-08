@@ -86,6 +86,8 @@ export interface WeeklyReportDto {
   decidedByName: string | null;
   businessZone?: string | null;
   updatedAt: string;
+  /** The caller owns it, is still the POC, and it is submitted but not yet decided. Optional for older servers. */
+  canWithdraw?: boolean;
 }
 
 const retryUnlessForbidden = (count: number, err: unknown) => httpStatusOf(err) !== 403 && count < 1;
@@ -119,6 +121,11 @@ export async function updateWeeklyReport(id: number, body: DailyBody & { expecte
 
 export async function submitWeeklyReport(id: number): Promise<void> {
   await api.post(`/status-reports/weekly/${id}/submit`);
+}
+
+/** The POC takes back a submitted weekly report nobody has decided yet (back to Draft). 409 once it was decided. */
+export async function withdrawWeeklyReport(id: number): Promise<void> {
+  await api.post(`/status-reports/weekly/${id}/withdraw`);
 }
 
 export async function checkWeeklyRules(body: DailyBody, excludeId: number | null): Promise<RulesCheckDto> {

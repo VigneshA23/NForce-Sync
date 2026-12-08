@@ -89,6 +89,13 @@ class WeeklyReportControllerTest {
     }
 
     @Test
+    void withdrawGoesToTheWeeklyServiceOnly() throws Exception {
+        mvc.perform(post("/api/status-reports/weekly/31/withdraw")).andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true));
+        verify(weekly).withdraw("a@example.test", 31L);
+        verify(daily, never()).withdraw(any(), org.mockito.ArgumentMatchers.anyLong());
+    }
+
+    @Test
     void a403IsA403WithTheMessageOnly() throws Exception {
         when(weekly.board(any(), any())).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.NOT_POC));
         mvc.perform(get("/api/status-reports/weekly/board")).andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value(StatusReportPolicy.NOT_POC));

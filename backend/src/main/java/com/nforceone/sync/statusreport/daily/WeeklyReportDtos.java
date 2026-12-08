@@ -27,5 +27,5 @@ public final class WeeklyReportDtos {
     public record Report(long id, long projectId, String projectName, long ownerId, String ownerName, boolean ownedByMe, String state,
                          String title, int version, boolean superseded, boolean editable, String readOnlyReason, DailyReportBody body,
                          LocalDate weekStart, LocalDate weekEnd, boolean late, String reviewComment, Instant submittedAt, Instant decidedAt,
-                         String decidedByName, String businessZone, Instant updatedAt) {}
+                         String decidedByName, String businessZone, Instant updatedAt, boolean canWithdraw) {}
 }
