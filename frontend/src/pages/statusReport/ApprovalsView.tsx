@@ -17,9 +17,11 @@ import { REVIEW_QUEUE_LIMIT, useReviewQueue, type ReviewRowDto, type ReviewState
 import { ReportDetail, type ReportType } from './ReportDetail';
 import { REVIEW_STATE_LABEL, STATE_COLOR, dmy, noticeStyle } from './statusReportUi';
 
-type Tab = 'pending' | 'approved' | 'rejected' | 'all';
+type Tab = 'pending' | 'escalated' | 'approved' | 'rejected' | 'all';
 
-const TAB_STATE: Record<Exclude<Tab, 'all'>, ReviewState> = { pending: 'SUBMITTED', approved: 'APPROVED', rejected: 'SENT_BACK' };
+const TAB_STATE: Record<Exclude<Tab, 'all'>, ReviewState> = { pending: 'SUBMITTED', escalated: 'SUBMITTED', approved: 'APPROVED', rejected: 'SENT_BACK' };
+/** A pending report the Team Lead did not decide in time (the PM may decide it too). */
+const isEscalated = (r: ReviewRowDto) => r.state === 'SUBMITTED' && r.escalated === true;
 const STATE_OPTIONS: ReviewState[] = ['SUBMITTED', 'APPROVED', 'SENT_BACK'];
 const SEARCH_DELAY_MS = 300;
 
@@ -30,7 +32,7 @@ const monthOf = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? iso.s
 /**
  * The one approvals screen for status reports, used by the Team Lead ("Status Report Approvals") and by the Project Manager, Admin and
  * Super Admin ("Report Review"), so all four read and behave the same way, like the EOD Approvals pages: Pending / Approved / Rejected
- * tabs with counts, cards showing project, report date, POC, submitted time (IST) and hours waited, an "Escalated to PM" label once the
+ * tabs with counts (plus an Escalated tab on the daily queue: pending reports the Team Lead let wait, shown with the Team Lead's name), cards showing project, report date, POC, submitted time (IST) and hours waited, an "Escalated to PM" label once the
  * PM may decide too, filters for search, project, date range and (on All reports) state, and an "All reports" tab that lists every
  * submitted report by project, then month, then date (newest first). The server scopes the rows and decides who may decide: the Team
  * Lead (approver) and, once escalated, the PM get Approve / Reject; Admin and Super Admin read only. Drafts never reach this screen.
@@ -79,7 +81,9 @@ export function ApprovalsView({ title, subtitle, type = 'daily', headerExtra }: 
 
   const visible = tab === 'all'
     ? inScope.filter(r => states.size === 0 || states.has(r.state))
-    : inScope.filter(r => r.state === TAB_STATE[tab]);
+    : tab === 'escalated'
+      ? inScope.filter(isEscalated)
+      : inScope.filter(r => r.state === TAB_STATE[tab]);
   const openRow = selected === null ? undefined : rows.find(r => r.id === selected);
   const open = (id: number) => setParams(weekly ? { report: String(id), type: 'weekly' } : { report: String(id) });
   const capped = rows.length >= REVIEW_QUEUE_LIMIT;
@@ -97,6 +101,8 @@ export function ApprovalsView({ title, subtitle, type = 'daily', headerExtra }: 
       <div role="tablist" style={{ ...tabBarStyle, margin: '18px 0 16px' }}>
         {([
           ['pending', 'Pending', countOf('SUBMITTED')],
+          // only a daily report escalates (a weekly report goes to the PM from the start)
+          ...(weekly ? [] : [['escalated', 'Escalated', inScope.filter(isEscalated).length]]),
           ['approved', 'Approved', countOf('APPROVED')],
           ['rejected', 'Rejected', countOf('SENT_BACK')],
           ['all', 'All reports', inScope.length],
@@ -161,7 +167,7 @@ export function ApprovalsView({ title, subtitle, type = 'daily', headerExtra }: 
         <div style={{ flex: '2 1 520px', minWidth: 0 }}>
           {selected === null
             ? <EmptyState title="Select a report" hint="Open one from the list to read it." />
-            : <ReportDetail key={selected} id={selected} canDecide={openRow?.canDecide ?? false} type={type} escalated={openRow?.escalated ?? false} />}
+            : <ReportDetail key={selected} id={selected} canDecide={openRow?.canDecide ?? false} type={type} escalated={openRow?.escalated ?? false} versions={openRow?.versionCount ?? 1} />}
         </div>
       </div>
     </div>
@@ -190,6 +196,7 @@ function Body({ queue, visible, tab, selected, onOpen, filtered, weekly }: {
   if (visible.length === 0) {
     if (filtered) return <EmptyState title="No reports match" hint="Try different filters or words." />;
     if (tab === 'pending') return <EmptyState title="You're all caught up" hint={`No ${weekly ? 'weekly' : 'daily'} reports are waiting for your approval.`} />;
+    if (tab === 'escalated') return <EmptyState title="No escalated reports" hint="Reports the Team Lead did not decide in time will appear here." />;
     if (tab === 'approved') return <EmptyState title="Nothing approved yet" hint="Reports you approve will appear here." />;
     if (tab === 'rejected') return <EmptyState title="Nothing rejected yet" hint="Reports you reject will appear here with the reason given." />;
     return <EmptyState title="No reports yet" hint={`Submitted ${weekly ? 'weekly' : 'daily'} reports of your projects will appear here.`} />;
@@ -217,7 +224,10 @@ function Cards({ rows, tab, selected, onOpen }: { rows: ReviewRowDto[]; tab: Tab
             <button type="button" onClick={() => onOpen(r.id)} aria-current={selected === r.id ? 'true' : undefined} style={cardStyle(selected === r.id)}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
                 <span style={{ fontSize: 13.5, fontWeight: 600, overflowWrap: 'anywhere' }}>{r.projectName}</span>
-                <span style={statusPillStyle(STATE_COLOR[r.state])}>{REVIEW_STATE_LABEL[r.state]}</span>
+                <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexShrink: 0 }}>
+                  {(r.versionCount ?? 1) > 1 && <span style={statusPillStyle('var(--info)')}>Version {r.versionCount}</span>}
+                  <span style={statusPillStyle(STATE_COLOR[r.state])}>{REVIEW_STATE_LABEL[r.state]}</span>
+                </span>
               </div>
               <div style={{ marginTop: 4, fontSize: 12, color: 'var(--txt-mut)' }}>
                 {r.reportType === 'WEEKLY' ? 'Week' : 'Report date'} {periodText(r)} · POC {r.ownerName}
@@ -234,7 +244,7 @@ function Cards({ rows, tab, selected, onOpen }: { rows: ReviewRowDto[]; tab: Tab
               )}
               {r.state === 'SUBMITTED' && r.escalated && (
                 <div style={{ marginTop: 6, display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: 'var(--warn)' }}>
-                  <AlertTriangle size={13} aria-hidden="true" /> Escalated to PM
+                  <AlertTriangle size={13} aria-hidden="true" /> Escalated to PM{r.approverName ? ` · Team Lead ${r.approverName}` : ''}
                 </div>
               )}
             </button>
@@ -274,6 +284,7 @@ function AllReports({ rows, selected, onOpen }: { rows: ReviewRowDto[]; selected
                         </div>
                         <div style={{ marginTop: 2, fontSize: 12, color: 'var(--txt-mut)' }}>
                           POC {r.ownerName}
+                          {(r.versionCount ?? 1) > 1 ? ` · Version ${r.versionCount}` : ''}
                           {r.decidedByName ? ` · ${r.state === 'APPROVED' ? 'Approved' : 'Rejected'} by ${r.decidedByName}` : ''}
                           {r.state === 'SUBMITTED' ? (r.escalated ? ' · Escalated to PM' : ' · Awaiting decision') : ''}
                         </div>

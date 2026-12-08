@@ -520,6 +520,11 @@ export function navPathFor(pathname: string): string {
   return NAV_DETAIL_ROUTES.find(r => r.pattern.test(pathname))?.parent ?? pathname;
 }
 
+/** Paths of the "Team Lead" section: shown to any employee who leads a project, so not in the static employee nav. */
+export function getLeadNavPaths(): string[] {
+  return sectionPaths(LEAD_COMBINED_SECTIONS);
+}
+
 export function getNavPaths(role: Role, capabilities?: ServerUserCapabilities): string[] {
   if (!capabilities) return sectionPaths(NAV[role]);
   return [...new Set(sectionPaths(getNavSections(role, capabilities)))];

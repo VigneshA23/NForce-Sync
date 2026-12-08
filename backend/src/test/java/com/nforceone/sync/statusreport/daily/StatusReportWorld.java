@@ -142,7 +142,7 @@ final class StatusReportWorld {
         service = new StatusReportService(users, projects, holidays, clock, policy, capability, store, window, publisher);
         weekly = new WeeklyReportService(users, projects, holidays, clock, policy, capability, store, window,
                 new WeeklySettings(weeklyOwedFrom), publisher);
-        review = new StatusReportReviewService(users, projects, store, policy, leads, publisher);
+        review = new StatusReportReviewService(users, projects, store, policy, leads, publisher, new tools.jackson.databind.ObjectMapper());
         excuses = new StatusReportExcuseService(users, projects, store, clock, window);
         return this;
     }

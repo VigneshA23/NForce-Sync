@@ -183,10 +183,10 @@ class StatusReportNotifierTest {
     }
 
     @Test
-    void aResubmissionRoutedToThePmTellsThePmOnly_notTheTeamLeadWhoLetItLapse() {
+    void aResubmissionRoutedToThePmTellsThePmOnly_notTheTeamLead() {
         teamLead();
         when(users.findById(3L)).thenReturn(Optional.of(pm));
-        notifier.deliver(submittedTo(1, 3).withSubmission(2));        // the PM sent it back after escalation, so the PM is the stored approver
+        notifier.deliver(submittedTo(1, 3).withSubmission(2));        // the PM is the stored approver (the POC is the Team Lead, or there is no Team Lead)
         assertEquals(Set.of(3L), sentTo());
         verify(notifications).send(eq(3L), eq("STATUS_REPORT_RESUBMITTED"), anyString(), anyString(), eq("/report-review?report=55"));
         verify(notifications, never()).send(eq(20L), anyString(), anyString(), anyString(), any());

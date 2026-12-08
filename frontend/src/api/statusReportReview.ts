@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
+import type { DailyBody } from '../lib/statusReport/dailyValidator';
 import { httpStatusOf, type ReportState } from './statusReport';
 
 /**
@@ -40,6 +41,10 @@ export interface ReviewRowDto {
   escalated?: boolean;
   decidedByName?: string | null;
   decidedAt?: string | null;
+  /** The Team Lead the report was waiting on; sent only for a pending escalated report. */
+  approverName?: string | null;
+  /** How many versions the report has: 1 until it is rejected, then one more for each rejection (the earlier ones are kept). */
+  versionCount?: number;
 }
 
 /** {@code type}: which queue (the default is daily). {@code from} / {@code to}: report days, yyyy-MM-dd, both ends included. */
@@ -120,6 +125,54 @@ export function useReportHistory(id: number | null, enabled: boolean) {
     queryKey: ['status-report', 'history', id],
     queryFn: () => fetchReportHistory(id as number),
     enabled: enabled && id !== null,
+    retry: retryUnlessForbidden,
+  });
+}
+
+/* ------------------------------------------------------------------------------------------------- earlier versions */
+
+/** An earlier version of a report, kept when it was rejected and sent again: always "Superseded", with its rejection comment. */
+export interface VersionItemDto {
+  no: number;
+  label: string;
+  submittedAt: string | null;
+  decidedAt: string | null;
+  decidedByName: string | null;
+  comment: string;
+}
+
+/** One earlier version in full, read-only: the content as it was rejected. */
+export interface VersionDetailDto extends VersionItemDto {
+  projectId: number;
+  projectName: string;
+  title: string | null;
+  body: DailyBody;
+}
+
+export async function fetchReportVersions(id: number): Promise<VersionItemDto[]> {
+  return (await api.get<VersionItemDto[]>(`/status-reports/${id}/versions`)).data;
+}
+
+export async function fetchReportVersion(id: number, no: number): Promise<VersionDetailDto> {
+  return (await api.get<VersionDetailDto>(`/status-reports/${id}/versions/${no}`)).data;
+}
+
+/** The earlier versions of one report, oldest first; asked for only while the list is open. A 403 / 404 is an answer, not retried. */
+export function useReportVersions(id: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ['status-report', 'versions', id],
+    queryFn: () => fetchReportVersions(id as number),
+    enabled: enabled && id !== null,
+    retry: retryUnlessForbidden,
+  });
+}
+
+/** One earlier version; asked for only once it is opened. */
+export function useReportVersion(id: number | null, no: number | null) {
+  return useQuery({
+    queryKey: ['status-report', 'versions', id, no],
+    queryFn: () => fetchReportVersion(id as number, no as number),
+    enabled: id !== null && no !== null,
     retry: retryUnlessForbidden,
   });
 }

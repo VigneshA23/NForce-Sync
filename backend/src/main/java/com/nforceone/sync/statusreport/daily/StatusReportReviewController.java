@@ -52,6 +52,18 @@ public class StatusReportReviewController {
         return service.history(email(), id);
     }
 
+    /** The report's earlier versions (kept when it was rejected), oldest first, each marked Superseded with its rejection comment. */
+    @GetMapping("/{id}/versions")
+    public List<DailyReportDtos.VersionItem> versions(@PathVariable long id) {
+        return service.versions(email(), id);
+    }
+
+    /** One earlier version in full, read-only: its content as it was rejected. 404 when the report has no such version. */
+    @GetMapping("/{id}/versions/{no}")
+    public DailyReportDtos.VersionDetail version(@PathVariable long id, @PathVariable int no) {
+        return service.version(email(), id, no);
+    }
+
     @PostMapping("/{id}/approve")
     public Map<String, Object> approve(@PathVariable long id, @RequestBody(required = false) DecisionRequest body) {
         service.approve(email(), id, body == null ? null : body.expectedVersion());

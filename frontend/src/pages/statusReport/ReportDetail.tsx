@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, History } from 'lucide-react';
+import { Download, History, Layers } from 'lucide-react';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { EmptyState } from '../../components/EmptyState';
 import { Modal } from '../../components/Modal';
@@ -9,7 +9,8 @@ import { formatIstDateTime } from '../../lib/date';
 import { btnPrimary, btnSecondary, statusPillStyle, textareaStyle } from '../../lib/uiStyles';
 import { downloadReportExcel, httpStatusOf, readRefusal, useReport, type ReportDto } from '../../api/statusReport';
 import {
-  MAX_SEND_BACK_COMMENT, MIN_REJECT_COMMENT, approveReport, sendBackReport, useReportHistory, type HistoryItemDto,
+  MAX_SEND_BACK_COMMENT, MIN_REJECT_COMMENT, approveReport, sendBackReport, useReportHistory, useReportVersion, useReportVersions,
+  type HistoryItemDto, type VersionItemDto,
 } from '../../api/statusReportReview';
 import { useWeeklyReport } from '../../api/statusReportWeekly';
 import { ReportPreview } from './ReportPreview';
@@ -31,8 +32,8 @@ const HISTORY_LABEL: Record<string, string> = {
  * the History of the report, and the preview exactly as filed. Shared by the Team Lead's "Status Report Approvals" page and the
  * Report Review page, so a report is read and decided the same way in both. The server decides who may do what (a 403 is shown, not hidden).
  */
-export function ReportDetail({ id, canDecide, type, escalated = false, onDecided }: {
-  id: number; canDecide: boolean; type: ReportType; escalated?: boolean; onDecided?: () => void;
+export function ReportDetail({ id, canDecide, type, escalated = false, versions = 1, onDecided }: {
+  id: number; canDecide: boolean; type: ReportType; escalated?: boolean; versions?: number; onDecided?: () => void;
 }) {
   const qc = useQueryClient();
   // one of the two is asked for, by the open report's type; both answers have the same shape for what is shown here
@@ -48,6 +49,11 @@ export function ReportDetail({ id, canDecide, type, escalated = false, onDecided
   const [historyOpen, setHistoryOpen] = useState(false);
   const [excelError, setExcelError] = useState<string | null>(null);
   const history = useReportHistory(id, historyOpen);
+  // Earlier versions (kept when the report was rejected): the list is asked for when opened, one version when it is picked.
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [openVersion, setOpenVersion] = useState<number | null>(null);
+  const earlier = useReportVersions(id, versionsOpen);
+  const picked = useReportVersion(id, openVersion);
 
   if (report.isLoading) {
     return (
@@ -166,6 +172,11 @@ export function ReportDetail({ id, canDecide, type, escalated = false, onDecided
           <button type="button" className="nf-btn nf-btn--secondary" style={{ ...btnSecondary, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setHistoryOpen(true)}>
             <History size={14} aria-hidden="true" /> History
           </button>
+          {versions > 1 && (
+            <button type="button" className="nf-btn nf-btn--secondary" style={{ ...btnSecondary, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setVersionsOpen(true)}>
+              <Layers size={14} aria-hidden="true" /> Versions ({versions})
+            </button>
+          )}
         </div>
         {excelError && <div role="alert" style={{ marginTop: 8, fontSize: 12.5, color: 'var(--risk)' }}>{excelError}</div>}
       </div>
@@ -227,6 +238,59 @@ export function ReportDetail({ id, canDecide, type, escalated = false, onDecided
       <Modal open={historyOpen} title="History" onClose={() => setHistoryOpen(false)} width={520}>
         <HistoryList history={history} />
       </Modal>
+
+      <Modal open={versionsOpen && openVersion === null} title="Earlier versions" onClose={() => setVersionsOpen(false)} width={560}>
+        <VersionsList versions={earlier} current={versions} onOpen={setOpenVersion} />
+      </Modal>
+      <Modal open={openVersion !== null} title={`Version ${openVersion ?? ''} (Superseded)`} onClose={() => setOpenVersion(null)} width={980}>
+        <VersionView version={picked} type={type} />
+      </Modal>
+    </div>
+  );
+}
+
+/** The earlier versions, oldest first: each is the content as it was rejected, with who rejected it, when, and why. Picking one opens it. */
+function VersionsList({ versions, current, onOpen }: { versions: ReturnType<typeof useReportVersions>; current: number; onOpen: (no: number) => void }) {
+  if (versions.isLoading) return <div role="status" aria-label="Loading the versions" className="nf-skeleton" style={{ height: 80, borderRadius: 10 }} />;
+  if (versions.isError || !versions.data) return <div role="alert" style={{ fontSize: 13, color: 'var(--risk)' }}>Couldn&apos;t load the versions. {extractError(versions.error)}</div>;
+  if (versions.data.length === 0) return <div style={{ fontSize: 13, color: 'var(--txt-mut)' }}>This report has no earlier versions.</div>;
+  return (
+    <div>
+      <div style={{ fontSize: 12.5, color: 'var(--txt-mut)', marginBottom: 10 }}>
+        The report as shown is version {current}. Each earlier version is kept as it was when it was rejected.
+      </div>
+      <ol aria-label="Earlier versions" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {versions.data.map((v: VersionItemDto) => (
+          <li key={v.no} style={{ borderLeft: '2px solid var(--line)', paddingLeft: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--txt)' }}>Version {v.no} · {v.label}</span>
+              <button type="button" className="nf-btn nf-btn--secondary" style={btnSecondary} aria-label={`Open version ${v.no}`} onClick={() => onOpen(v.no)}>Open</button>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--txt-mut)' }}>
+              Rejected{v.decidedByName ? ` by ${v.decidedByName}` : ''}{v.decidedAt ? ` · ${formatIstDateTime(v.decidedAt)}` : ''}
+            </div>
+            <div style={{ marginTop: 4, fontSize: 13, color: 'var(--txt)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{v.comment}</div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** One earlier version, read-only: the rejection comment on top, then the report exactly as it was rejected. */
+function VersionView({ version, type }: { version: ReturnType<typeof useReportVersion>; type: ReportType }) {
+  if (version.isLoading) return <div role="status" aria-label="Loading the version" className="nf-skeleton" style={{ height: 160, borderRadius: 10 }} />;
+  if (version.isError || !version.data) return <div role="alert" style={{ fontSize: 13, color: 'var(--risk)' }}>Couldn&apos;t load this version. {extractError(version.error)}</div>;
+  const v = version.data;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div role="note" style={noticeStyle('var(--risk)')}>
+        <div style={{ fontWeight: 600, marginBottom: 4 }}>
+          Rejected{v.decidedByName ? ` by ${v.decidedByName}` : ''}{v.decidedAt ? ` on ${formatIstDateTime(v.decidedAt)}` : ''}
+        </div>
+        <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{v.comment}</div>
+      </div>
+      <ReportPreview values={valuesFromBody(v.body, v.projectId)} projectName={v.projectName} variant={type} />
     </div>
   );
 }

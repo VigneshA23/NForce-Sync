@@ -55,6 +55,34 @@ final class InMemoryStatusReportStore implements StatusReportStore {
         return (int) events.stream().filter(e -> e.startsWith(action + ":") && e.split(":")[2].equals(String.valueOf(reportId))).count();
     }
 
+    /** The earlier versions kept at each rejection, by report id (oldest first). */
+    final Map<Long, List<VersionRecord>> versionRows = new HashMap<>();
+    /** False pretends the version table is not in the database. */
+    boolean versionTable = true;
+
+    @Override
+    public void saveVersion(long reportId, String bodyJson) {
+        if (!versionTable) return;
+        Rec r = recs.get(reportId);
+        List<VersionRecord> list = versionRows.computeIfAbsent(reportId, k -> new ArrayList<>());
+        list.add(new VersionRecord(list.size() + 1, r.title, bodyJson, r.submittedAt, Instant.EPOCH, r.decidedBy,
+                r.decidedBy == null ? null : userNames.get(r.decidedBy), r.reviewComment == null ? "" : r.reviewComment));
+    }
+
+    @Override public List<VersionRecord> versions(long reportId) { return versionTable ? versionRows.getOrDefault(reportId, List.of()) : List.of(); }
+
+    @Override
+    public Optional<VersionRecord> version(long reportId, int versionNo) {
+        return versions(reportId).stream().filter(v -> v.versionNo() == versionNo).findFirst();
+    }
+
+    @Override
+    public Map<Long, Integer> versionCounts(Collection<Long> reportIds) {
+        Map<Long, Integer> out = new HashMap<>();
+        for (Long id : reportIds) if (!versions(id).isEmpty()) out.put(id, versions(id).size());
+        return out;
+    }
+
     @Override public int escalationSlaHours() { return slaHours; }
 
     @Override

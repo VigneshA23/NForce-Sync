@@ -79,6 +79,27 @@ class StatusReportReviewControllerTest {
     }
 
     @Test
+    void theEarlierVersionsOfAReportAreListedAndOpenedOneByOne_andARefusalKeepsItsStatus() throws Exception {
+        java.time.Instant at = java.time.Instant.parse("2026-11-23T10:30:00Z");
+        when(review.versions("pm1@example.test", 5L)).thenReturn(List.of(
+                new DailyReportDtos.VersionItem(1, "Superseded", at, at, "Lead L", "Add the failed ids")));
+        mvc.perform(get("/api/status-reports/5/versions")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].no").value(1)).andExpect(jsonPath("$[0].label").value("Superseded"))
+                .andExpect(jsonPath("$[0].comment").value("Add the failed ids")).andExpect(jsonPath("$[0].decidedByName").value("Lead L"));
+
+        when(review.version("pm1@example.test", 5L, 1)).thenReturn(new DailyReportDtos.VersionDetail(1, "Superseded", 10, "P1", "Daily - P1 - 23-11-2026",
+                at, at, "Lead L", "Add the failed ids", DailyFixtures.valid(10L, "2026-11-23")));
+        mvc.perform(get("/api/status-reports/5/versions/1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.comment").value("Add the failed ids")).andExpect(jsonPath("$.body.summary").exists())
+                .andExpect(jsonPath("$.projectName").value("P1"));
+
+        when(review.version("pm1@example.test", 5L, 9)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Version not found"));
+        mvc.perform(get("/api/status-reports/5/versions/9")).andExpect(status().isNotFound());
+        when(review.versions("pm1@example.test", 6L)).thenThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "You cannot see this report."));
+        mvc.perform(get("/api/status-reports/6/versions")).andExpect(status().isForbidden());
+    }
+
+    @Test
     void theQueueTakesTheReportTypeAndAnswersWeeklyRowsWithTheirMonday() throws Exception {
         when(review.queue(eq("pm1@example.test"), eq("weekly"), isNull(), isNull(), isNull(), isNull(), isNull()))
                 .thenReturn(List.of(new DailyReportDtos.ReviewRow(9, 10, "P1", 1, "Emp A", "SUBMITTED", LocalDate.of(2026, 11, 27), "Weekly - P1 - 2026-11-23 to 2026-11-27",

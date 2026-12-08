@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Bell, CheckCheck, Loader2, AlertCircle, Check,
@@ -7,7 +7,6 @@ import {
   AlertTriangle, FolderKanban, CalendarDays, MessageSquare, Users, Megaphone,
   Search, Inbox, ArrowUpRight, MessageCircleQuestion, FileText, TrendingUp, X,
 } from 'lucide-react';
-import { Pagination } from '../components/Pagination';
 import { useAuth } from '../lib/auth';
 import {
   fetchNotifications,
@@ -454,7 +453,6 @@ export default function Notifications() {
   const { user } = useAuth();
   const canNavigate = user?.role !== 'pm';
 
-  const [page, setPage] = useState(0);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [search, setSearch] = useState('');
   // The filters live in the URL (?category=&status=&from=&to=) so a deep link — Global Search's
@@ -476,28 +474,30 @@ export default function Notifications() {
   }), [category, statusFilter, fromDate, toDate]);
   const hasFilters = !!category || statusFilter !== 'all' || !!fromDate || !!toDate;
 
-  /** Changes one filter, drops back to the first page, and clears the open detail row. */
+  /** Changes one filter, starts the list again from the newest, and clears the open detail row. */
   function setFilter(key: 'category' | 'status' | 'from' | 'to', value: string | undefined) {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       if (value && value !== 'all') next.set(key, value); else next.delete(key);
       return next;
     }, { replace: true });
-    setPage(0);
     setSelectedId(null);
   }
   function clearFilters() {
     setSearchParams(new URLSearchParams(), { replace: true });
-    setPage(0);
     setSelectedId(null);
   }
   const [sortOrder, setSortOrder] = useState<SortOrder>('newest');
   const qc = useQueryClient();
   const isWide = useIsWide(900);
 
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['notifications', 'list', page, filters],
-    queryFn: () => fetchNotifications(page, PAGE_SIZE, filters),
+  // The list loads PAGE_SIZE at a time and asks for the next batch when the end of the list scrolls into view
+  // (no page buttons); a refresh re-reads every batch already loaded.
+  const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
+    queryKey: ['notifications', 'list', 'page', filters],
+    queryFn: ({ pageParam }) => fetchNotifications(pageParam, PAGE_SIZE, filters),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.number + 1 < last.totalPages ? last.number + 1 : undefined),
     // staleTime: 0 so arriving on this page (refetchOnMount) or tabbing back to it
     // (refetchOnWindowFocus) always hits the network — a cached page from before a TL
     // resolved/replied was why a new notification needed a hard page refresh to appear.
@@ -522,9 +522,20 @@ export default function Notifications() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['notifications'] }); },
   });
 
-  const notifications = data?.content ?? [];
-  const totalPages    = data?.totalPages ?? 0;
-  const total         = data?.totalElements ?? 0;
+  const notifications = useMemo(() => data?.pages.flatMap((p) => p.content) ?? [], [data]);
+  const total         = data?.pages[0]?.totalElements ?? 0;
+
+  // Load the next batch when the marker at the end of the list scrolls into view.
+  const endRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = endRef.current;
+    if (!el || !hasNextPage || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting) && !isFetchingNextPage) void fetchNextPage();
+    }, { rootMargin: '120px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, notifications.length]);
 
   // Category, read status and date range are filtered by the server (see `filters`). Text search
   // and sort still refine only the page already fetched.
@@ -743,6 +754,11 @@ export default function Notifications() {
                 </div>
               ))
             )}
+            {hasNextPage && (
+              <div ref={endRef} aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', padding: '10px 0', minHeight: 24 }}>
+                {isFetchingNextPage && <Loader2 size={14} style={{ animation: 'spin 1s linear infinite', color: 'var(--txt-dim)' }} />}
+              </div>
+            )}
           </div>
 
           {/* Detail pane — desktop/tablet only */}
@@ -752,15 +768,6 @@ export default function Notifications() {
             </div>
           )}
         </div>
-      )}
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <Pagination
-          page={page + 1} totalPages={totalPages} totalItems={total} pageSize={PAGE_SIZE}
-          onPageChange={p => { setPage(p - 1); setSelectedId(null); }} itemLabel="notifications"
-          style={{ padding: 0, borderTop: 'none', marginTop: 12, flexShrink: 0 }}
-        />
       )}
 
       <style>{`

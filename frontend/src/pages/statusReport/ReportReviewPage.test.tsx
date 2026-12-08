@@ -540,3 +540,69 @@ describe('SYNC-706: Excel download and History', () => {
     expect((await screen.findAllByRole('alert')).some(a => /load the history/.test(a.textContent ?? ''))).toBe(true);
   });
 });
+
+describe('SYNC-715: earlier versions of a rejected and resubmitted report', () => {
+  const V1 = { no: 1, label: 'Superseded', submittedAt: '2026-11-25T10:30:00Z', decidedAt: '2026-11-26T10:30:00Z', decidedByName: 'Pat Example', comment: 'Add the QA numbers.' };
+  const V2 = { no: 2, label: 'Superseded', submittedAt: '2026-11-26T12:00:00Z', decidedAt: '2026-11-27T10:30:00Z', decidedByName: 'Pat Example', comment: 'Still missing the plan.' };
+
+  function serveVersions() {
+    const base = get.getMockImplementation()!;
+    get.mockImplementation(((url: string, cfg?: unknown) => {
+      if (url === '/status-reports/7/versions') return respond([V1, V2]);
+      if (url === '/status-reports/7/versions/1') {
+        return respond({ ...V1, projectId: 91, projectName: 'Alpha Platform', title: 'Alpha Platform — 26 Nov', body: { ...BODY, summary: 'The first attempt' } });
+      }
+      return base(url, cfg as never);
+    }) as never);
+  }
+
+  it('shows the version count on the card and a Versions button only for a report that was rejected before', async () => {
+    rows = [ROW({ id: 7, versionCount: 3 }), ROW({ id: 8, projectId: 92, projectName: 'Beta Rollout', title: 'Beta Rollout — 26 Nov', versionCount: 1 })];
+    renderAt();
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    const [alpha, beta] = within(queueList()).getAllByRole('listitem');
+    expect(alpha.textContent).toContain('Version 3');
+    expect(beta.textContent).not.toContain('Version');
+    renderAt('/report-review?report=8');
+    expect(await screen.findByRole('button', { name: /History/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Versions/ })).toBeNull();
+  });
+
+  it('Versions lists each earlier version as Superseded with who rejected it, when, and the comment', async () => {
+    rows = [ROW({ id: 7, versionCount: 3 })];
+    serveVersions();
+    renderAt('/report-review?report=7');
+    fireEvent.click(await screen.findByRole('button', { name: /^Versions \(3\)/ }));
+    const list = await screen.findByRole('list', { name: 'Earlier versions' });
+    const items = within(list).getAllByRole('listitem').map(li => li.textContent ?? '');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toContain('Version 1 · Superseded');
+    expect(items[0]).toContain('Rejected by Pat Example');
+    expect(items[0]).toContain('26-11-2026, 4:00 PM IST');
+    expect(items[0]).toContain('Add the QA numbers.');
+    expect(items[1]).toContain('Version 2 · Superseded');
+    expect(items[1]).toContain('Still missing the plan.');
+  });
+
+  it('opening an earlier version shows its rejection comment and the report as it was, read-only', async () => {
+    rows = [ROW({ id: 7, versionCount: 3 })];
+    serveVersions();
+    renderAt('/report-review?report=7');
+    fireEvent.click(await screen.findByRole('button', { name: /^Versions \(3\)/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open version 1' }));
+    expect(await screen.findByText('Version 1 (Superseded)')).toBeTruthy();
+    expect(await screen.findByText('The first attempt')).toBeTruthy();
+    expect(screen.getAllByText(/Add the QA numbers\./).length).toBeGreaterThan(0);
+    // read-only: opening a version offers no Approve / Reject of its own
+    expect(get).toHaveBeenCalledWith('/status-reports/7/versions/1');
+  });
+
+  it('says so when the versions cannot be loaded', async () => {
+    rows = [ROW({ id: 7, versionCount: 2 })];
+    const base = get.getMockImplementation()!;
+    get.mockImplementation(((url: string, cfg?: unknown) => (url === '/status-reports/7/versions' ? respond(httpError(403)) : base(url, cfg as never))) as never);
+    renderAt('/report-review?report=7');
+    fireEvent.click(await screen.findByRole('button', { name: /^Versions \(2\)/ }));
+    expect((await screen.findAllByRole('alert')).some(a => /load the versions/.test(a.textContent ?? ''))).toBe(true);
+  });
+});

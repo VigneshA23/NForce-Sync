@@ -138,7 +138,7 @@ class StatusReportReviewDbTest {
 
         @Bean StatusReportReviewService statusReportReviewService(AppUserRepository u, ProjectRepository p, StatusReportStore s, StatusReportPolicy pol,
                                                                   LeadAccessService l, ApplicationEventPublisher e) {
-            return new StatusReportReviewService(u, p, s, pol, l, e);
+            return new StatusReportReviewService(u, p, s, pol, l, e, new tools.jackson.databind.ObjectMapper());
         }
 
         @Bean StatusReportExcuseService statusReportExcuseService(AppUserRepository u, ProjectRepository p, StatusReportStore s, BusinessClock c, ReportingWindow w) {

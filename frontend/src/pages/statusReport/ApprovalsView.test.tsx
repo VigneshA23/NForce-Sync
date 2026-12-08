@@ -122,6 +122,38 @@ describe('the tabs and the cards (SYNC-705)', () => {
     expect(plain.textContent).not.toContain('Escalated to PM');
   });
 
+  it('an Escalated tab lists only the pending escalated reports, with the Team Lead name and the hours waiting; they stay in Pending too', async () => {
+    rows = [...ROWS.slice(0, 1), ROW({ id: 8, projectName: 'Beta Rollout', escalated: true, approverName: 'Tara Lead', submittedAt: '2026-11-23T04:30:00Z' }), ...ROWS.slice(2)];
+    renderAt();
+    await screen.findByRole('list', { name: 'Reports' });
+    expect(tab(/^Pending/).textContent).toContain('2');                  // unchanged: the escalated report is still pending
+    expect(tab(/^Escalated/).textContent).toContain('1');
+    fireEvent.click(tab(/^Escalated/));
+    const items = within(screen.getByRole('list', { name: 'Reports' })).getAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    expect(items[0].textContent).toContain('Beta Rollout');
+    expect(items[0].textContent).toContain('Team Lead Tara Lead');
+    expect(items[0].textContent).toMatch(/Waiting (\d+h|\d+d)/);
+  });
+
+  it('the Escalated tab says so when nothing has escalated', async () => {
+    rows = [ROW()];
+    renderAt();
+    await screen.findByRole('list', { name: 'Reports' });
+    fireEvent.click(tab(/^Escalated/));
+    expect(screen.getByText('No escalated reports')).toBeTruthy();
+  });
+
+  it('a report rejected and sent again shows its version on the card; a report never rejected shows none (SYNC-715)', async () => {
+    rows = [ROW({ id: 7, versionCount: 3 }), ROW({ id: 8, projectName: 'Beta Rollout', versionCount: 1 }), ROW({ id: 9, projectName: 'Gamma Launch' })];
+    renderAt();
+    const items = (await screen.findByRole('list', { name: 'Reports' })).querySelectorAll('li');
+    const text = (name: string) => Array.from(items).find(li => li.textContent?.includes(name))!.textContent ?? '';
+    expect(text('Alpha Platform')).toContain('Version 3');
+    expect(text('Beta Rollout')).not.toContain('Version');
+    expect(text('Gamma Launch')).not.toContain('Version');      // an older server sends no count: treated as one
+  });
+
   it('Approved and Rejected cards say who decided and when', async () => {
     renderAt();
     await screen.findByRole('list', { name: 'Reports' });

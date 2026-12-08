@@ -1,4 +1,4 @@
-import { getNavPaths } from "../nav";
+import { getLeadNavPaths, getNavPaths } from "../nav";
 import type { Role } from "../types";
 
 /**
@@ -116,7 +116,9 @@ export function resolvePageTarget(pageId: string, role: Role): PageTarget | null
     return null;
   }
   // Re-validated against the live nav, not just this static map — see module javadoc.
-  if (!getNavPaths(role).includes(entry.route)) {
+  // An employee who leads a project also sees the Team Lead section; the role alone cannot tell, so those routes count.
+  const leadRoute = role === "employee" && getLeadNavPaths().includes(entry.route);
+  if (!leadRoute && !getNavPaths(role).includes(entry.route)) {
     return null;
   }
   return entry;

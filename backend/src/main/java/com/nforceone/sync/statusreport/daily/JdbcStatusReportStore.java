@@ -202,6 +202,63 @@ public class JdbcStatusReportStore implements StatusReportStore {
                 rs.getObject(10) == null ? null : rs.getLong(10), instant(rs, 11), rs.getString(12), null, instant(rs, 13), instant(rs, 14)), args.toArray());
     }
 
+    /* ----------------------------------------------------------------------------------- earlier versions (V124) */
+
+    private final AtomicBoolean versionTableKnown = new AtomicBoolean(false);
+
+    /** True once status_report_version exists. Cheap after the first yes; a database without V124 just has no earlier versions. */
+    private boolean hasVersionTable() {
+        if (versionTableKnown.get()) return true;
+        try {
+            Boolean ok = jdbc.queryForObject("SELECT to_regclass('status_report_version') IS NOT NULL", Boolean.class);
+            if (Boolean.TRUE.equals(ok)) versionTableKnown.set(true);
+            return Boolean.TRUE.equals(ok);
+        } catch (DataAccessException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public void saveVersion(long reportId, String bodyJson) {
+        if (!hasVersionTable()) return;
+        jdbc.update("INSERT INTO status_report_version (report_id, version_no, title, body_json, submitted_at, decided_at, decided_by, review_comment) "
+                + "SELECT r.id, COALESCE((SELECT MAX(v.version_no) FROM status_report_version v WHERE v.report_id = r.id), 0) + 1, "
+                + "r.title, ?::jsonb, r.submitted_at, r.decided_at, r.decided_by, COALESCE(r.review_comment, '') "
+                + "FROM status_report r WHERE r.id = ?", bodyJson, reportId);
+    }
+
+    private static final String VERSION_SELECT = "SELECT v.version_no, v.title, v.body_json::text, v.submitted_at, v.decided_at, v.decided_by, u.full_name, v.review_comment "
+            + "FROM status_report_version v LEFT JOIN app_user u ON u.id = v.decided_by ";
+
+    private static VersionRecord mapVersion(ResultSet rs) throws SQLException {
+        return new VersionRecord(rs.getInt(1), rs.getString(2), rs.getString(3), instant(rs, 4), instant(rs, 5),
+                rs.getObject(6) == null ? null : rs.getLong(6), rs.getString(7), rs.getString(8));
+    }
+
+    @Override
+    public List<VersionRecord> versions(long reportId) {
+        if (!hasVersionTable()) return List.of();
+        return jdbc.query(VERSION_SELECT + "WHERE v.report_id = ? ORDER BY v.version_no", (rs, i) -> mapVersion(rs), reportId);
+    }
+
+    @Override
+    public Optional<VersionRecord> version(long reportId, int versionNo) {
+        if (!hasVersionTable()) return Optional.empty();
+        return jdbc.query(VERSION_SELECT + "WHERE v.report_id = ? AND v.version_no = ?", (rs, i) -> mapVersion(rs), reportId, versionNo).stream().findFirst();
+    }
+
+    @Override
+    public Map<Long, Integer> versionCounts(Collection<Long> reportIds) {
+        if (reportIds.isEmpty() || !hasVersionTable()) return Map.of();
+        StringBuilder sql = new StringBuilder("SELECT report_id, COUNT(*) FROM status_report_version WHERE report_id IN (");
+        int k = 0;
+        for (int i = 0; i < reportIds.size(); i++) sql.append(k++ > 0 ? ", ?" : "?");
+        sql.append(") GROUP BY report_id");
+        Map<Long, Integer> out = new HashMap<>();
+        jdbc.query(sql.toString(), rs -> { out.put(rs.getLong(1), rs.getInt(2)); }, reportIds.toArray());
+        return out;
+    }
+
     @Override
     public List<HistoryEvent> history(long reportId) {
         return jdbc.query("SELECT e.action, u.full_name, e.capacity, e.detail, e.at FROM status_report_event e JOIN app_user u ON u.id = e.actor_id "

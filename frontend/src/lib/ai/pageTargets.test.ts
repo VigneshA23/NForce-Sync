@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALL_ROLES, getNavPaths } from '../nav';
+import { ALL_ROLES, getLeadNavPaths, getNavPaths } from '../nav';
 import { canNavigateTo, pageIdFor, resolvePageTarget } from './pageTargets';
 
 // The registry's pageIds/roles, mirrored from backend/src/main/resources/ai-knowledge/pages/registry.yaml
@@ -47,7 +47,7 @@ describe('resolvePageTarget', () => {
     for (const [pageId, role] of REACHABLE) {
       const target = resolvePageTarget(pageId, role);
       expect(target, `${pageId} for ${role} should resolve`).not.toBeNull();
-      expect(getNavPaths(role).includes(target!.route) || isSharedRoute(target!.route)).toBe(true);
+      expect(getNavPaths(role).includes(target!.route) || (role === "employee" && getLeadNavPaths().includes(target!.route)) || isSharedRoute(target!.route)).toBe(true);
     }
   });
 

@@ -645,6 +645,14 @@ describe('who may edit a saved report', () => {
     expect(label(/^Prepared by/).disabled).toBe(false);
   });
 
+  it('a sent-back report names the reviewer and the decision time (IST) at the top, beside the comment', async () => {
+    reports[7] = REPORT({ state: 'SENT_BACK', reviewComment: 'Add the numbers', decidedByName: 'Lead Example', decidedAt: '2026-11-26T10:30:00Z' });
+    renderAt('/status-report/7');
+    const note = await screen.findByRole('note');
+    expect(note.textContent).toContain('Rejected by Lead Example on 26-11-2026, 4:00 PM IST');
+    expect(note.textContent).toContain('Add the numbers');
+  });
+
   it('a report that cannot be loaded: 404 and 403 each have their own message', async () => {
     reports[8] = httpError(404);
     renderAt('/status-report/8');

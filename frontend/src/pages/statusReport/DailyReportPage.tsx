@@ -7,6 +7,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { PageHeader } from '../../components/PageHeader';
 import { useAuth } from '../../lib/auth';
 import { extractError } from '../../lib/extractError';
+import { formatIstDateTime } from '../../lib/date';
 import { useUnsavedChangesGuard } from '../../lib/useUnsavedChangesGuard';
 import { btnNeutral, btnPrimary, btnSecondary, statusPillStyle } from '../../lib/uiStyles';
 import {
@@ -385,6 +386,13 @@ function ReportEditor({ reportId, report, initial, projects, canClone, carriedNo
         {reviewComment && report && (
           <div role="note" style={noticeStyle('var(--warn)')}>
             <div style={{ fontWeight: 600, marginBottom: 4 }}>{report.state === 'SENT_BACK' ? 'Rejected with this comment' : "Reviewer's comment"}</div>
+            {(report.decidedByName || report.decidedAt) && (
+              <div style={{ fontSize: 12, marginBottom: 6, opacity: 0.85 }}>
+                {report.state === 'SENT_BACK' ? 'Rejected' : 'Decided'}
+                {report.decidedByName ? ` by ${report.decidedByName}` : ''}
+                {report.decidedAt ? ` on ${formatIstDateTime(report.decidedAt)}` : ''}
+              </div>
+            )}
             <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{reviewComment}</div>
           </div>
         )}
