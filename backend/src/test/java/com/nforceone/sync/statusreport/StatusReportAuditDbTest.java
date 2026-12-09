@@ -118,6 +118,8 @@ class StatusReportAuditDbTest {
         long pm = user("PM"), poc = user("POC"), admin = user("Admin");
         long p = project(pm, null);
         long r = report(p, poc, "2026-12-01", "SUBMITTED", pm, false);
+        event(p, r, poc, "CREATE", null, "2026-12-01", "2026-12-01T04:00:00Z");   // SYNC-777: starting a report is its own action, not "other"
+        event(p, r, poc, "CLONE", null, "from report 1", "2026-12-01T04:30:00Z");
         event(p, r, poc, "SUBMIT", null, "first", "2026-12-01T05:00:00Z");
         event(p, r, pm, "SEND_BACK", "pm", "add tickets", "2026-12-01T06:00:00Z");
         event(p, r, poc, "SUBMIT", null, "second", "2026-12-01T07:00:00Z");
@@ -131,7 +133,7 @@ class StatusReportAuditDbTest {
 
         StatusReportAuditDtos.Filters mine = new StatusReportAuditDtos.Filters(p, null, null, null, null);
         var rows = audit.page(mine, false, 0, 50);   // oldest first
-        assertEquals(List.of("POC_ASSIGNED", "SUBMIT", "REJECT", "RESUBMIT", "ESCALATE", "APPROVE", "WITHDRAW"), rows.stream().map(e -> e.action()).toList());
+        assertEquals(List.of("POC_ASSIGNED", "CREATE", "CLONE", "SUBMIT", "REJECT", "RESUBMIT", "ESCALATE", "APPROVE", "WITHDRAW"), rows.stream().map(e -> e.action()).toList());
 
         var poc0 = rows.get(0);
         assertEquals("POC changed from Old Poc to New Poc", poc0.details());
@@ -140,18 +142,22 @@ class StatusReportAuditDbTest {
         assertEquals(p, poc0.projectId());
         assertEquals(admin, poc0.actorId());
 
-        var escalate = rows.get(4);
+        var escalate = rows.get(6);
         assertEquals("System", escalate.actorName());   // the automatic escalation is not blamed on the PM
         assertNull(escalate.actorRole());
-        var submit = rows.get(1);
+        var submit = rows.get(3);
         assertEquals(java.time.LocalDate.of(2026, 12, 1), submit.periodDate());
         assertEquals("DAILY", submit.reportType());
         assertEquals(Instant.parse("2026-12-01T05:00:00Z"), submit.at());
 
         StatusReportAuditDtos.Summary s = audit.summary(mine);
-        assertEquals(7, s.total());
+        assertEquals(9, s.total());
         assertEquals(1, s.withdrawn());
         assertEquals(1, s.pocAssigned());
+        assertEquals(1, s.created());
+        assertEquals(1, s.cloned());
+        assertEquals(1, audit.count(new StatusReportAuditDtos.Filters(p, "CLONE", null, null, null)));
+        assertEquals(1, audit.count(new StatusReportAuditDtos.Filters(p, "CREATE", null, null, null)));
         assertEquals(2, s.submitted());   // submit + resubmit
         assertEquals(1, s.approved());
         assertEquals(1, s.rejected());

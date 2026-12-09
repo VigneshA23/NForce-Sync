@@ -312,6 +312,25 @@ describe('Submit', () => {
     expect(put).not.toHaveBeenCalled();
   });
 
+  it('a sent-back report resubmitted after a Team Lead change shows the Team Lead it was routed to, not the one it was first filed with', async () => {
+    // the stored body still names the old Team Lead; the project's Team Lead is now someone else
+    reports[7] = REPORT({ state: 'SENT_BACK', body: { ...VALID_BODY, reviewedBy: 'Old Lead' } });
+    contextAnswer = { ...CONTEXT, reviewedBy: 'New Lead' };
+    posts['/submit'] = () => {
+      reports[7] = REPORT({ state: 'SUBMITTED', editable: false, body: { ...VALID_BODY, reviewedBy: 'New Lead' }, submittedAt: '2026-11-26T11:00:00Z' });
+      return { ok: true };
+    };
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
+    await waitFor(() => expect(label(/^Reviewed by/).value).toBe('New Lead'));
+    fireEvent.click(button('Resubmit for approval'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Submit' }));
+    await screen.findByText('Submitted for approval.');
+    // locked now: what is shown must be the server's copy, not the body loaded earlier
+    expect((await screen.findAllByText('New Lead')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Old Lead')).toBeNull();
+  });
+
   it('with unsaved edits it saves them first (with the version it read) and then submits', async () => {
     put.mockResolvedValue({ data: { id: 7, version: 4, issues: [] } } as never);
     renderAt('/status-report/7');

@@ -6,7 +6,7 @@ import { api } from './client';
  */
 
 /** What a person did (not the stored word). RESUBMIT is a second or later submit of the same report; WITHDRAW is the POC taking a submitted report back. */
-export type StatusAuditAction = 'POC_ASSIGNED' | 'SUBMIT' | 'RESUBMIT' | 'APPROVE' | 'REJECT' | 'ESCALATE' | 'WITHDRAW' | 'OTHER';
+export type StatusAuditAction = 'POC_ASSIGNED' | 'CREATE' | 'CLONE' | 'SUBMIT' | 'RESUBMIT' | 'APPROVE' | 'REJECT' | 'ESCALATE' | 'WITHDRAW' | 'OTHER';
 
 export interface StatusAuditEntry {
   id: string;
@@ -42,6 +42,10 @@ export interface StatusAuditPage {
 export interface StatusAuditSummary {
   total: number;
   pocAssigned: number;
+  /** A new daily or weekly report was started. */
+  created: number;
+  /** A new report started as a copy of another. */
+  cloned: number;
   /** Submit and resubmit together. */
   submitted: number;
   /** The POC took a submitted report back before it was decided. */

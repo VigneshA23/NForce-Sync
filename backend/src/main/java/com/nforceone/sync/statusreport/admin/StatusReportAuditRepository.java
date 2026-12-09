@@ -38,7 +38,7 @@ public class StatusReportAuditRepository {
             + " SELECT 'E' || e.id AS id, e.at AS at, "
             + "  CASE WHEN e.action = 'SUBMIT' AND e.report_id IS NOT NULL "
             + "            AND ROW_NUMBER() OVER (PARTITION BY e.report_id, e.action ORDER BY e.at, e.id) > 1 THEN 'RESUBMIT' "
-            + "       WHEN e.action = 'SUBMIT' THEN 'SUBMIT' WHEN e.action = 'APPROVE' THEN 'APPROVE' WHEN e.action = 'SEND_BACK' THEN 'REJECT' "
+            + "       WHEN e.action = 'CREATE' THEN 'CREATE' WHEN e.action = 'CLONE' THEN 'CLONE' WHEN e.action = 'SUBMIT' THEN 'SUBMIT' WHEN e.action = 'APPROVE' THEN 'APPROVE' WHEN e.action = 'SEND_BACK' THEN 'REJECT' "
             + "       WHEN e.action = 'ESCALATE' THEN 'ESCALATE' WHEN e.action = 'WITHDRAW' THEN 'WITHDRAW' ELSE 'OTHER' END AS action, "
             + "  e.action AS raw_action, e.project_id AS project_id, e.report_id AS report_id, e.actor_id AS actor_id, "
             + "  (e.capacity = 'system') AS by_system, e.detail AS details "
@@ -104,20 +104,22 @@ public class StatusReportAuditRepository {
         StringBuilder sql = new StringBuilder(TRAIL).append("SELECT t.action, COUNT(*)").append(JOINED);
         where(f, sql, args);
         sql.append(" GROUP BY t.action");
-        int[] c = new int[7];   // poc, submitted, withdrawn, approved, rejected, escalated, other
+        int[] c = new int[9];   // poc, created, cloned, submitted, withdrawn, approved, rejected, escalated, other
         jdbc.query(sql.toString(), rs -> {
             int n = rs.getInt(2);
             switch (rs.getString(1)) {
                 case "POC_ASSIGNED" -> c[0] += n;
-                case "SUBMIT", "RESUBMIT" -> c[1] += n;
-                case "WITHDRAW" -> c[2] += n;
-                case "APPROVE" -> c[3] += n;
-                case "REJECT" -> c[4] += n;
-                case "ESCALATE" -> c[5] += n;
-                default -> c[6] += n;
+                case "CREATE" -> c[1] += n;
+                case "CLONE" -> c[2] += n;
+                case "SUBMIT", "RESUBMIT" -> c[3] += n;
+                case "WITHDRAW" -> c[4] += n;
+                case "APPROVE" -> c[5] += n;
+                case "REJECT" -> c[6] += n;
+                case "ESCALATE" -> c[7] += n;
+                default -> c[8] += n;
             }
         }, args.toArray());
-        return new Summary(c[0] + c[1] + c[2] + c[3] + c[4] + c[5] + c[6], c[0], c[1], c[2], c[3], c[4], c[5], c[6]);
+        return new Summary(c[0] + c[1] + c[2] + c[3] + c[4] + c[5] + c[6] + c[7] + c[8], c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]);
     }
 
     /** Dropdown choices: the projects that have at least one entry, unaffected by the current filters. */

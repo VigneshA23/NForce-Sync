@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, ChevronsUpDown, CircleSlash, ListChecks, MoreHorizontal, RefreshCw, ShieldAlert,
-  Undo2, UserCog, UserPlus, X, Send,
+  Undo2, UserCog, UserPlus, X, Send, FilePlus, Copy,
 } from 'lucide-react';
 import { Card, KpiCard } from '../../components/KpiCard';
 import { Avatar, avatarColor } from '../../components/BlockerThread';
@@ -25,7 +25,9 @@ const PAGE_SIZE = 8;
 /** What each action is called and coloured (the Audit Log's palette). */
 const ACTIONS: { key: StatusAuditAction; label: string; color: string; filter: boolean }[] = [
   { key: 'POC_ASSIGNED', label: 'POC assigned', color: '#4C8DD6', filter: true },
-  { key: 'SUBMIT',       label: 'Submit',       color: '#E0A93B', filter: true },
+  { key: 'CREATE',       label: 'Create report', color: '#6C7BE0', filter: true },
+  { key: 'CLONE',        label: 'Clone report',  color: '#3FB6C9', filter: true },
+  { key: 'SUBMIT',       label: 'Submit',      color: '#E0A93B', filter: true },
   { key: 'RESUBMIT',     label: 'Resubmit',     color: '#E0A93B', filter: true },
   { key: 'APPROVE',      label: 'Approve',      color: '#2FB67C', filter: true },
   { key: 'REJECT',       label: 'Reject',       color: '#E4373D', filter: true },
@@ -166,6 +168,8 @@ export default function StatusReportAudit() {
   const kpis: { key: string; label: string; value: number; accent: string; icon: React.ReactNode }[] = summary ? [
     { key: 'total',     label: 'Total Logs',   value: summary.total,       accent: 'var(--txt)', icon: <ListChecks size={17} aria-hidden="true" /> },
     { key: 'poc',       label: 'POC assigned', value: summary.pocAssigned, accent: '#4C8DD6',    icon: <UserPlus size={17} aria-hidden="true" /> },
+    { key: 'created',   label: 'Created',      value: summary.created,     accent: '#6C7BE0',    icon: <FilePlus size={17} aria-hidden="true" /> },
+    { key: 'cloned',    label: 'Cloned',       value: summary.cloned,      accent: '#3FB6C9',    icon: <Copy size={17} aria-hidden="true" /> },
     { key: 'submitted', label: 'Submitted',    value: summary.submitted,   accent: '#E0A93B',    icon: <Send size={17} aria-hidden="true" /> },
     { key: 'withdrawn', label: 'Withdrawn',    value: summary.withdrawn,   accent: '#8A94A6',    icon: <Undo2 size={17} aria-hidden="true" /> },
     { key: 'approved',  label: 'Approved',     value: summary.approved,    accent: '#2FB67C',    icon: <CheckCircle2 size={17} aria-hidden="true" /> },
