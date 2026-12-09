@@ -79,7 +79,7 @@ class StatusReportAuditControllerTest {
                 LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 7), 9L, "Olu Poc", "Employee", "Daily report");
         when(service.list(any(), anyInt(), anyInt(), anyBoolean())).thenReturn(new Page(List.of(e), 1, 1, 0, 8,
                 List.of(new StatusReportAuditDtos.Option(4L, "Alpha Platform"))));
-        when(service.summary(any())).thenReturn(new Summary(8, 1, 2, 1, 1, 1, 1, 1));
+        when(service.summary(any())).thenReturn(new Summary(10, 1, 1, 1, 2, 1, 1, 1, 1, 1));
     }
 
     @Test
@@ -96,7 +96,7 @@ class StatusReportAuditControllerTest {
                     .andExpect(jsonPath("$.projects[0].name").value("Alpha Platform"));
             mvc.perform(get("/api/admin/status-report-audit/summary").header("Authorization", "Bearer tok-" + role))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.total").value(8)).andExpect(jsonPath("$.pocAssigned").value(1))
+                    .andExpect(jsonPath("$.total").value(10)).andExpect(jsonPath("$.pocAssigned").value(1)).andExpect(jsonPath("$.created").value(1)).andExpect(jsonPath("$.cloned").value(1))
                     .andExpect(jsonPath("$.submitted").value(2)).andExpect(jsonPath("$.withdrawn").value(1)).andExpect(jsonPath("$.escalated").value(1));
         }
     }

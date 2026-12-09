@@ -32,7 +32,7 @@ const page = (content: StatusAuditEntry[], over: Partial<StatusAuditPage> = {}):
 });
 
 const summaryOf = (over: Partial<StatusAuditSummary> = {}): StatusAuditSummary =>
-  ({ total: 7, pocAssigned: 1, submitted: 2, withdrawn: 1, approved: 1, rejected: 1, escalated: 1, other: 0, ...over });
+  ({ total: 9, pocAssigned: 1, created: 1, cloned: 1, submitted: 2, withdrawn: 1, approved: 1, rejected: 1, escalated: 1, other: 0, ...over });
 
 let listAnswer: StatusAuditPage | Error;
 let summaryAnswer: StatusAuditSummary | Error;
@@ -54,6 +54,8 @@ beforeEach(() => {
     entry('E4', { action: 'ESCALATE', actorName: 'System', actorRole: null, details: 'no decision after 48h' }),
     entry('E5', { action: 'APPROVE', actorName: 'Pat Manager', actorRole: 'PM' }),
     entry('E6', { action: 'REJECT', actorName: 'Pat Manager', actorRole: 'PM', reportType: 'WEEKLY', periodStart: '2026-11-30', periodDate: '2026-12-04' }),
+    entry('E7', { action: 'CREATE', rawAction: 'CREATE', details: '2026-12-07' }),   // SYNC-777: a new report reads "Create report", not "Other"
+    entry('E8', { action: 'CLONE', rawAction: 'CLONE', details: 'from report 7' }),   // a copy of another report reads "Clone report", not "Other"
   ]);
   summaryAnswer = summaryOf();
   get.mockReset();
@@ -70,9 +72,12 @@ describe('the trail', () => {
     renderPage();
     const table = await screen.findByRole('table');
     const rows = within(table).getAllByRole('row');
-    expect(rows).toHaveLength(7);   // header + six
-    expect(within(table).getAllByText('Alpha Platform').length).toBe(6);
+    expect(rows).toHaveLength(9);   // header + eight
+    expect(within(table).getAllByText('Alpha Platform').length).toBe(8);
     expect(within(table).getByText('POC assigned')).toBeTruthy();
+    expect(within(table).getByText('Create report')).toBeTruthy();
+    expect(within(table).getByText('Clone report')).toBeTruthy();
+    expect(within(table).queryByText('Other')).toBeNull();
     expect(within(table).getByText('Resubmit')).toBeTruthy();
     expect(within(table).getByText('Escalate')).toBeTruthy();
     expect(within(table).getByText('Approve')).toBeTruthy();
@@ -85,10 +90,10 @@ describe('the trail', () => {
       ['Timestamp', 'Actor', 'Action', 'Project', 'Report Date', 'Details', '']);
   });
 
-  it('shows the eight tiles with the summary counts', async () => {
+  it('shows the ten tiles with the summary counts', async () => {
     renderPage();
     await screen.findByRole('table');
-    for (const [label, n] of [['Total Logs', 7], ['POC assigned', 1], ['Submitted', 2], ['Withdrawn', 1], ['Approved', 1], ['Rejected', 1], ['Escalated', 1], ['Other', 0]] as const) {
+    for (const [label, n] of [['Total Logs', 9], ['POC assigned', 1], ['Created', 1], ['Cloned', 1], ['Submitted', 2], ['Withdrawn', 1], ['Approved', 1], ['Rejected', 1], ['Escalated', 1], ['Other', 0]] as const) {
       const card = (await screen.findAllByText(label)).map(e => e.closest('.nf-kpi-tile')).find(Boolean) as HTMLElement;
       expect(card.textContent).toContain(String(n));
     }
@@ -144,7 +149,7 @@ describe('filters', () => {
     renderPage();
     await screen.findByRole('table');
     const actions = within(screen.getByLabelText('Action')).getAllByRole('option').map(o => o.textContent);
-    expect(actions).toEqual(['All Actions', 'POC assigned', 'Submit', 'Resubmit', 'Approve', 'Reject', 'Escalate', 'Withdraw', 'Other']);
+    expect(actions).toEqual(['All Actions', 'POC assigned', 'Create report', 'Clone report', 'Submit', 'Resubmit', 'Approve', 'Reject', 'Escalate', 'Withdraw', 'Other']);
     expect(within(screen.getByLabelText('Project')).getAllByRole('option').map(o => o.textContent)).toEqual(['All Projects', 'Alpha Platform', 'Beta Portal']);
   });
 

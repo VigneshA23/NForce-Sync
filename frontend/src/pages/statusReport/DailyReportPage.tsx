@@ -350,7 +350,10 @@ function ReportEditor({ reportId, report, initial, projects, canClone, carriedNo
     try {
       await submitReport(id);
       void qc.invalidateQueries({ queryKey: ['status-report'] });
-      navigate(`${BACK}/${id}`, { replace: true, state: { notice: 'Submitted for approval.' } });
+      // A report that was already open stays on the same address, so the form would keep the body it loaded (with the Team Lead it had
+      // then). Reload it from the server so the submitted report shows who it was actually routed to; a new report changes address and mounts fresh.
+      if (reportId === null) navigate(`${BACK}/${id}`, { replace: true, state: { notice: 'Submitted for approval.' } });
+      else await onReload('Submitted for approval.');
     } catch (err) {
       applyError(err);
     } finally {

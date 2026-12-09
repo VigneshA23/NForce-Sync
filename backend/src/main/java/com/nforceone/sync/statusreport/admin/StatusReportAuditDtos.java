@@ -10,11 +10,11 @@ public final class StatusReportAuditDtos {
     private StatusReportAuditDtos() {}
 
     /**
-     * The actions the page shows (what a person did, not the stored word): POC_ASSIGNED, SUBMIT, RESUBMIT (a second or later submit of
+     * The actions the page shows (what a person did, not the stored word): POC_ASSIGNED, CREATE (a new daily or weekly report was started), CLONE (a new report started as a copy of another), SUBMIT, RESUBMIT (a second or later submit of
      * the same report), APPROVE, REJECT (stored as SEND_BACK), ESCALATE, WITHDRAW (the POC took a submitted report back before it was decided) and OTHER
-     * (create, delete, clone, takeover, excuse, supersede, a skipped escalation).
+     * (delete, takeover, excuse, supersede, a skipped escalation).
      */
-    public static final List<String> ACTIONS = List.of("POC_ASSIGNED", "SUBMIT", "RESUBMIT", "APPROVE", "REJECT", "ESCALATE", "WITHDRAW", "OTHER");
+    public static final List<String> ACTIONS = List.of("POC_ASSIGNED", "CREATE", "CLONE", "SUBMIT", "RESUBMIT", "APPROVE", "REJECT", "ESCALATE", "WITHDRAW", "OTHER");
 
     /**
      * One audit line. {@code reportType} / {@code periodStart} / {@code periodDate} are null for entries that are not about one report
@@ -25,7 +25,7 @@ public final class StatusReportAuditDtos {
                         String details) {}
 
     /** The page's tile counts for the same filters: they add up to {@code total}. */
-    public record Summary(int total, int pocAssigned, int submitted, int withdrawn, int approved, int rejected, int escalated, int other) {}
+    public record Summary(int total, int pocAssigned, int created, int cloned, int submitted, int withdrawn, int approved, int rejected, int escalated, int other) {}
 
     public record Option(Long id, String name) {}
 

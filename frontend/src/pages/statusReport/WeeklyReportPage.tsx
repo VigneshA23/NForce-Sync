@@ -300,7 +300,9 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
     try {
       await submitWeeklyReport(id);
       void qc.invalidateQueries({ queryKey: ['status-report'] });
-      navigate(weeklyReportPath(id), { replace: true, state: { notice: 'Submitted for approval.' } });
+      // Same as the daily form: an already-open report keeps its address, so reload it to show the submitted report as the server has it.
+      if (reportId === null) navigate(weeklyReportPath(id), { replace: true, state: { notice: 'Submitted for approval.' } });
+      else await onReload('Submitted for approval.');
     } catch (err) {
       applyError(err);
     } finally {

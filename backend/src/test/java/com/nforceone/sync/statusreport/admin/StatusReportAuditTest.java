@@ -81,7 +81,7 @@ class StatusReportAuditTest {
     void everyDocumentedActionIsAcceptedAsAFilter() {
         when(repo.count(any())).thenReturn(0);
         for (String action : StatusReportAuditDtos.ACTIONS) service.list(new Filters(null, action, null, null, null), 0, 8, true);
-        assertThat(StatusReportAuditDtos.ACTIONS).containsExactly("POC_ASSIGNED", "SUBMIT", "RESUBMIT", "APPROVE", "REJECT", "ESCALATE", "WITHDRAW", "OTHER");
+        assertThat(StatusReportAuditDtos.ACTIONS).containsExactly("POC_ASSIGNED", "CREATE", "CLONE", "SUBMIT", "RESUBMIT", "APPROVE", "REJECT", "ESCALATE", "WITHDRAW", "OTHER");
     }
 
     @Test
@@ -110,9 +110,9 @@ class StatusReportAuditTest {
 
     @Test
     void theSummaryIsPassedThroughUnchanged() {
-        Summary s = new Summary(11, 1, 4, 1, 2, 1, 1, 1);
+        Summary s = new Summary(13, 1, 1, 1, 4, 1, 2, 1, 1, 1);
         when(repo.summary(any())).thenReturn(s);
         assertThat(service.summary(null)).isEqualTo(s);
-        assertThat(s.total()).isEqualTo(s.pocAssigned() + s.submitted() + s.withdrawn() + s.approved() + s.rejected() + s.escalated() + s.other());
+        assertThat(s.total()).isEqualTo(s.pocAssigned() + s.created() + s.cloned() + s.submitted() + s.withdrawn() + s.approved() + s.rejected() + s.escalated() + s.other());
     }
 }
