@@ -89,8 +89,8 @@ final class InMemoryStatusReportStore implements StatusReportStore {
     public List<Stale> staleForEscalation(Instant cutoff) {
         List<Stale> out = new ArrayList<>();
         for (Rec r : recs.values()) {
-            if (!r.type.equals("DAILY") || !r.state.equals("SUBMITTED") || r.superseded || r.escalatedAt != null || r.submittedAt == null || r.submittedAt.isAfter(cutoff)) continue;
-            out.add(new Stale(r.id, r.projectId, r.ownerId, userNames.getOrDefault(r.ownerId, "User " + r.ownerId), r.title, r.approverId));
+            if (!r.state.equals("SUBMITTED") || r.superseded || r.escalatedAt != null || r.submittedAt == null || r.submittedAt.isAfter(cutoff)) continue;
+            out.add(new Stale(r.id, r.projectId, r.ownerId, userNames.getOrDefault(r.ownerId, "User " + r.ownerId), r.title, r.approverId, r.type.equals("WEEKLY")));
         }
         return out;
     }

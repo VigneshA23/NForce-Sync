@@ -28,4 +28,7 @@ public final class WeeklyReportDtos {
                          String title, int version, boolean superseded, boolean editable, String readOnlyReason, DailyReportBody body,
                          LocalDate weekStart, LocalDate weekEnd, boolean late, String reviewComment, Instant submittedAt, Instant decidedAt,
                          String decidedByName, String businessZone, Instant updatedAt, boolean canWithdraw) {}
+
+    /** "Generate": the starting text of a weekly report merged from the week's approved dailies, and the days it was merged from. */
+    public record Generated(DailyReportBody body, List<LocalDate> days) {}
 }

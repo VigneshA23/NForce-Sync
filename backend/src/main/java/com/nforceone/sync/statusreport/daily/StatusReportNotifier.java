@@ -82,7 +82,7 @@ public class StatusReportNotifier {
         switch (n.kind()) {
             case SUBMITTED -> {
                 Set<Long> deciders = submitRecipients(n);
-                boolean again = !n.weekly() && n.submission() != null && n.submission() > 1;
+                boolean again = n.submission() != null && n.submission() > 1;
                 for (Long id : deciders) {
                     if (again) {
                         notifications.send(id, TYPE_RESUBMITTED, clip(what + " resubmitted (v" + n.submission() + "): " + n.title(), 200),
@@ -173,7 +173,7 @@ public class StatusReportNotifier {
         Set<Long> out = new LinkedHashSet<>();
         Project project = projects.findById(n.projectId()).orElse(null);
         AppUser approver = n.approverId() != null ? users.findById(n.approverId()).orElse(null)
-                : project == null ? null : (!n.weekly() && project.getLead() != null ? project.getLead() : project.getPm());   // a Weekly report is decided by the PM only
+                : project == null ? null : (project.getLead() != null ? project.getLead() : project.getPm());
         if (live(approver) && approver.getId() != n.actorId()) out.add(approver.getId());
         return out;
     }

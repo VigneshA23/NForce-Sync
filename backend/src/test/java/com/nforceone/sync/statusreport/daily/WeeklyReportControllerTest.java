@@ -124,4 +124,19 @@ class WeeklyReportControllerTest {
         mvc.perform(post("/api/status-reports/weekly").contentType(MediaType.APPLICATION_JSON).content("{\"projectId\":10,\"date\":\"2026-11-23\"}"))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.existingReportId").value(42));
     }
+
+    @Test
+    void generateReturnsTheMergedBodyAndTheDaysAndANotReadyWeekIsA409ThatNamesTheDays() throws Exception {
+        var body = new DailyReportBody(10L, null, null, null, "2026-11-23", null, null, null, "• 23-11-2026: Monday", null, null, null, null, null, null, null, null);
+        when(weekly.generate(eq("a@example.test"), any(), isNull())).thenReturn(new WeeklyReportDtos.Generated(body, List.of(LocalDate.of(2026, 11, 23))));
+        mvc.perform(post("/api/status-reports/weekly/generate").contentType(MediaType.APPLICATION_JSON).content("{\"projectId\":10,\"date\":\"2026-11-23\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.body.summary").value("• 23-11-2026: Monday")).andExpect(jsonPath("$.days[0]").value("2026-11-23"));
+        verify(weekly).generate(eq("a@example.test"), any(), isNull());
+        verify(daily, never()).create(any(), any());
+
+        when(weekly.generate(eq("a@example.test"), any(), isNull())).thenThrow(StatusReportRejection.rules(
+                List.of(DailyReportRules.RuleIssue.of("week_not_ready", "Tuesday 24-11-2026: the daily report is waiting for approval."))));
+        mvc.perform(post("/api/status-reports/weekly/generate").contentType(MediaType.APPLICATION_JSON).content("{\"projectId\":10,\"date\":\"2026-11-23\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.reason").value("RULES"));
+    }
 }

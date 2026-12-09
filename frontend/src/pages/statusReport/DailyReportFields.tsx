@@ -2,7 +2,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { DatePicker } from '../../components/DatePicker';
 import { formatDate } from '../../lib/date';
 import {
-  BLOCKER_STATUSES, MAX_BLOCKER_ROWS, MAX_ITEM, MAX_LONG, MAX_PLAN_ITEMS, MAX_SHORT, MAX_TEST_ROWS, STATUSES,
+  BLOCKER_STATUSES, MAX_BLOCKER_ROWS, MAX_ITEM, MAX_LONG, MAX_PLAN_ITEMS, MAX_TEST_ROWS, STATUSES,
   S_BLOCKERS, S_DEFECTS, S_DETAILS, S_PLAN, S_SUMMARY, S_TESTS, parseSprint,
 } from '../../lib/statusReport/dailyValidator';
 import { W_DEFECTS, W_PLAN, W_STATUS } from '../../lib/statusReport/weeklyValidator';
@@ -33,6 +33,8 @@ export interface FieldsProps {
   sprintPlan?: { number: number; startDate: string; endDate: string }[];
   /** 'weekly' words the form for a week ("Week starting", "Plan for next week") and marks what is optional; default 'daily'. */
   variant?: 'daily' | 'weekly';
+  /** Weekly only: the sprints the chosen week falls in (from the PM's plan) and what is still missing from it. */
+  weekSprintNote?: { lines: string[]; warning: string };
 }
 
 /**
@@ -190,12 +192,12 @@ export function DailyReportFields(p: FieldsProps) {
               </select>
             )}
           </Labelled>
-          {text('details.sprint', 'sprint', 'Sprint number', { hint: 'such as 3', required: !weekly })}
-          {text('details.sprintStart', 'sprintStart', 'Sprint start', { type: 'date', required: !weekly, locked: !weekly })}
-          {text('details.sprintEnd', 'sprintEnd', 'Sprint end', { type: 'date', required: !weekly, min: v.sprintStart || undefined, locked: !weekly })}
+          {text('details.sprint', 'sprint', 'Sprint number', weekly ? { hint: 'from the sprint plan', locked: true } : { hint: 'such as 3', required: true })}
+          {text('details.sprintStart', 'sprintStart', 'Sprint start', { type: 'date', required: !weekly, locked: true })}
+          {text('details.sprintEnd', 'sprintEnd', 'Sprint end', { type: 'date', required: !weekly, min: v.sprintStart || undefined, locked: true })}
           {text('details.date', 'date', weekly ? 'Week starting' : 'Date', { type: 'date', hint: weekly ? 'a Monday' : undefined, required: true })}
-          {text('details.preparedBy', 'preparedBy', 'Prepared by', weekly ? { hint: `max ${MAX_SHORT}` } : { hint: 'filled in automatically', readOnly: true })}
-          {text('details.reviewedBy', 'reviewedBy', 'Reviewed by', weekly ? { hint: `max ${MAX_SHORT}` } : { hint: 'filled in automatically', readOnly: true })}
+          {text('details.preparedBy', 'preparedBy', 'Prepared by', { hint: 'filled in automatically', readOnly: true })}
+          {text('details.reviewedBy', 'reviewedBy', 'Reviewed by', { hint: 'filled in automatically', readOnly: true })}
           <Labelled path="details.status" label={weekly ? W_STATUS : "Today's status"} hint={weekly ? 'optional' : undefined} error={statusError} required={!weekly}>
             <select
               id={fieldId('details.status')} value={v.status} disabled={disabled} className="nf-field" aria-required={weekly ? undefined : true}
@@ -208,6 +210,12 @@ export function DailyReportFields(p: FieldsProps) {
             </select>
           </Labelled>
         </div>
+        {weekly && p.weekSprintNote && (p.weekSprintNote.lines.length > 0 || p.weekSprintNote.warning) && (
+          <div data-testid="week-sprint-note" aria-live="polite" style={{ margin: '12px 0 0', fontSize: 12.5, lineHeight: 1.5 }}>
+            {p.weekSprintNote.lines.length > 0 && <p style={{ margin: 0, color: 'var(--txt-mut)' }}>This week falls in {p.weekSprintNote.lines.join(' · ')}.</p>}
+            {p.weekSprintNote.warning && <p style={{ margin: '4px 0 0', color: 'var(--warn)' }}>{p.weekSprintNote.warning}</p>}
+          </div>
+        )}
         {!weekly && p.sprintPlan !== undefined && <SprintHint sprint={v.sprint} plan={p.sprintPlan} projectName={p.projectName} />}
       </Section>
 

@@ -9,14 +9,17 @@ import { useAuth } from '../../lib/auth';
 import { extractError } from '../../lib/extractError';
 import { useUnsavedChangesGuard } from '../../lib/useUnsavedChangesGuard';
 import { btnNeutral, btnPrimary, btnSecondary, statusPillStyle } from '../../lib/uiStyles';
-import { httpStatusOf, readRefusal, type RuleIssueDto } from '../../api/statusReport';
+import { httpStatusOf, readRefusal, useReportContext, type RuleIssueDto } from '../../api/statusReport';
 import {
-  checkWeeklyRules, createWeeklyReport, submitWeeklyReport, updateWeeklyReport, withdrawWeeklyReport, useWeeklyBoard, useWeeklyReport, weeklyReportPath,
+  checkWeeklyRules, createWeeklyReport, generateWeeklyReport, submitWeeklyReport, updateWeeklyReport, withdrawWeeklyReport, useWeeklyBoard, useWeeklyReport, weeklyReportPath,
   type WeeklyReportDto,
 } from '../../api/statusReportWeekly';
 import { parseDate } from '../../lib/statusReport/dailyValidator';
-import { isMonday, validateWeekly } from '../../lib/statusReport/weeklyValidator';
+import { isMonday, mondayOf, validateWeekly } from '../../lib/statusReport/weeklyValidator';
+import { addDays, dmy } from '../../lib/statusReport/weekDates';
+import { weekSprints } from '../../lib/statusReport/weekSprints';
 import { DailyReportFields } from './DailyReportFields';
+import { WeekRulesPanel, WeeklyPickStep } from './WeeklyPickStep';
 import { ReportPreview } from './ReportPreview';
 import { bodyFromValues, emptyValues, fieldId, fingerprint, valuesFromBody, type FormValues } from './reportForm';
 import { STATE_COLOR, STATE_LABEL } from './statusReportUi';
@@ -44,12 +47,10 @@ function Card({ title, message, action }: { title: string; message: string; acti
   );
 }
 
-/** "23-11-2026" from "2026-11-23", without going through Date (no timezone shift). */
-const dmy = (iso: string | null | undefined) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}` : '');
-
 /**
- * The Weekly Report form: /status-report/weekly/new (a new report) and /status-report/weekly/:id (open one). The sibling of the
- * Daily Report form, on the same fields: a week is chosen by its Monday, only the summary is required, and the server's week rules
+ * The Weekly Report: /status-report/weekly/new (a new report: first "Choose the week", then the form built from the week's approved daily
+ * reports) and /status-report/weekly/:id (open one, straight on the form). The sibling of the
+ * Daily Report form, on the same fields: a week starts on its Monday, only the summary is required, and the server's week rules
  * (not open yet, not owed, one report per week) are shown as "Week rules". Whether the person may edit is the server's
  * answer (editable / readOnlyReason); every save and submit is checked by the server again. All report text is shown as plain text.
  */
@@ -75,7 +76,7 @@ export default function WeeklyReportPage() {
     const projects = board.data?.projects.filter(p => p.canFile) ?? [];
     const wanted = Number(search.get('projectId'));
     const chosen = projects.find(p => p.projectId === wanted) ?? (projects.length === 1 ? projects[0] : undefined);
-    const week = search.get('week') ?? chosen?.nextRequired ?? board.data?.thisWeekStart ?? '';
+    const week = search.get('week') ?? '';   // the person picks the week on the first step unless a link carried it
     return (
       <ReportEditor
         key={`new:${nonce}`} reportId={null} report={null} projects={projects}
@@ -143,7 +144,7 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
   const location = useLocation();
   const qc = useQueryClient();
 
-  const [values, setValues] = useState<FormValues>(initial);
+  const [typed, setValues] = useState<FormValues>(initial);
   const [baseline, setBaseline] = useState(() => fingerprint(initial));
   const [savedId, setSavedId] = useState<number | null>(reportId);
   const [version, setVersion] = useState(report?.version ?? 0);
@@ -161,12 +162,25 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [generateOpen, setGenerateOpen] = useState(false);
+  // A new report starts on "Choose the week"; a saved one opens on the form.
+  const [stage, setStage] = useState<'pick' | 'form'>(reportId === null ? 'pick' : 'form');
+  const [pickedDay, setPickedDay] = useState(initial.date);
+  const [generatedNote, setGeneratedNote] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
   const canEdit = (report === null || report.editable) && forbidden === null;
+  // Prepared by, Reviewed by (the Team Lead, as on a Daily report) and the sprints come from the server for the chosen project and week;
+  // the person never types them. A week across two sprints shows both ("8, 9"); a missing next sprint is a note for the PM to add it.
+  const context = useReportContext(typed.projectId ? Number(typed.projectId) : null, canEdit).data;
+  const sprintsOfWeek = useMemo(() => weekSprints(context && String(context.projectId) === typed.projectId ? context.sprints : undefined, typed.date), [context, typed.projectId, typed.date]);
+  const values = useMemo<FormValues>(() => {
+    if (!(canEdit && context && String(context.projectId) === typed.projectId)) return typed;
+    return { ...typed, preparedBy: context.preparedBy ?? '', reviewedBy: context.reviewedBy ?? '', sprint: sprintsOfWeek.sprint, sprintStart: sprintsOfWeek.start, sprintEnd: sprintsOfWeek.end };
+  }, [typed, context, canEdit, sprintsOfWeek]);
   const dirty = canEdit && fingerprint(values) !== baseline;
-  const { dialog: leaveDialog } = useUnsavedChangesGuard(dirty);
+  const { dialog: leaveDialog } = useUnsavedChangesGuard(dirty && stage === 'form');
 
   const projectName = report?.projectName ?? projects.find(p => String(p.projectId) === values.projectId)?.projectName ?? '';
 
@@ -205,7 +219,8 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
     }, 400);
     return () => { stale = true; clearTimeout(t); };
   }, [ruleKey, canEdit, savedId]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const rules = refusedRules ?? (checked?.key === ruleKey ? checked.issues : []);
+  const advisory = checked?.key === ruleKey ? checked.issues : [];
+  const rules = refusedRules ?? advisory;
 
   useEffect(() => {
     if (firstRender.current) { firstRender.current = false; return; }
@@ -279,6 +294,50 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
     }
   }
 
+  // ---- Generate: the week's approved daily reports merged into this report (the POC then edits it and submits)
+  const canGenerate = values.projectId !== '' && parseDate(values.date) !== null && isMonday(values.date);
+  const hasTyped = fingerprint(values) !== fingerprint(emptyValues('', values.projectId === '' ? null : Number(values.projectId), values.date));
+
+  /** The first step: any day of the week was picked; the report is for that week's Monday. */
+  function pickDay(iso: string) {
+    setPickedDay(iso);
+    setRefusedRules(null);
+    setBanner(b => (b?.kind === 'ok' ? null : b));
+    setValues(prev => ({ ...prev, date: mondayOf(iso) ?? '' }));
+  }
+
+  function askToGenerate() {
+    if (!canGenerate) return;
+    if (hasTyped) setGenerateOpen(true);
+    else void generate();
+  }
+
+  async function generate() {
+    setGenerateOpen(false);
+    setBusy(true);
+    setBanner(null);
+    setRefusedRules(null);
+    try {
+      const res = await generateWeeklyReport(bodyFromValues(values), savedId);
+      setValues(prev => valuesFromBody(res.body, Number(prev.projectId)));
+      setServerIssues({});
+      setTouched(new Set());
+      setShowAll(false);
+      setGeneratedNote(`Filled in from ${res.days.length} approved daily ${res.days.length === 1 ? 'report' : 'reports'} (${res.days.map(dmy).join(', ')}). Check every value and edit what you need.`);
+      setStage('form');
+    } catch (err) {
+      const r = readRefusal(err);
+      if (r.status === 409 && r.reason === 'RULES') {
+        setRefusedRules(r.rules);
+        setBanner({ kind: 'error', text: 'This week cannot be generated yet. See "Week rules" below.' });
+      } else {
+        applyError(err);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function askToSubmit() {
     setShowAll(true);
     if (issues.length > 0) {
@@ -329,6 +388,44 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
   const reviewComment = report?.reviewComment?.trim() ? report.reviewComment : null;
   const weekLabel = values.date && isMonday(values.date) ? `Week of ${dmy(values.date)} to ${dmy(addDays(values.date, 4))}` : null;
 
+  const forbiddenEl = forbidden && (
+    <div role="alert" style={noticeStyle('var(--risk)')}>
+      <strong>You cannot change this report.</strong> {forbidden} The form is disabled.
+    </div>
+  );
+  const bannerEl = banner && (
+    <div role={banner.kind === 'error' ? 'alert' : 'status'} style={noticeStyle(banner.kind === 'error' ? 'var(--risk)' : 'var(--ok)')}>
+      {banner.text}{banner.link ? ' ' : ''}
+      {banner.link && <Link to={banner.link.to} style={{ color: 'var(--brand-bright)', fontWeight: 600 }}>{banner.link.label}</Link>}
+      {banner.action && (
+        <button type="button" className="nf-btn nf-btn--secondary" style={{ ...btnSecondary, marginLeft: 10 }} onClick={banner.action.run}>{banner.action.label}</button>
+      )}
+    </div>
+  );
+
+  if (stage === 'pick') {
+    return (
+      <div>
+        <PageHeader
+          title="New weekly report" subtitle="Weekly status report · Choose the week" icon={CalendarRange}
+          actions={<Link to={BACK} className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>Back</Link>}
+        />
+        <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {forbiddenEl}
+          {bannerEl}
+          <WeekRulesPanel rules={rules} />
+          <WeeklyPickStep
+            projects={projects} projectId={values.projectId} pickedDay={pickedDay} monday={isMonday(values.date) ? values.date : ''}
+            busy={busy} canBuild={canEdit && canGenerate && advisory.length === 0}
+            onProject={id => { setRefusedRules(null); setValues(prev => ({ ...prev, projectId: id })); }}
+            onPickDay={pickDay} onBuild={() => void generate()}
+          />
+        </div>
+        {leaveDialog}
+      </div>
+    );
+  }
+
   return (
     <div>
       <PageHeader
@@ -350,11 +447,7 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
       />
 
       <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {forbidden && (
-          <div role="alert" style={noticeStyle('var(--risk)')}>
-            <strong>You cannot change this report.</strong> {forbidden} The form is disabled.
-          </div>
-        )}
+        {forbiddenEl}
         {report && !report.editable && (
           <div role="note" style={noticeStyle('var(--info)')}>{readOnlyText(report)}</div>
         )}
@@ -369,29 +462,9 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
             <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{reviewComment}</div>
           </div>
         )}
-        {banner && (
-          <div role={banner.kind === 'error' ? 'alert' : 'status'} style={noticeStyle(banner.kind === 'error' ? 'var(--risk)' : 'var(--ok)')}>
-            {banner.text}{banner.link ? ' ' : ''}
-            {banner.link && <Link to={banner.link.to} style={{ color: 'var(--brand-bright)', fontWeight: 600 }}>{banner.link.label}</Link>}
-            {banner.action && (
-              <button type="button" className="nf-btn nf-btn--secondary" style={{ ...btnSecondary, marginLeft: 10 }} onClick={banner.action.run}>{banner.action.label}</button>
-            )}
-          </div>
-        )}
+        {bannerEl}
 
-        {rules.length > 0 && (
-          <section aria-label="Week rules" style={{ background: 'var(--panel)', border: '1px solid var(--warn)', borderRadius: 12, padding: '14px 18px' }}>
-            <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--warn)' }}>Week rules</h2>
-            <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 13, color: 'var(--txt)' }}>
-              {rules.map((r, n) => (
-                <li key={`${r.code}:${n}`}>
-                  {r.message}{' '}
-                  {r.existingReportId ? <Link to={weeklyReportPath(r.existingReportId)} style={{ color: 'var(--brand-bright)', fontWeight: 600 }}>Open that report</Link> : null}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <WeekRulesPanel rules={rules} />
 
         {view === 'preview' || (!canEdit && forbidden === null) ? (
           <div>
@@ -401,9 +474,18 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
         ) : (
           <div>
             <h2 ref={headingRef} tabIndex={-1} className="sr-only">Edit the report</h2>
+            {canEdit && canGenerate && (
+              <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 14 }}>
+                <button type="button" className="nf-btn nf-btn--secondary" style={btnSecondary} disabled={busy} onClick={askToGenerate}>
+                  {busy ? 'Building…' : 'Rebuild from the approved daily reports'}
+                </button>
+                {generatedNote && <span style={{ fontSize: 12.5, color: 'var(--txt-mut)' }}>{generatedNote}</span>}
+              </div>
+            )}
             <DailyReportFields
               values={values} onChange={setValues} errorFor={errorFor} onTouch={onTouch} onEdit={onEdit} disabled={disabled}
               projects={projects} projectLocked={savedId !== null} projectName={projectName} variant="weekly"
+              weekSprintNote={canEdit ? { lines: sprintsOfWeek.lines, warning: sprintsOfWeek.warning } : undefined}
             />
           </div>
         )}
@@ -432,6 +514,11 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
       </div>
 
       <ConfirmModal
+        open={generateOpen} onClose={() => setGenerateOpen(false)} onConfirm={() => void generate()}
+        title="Replace what you have typed?" confirmLabel="Rebuild" confirmTone="primary" initialFocus="cancel"
+        message="Replace what you have typed with the information from the week's approved daily reports?"
+      />
+      <ConfirmModal
         open={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={() => void submit()}
         title="Submit this weekly report?" confirmLabel="Submit" confirmTone="primary" initialFocus="cancel"
         message="Once submitted, the report is locked while it waits for approval. You can change it again only if it is sent back."
@@ -444,13 +531,6 @@ function ReportEditor({ reportId, report, initial, projects, carriedNotice, onRe
       {leaveDialog}
     </div>
   );
-}
-
-/** "2026-11-23" plus n days, as yyyy-MM-dd, on the calendar (UTC, so no timezone shift). */
-function addDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d + n));
-  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
 }
 
 const noticeStyle = (color: string): React.CSSProperties => ({

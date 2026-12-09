@@ -13,6 +13,7 @@ import com.nforceone.sync.statusreport.daily.DailyReportDtos.SaveResult;
 import com.nforceone.sync.statusreport.daily.DailyReportRules.RuleIssue;
 import com.nforceone.sync.statusreport.daily.StatusReportStore.StoredReport;
 import com.nforceone.sync.statusreport.daily.WeeklyReportDtos.Board;
+import com.nforceone.sync.statusreport.daily.WeeklyReportDtos.Generated;
 import com.nforceone.sync.statusreport.daily.WeeklyReportDtos.ProjectStrip;
 import com.nforceone.sync.statusreport.daily.WeeklyReportDtos.Report;
 import com.nforceone.sync.statusreport.daily.WeeklyReportDtos.Row;
@@ -158,14 +159,58 @@ public class WeeklyReportService {
         return new RulesCheck(issues.isEmpty(), issues, today);
     }
 
+    /**
+     * "Generate": the starting text of a weekly report, merged from the week's APPROVED daily reports ({@link WeeklyReportGenerator}).
+     * Only the project's filing POC may ask. The week must pass the ordinary week rules (a Monday, not in the future, owed, not held
+     * by another report; {@code excludeId} is the draft being edited), and every working day of it that is owed (not a holiday, not
+     * excused) must have an approved daily report, whoever filed it. Otherwise nothing is generated and each day that is not ready is
+     * named (409 RULES, code {@code week_not_ready}). Nothing is saved.
+     */
+    @Transactional(readOnly = true)
+    public Generated generate(String email, DailyReportBody body, Long excludeId) {
+        store.requireSchema();
+        AppUser user = actor(email);
+        Project project = filingProject(user, body.projectId());
+        LocalDate monday = DailyReportValidator.parseDate(body.date());
+        if (monday == null) throw StatusReportRejection.rules(List.of(RuleIssue.of("not_monday", "Pick the Monday that starts the week.")));
+        List<RuleIssue> rules = ruleIssues(user, project, monday, excludeId, false);
+        if (!rules.isEmpty()) throw StatusReportRejection.rules(rules);
+
+        LocalDate friday = monday.plusDays(4);
+        Set<LocalDate> hol = holidayDates(monday, friday);
+        Set<LocalDate> excused = store.excusedDates(project.getId(), monday, friday);
+        Map<LocalDate, DailyReportCalendar.Filed> filed = store.liveStates(project.getId(), monday, friday);
+        List<RuleIssue> notReady = new ArrayList<>();
+        List<WeeklyReportGenerator.Day> days = new ArrayList<>();
+        for (LocalDate d = monday; !d.isAfter(friday); d = d.plusDays(1)) {
+            if (hol.contains(d) || excused.contains(d)) continue;   // nothing is owed for that day
+            DailyReportCalendar.Filed f = filed.get(d);
+            String day = DailyReportRules.describe(d);
+            if (f == null) notReady.add(RuleIssue.of("week_not_ready", day + ": no daily report was filed for this day."));
+            else if (!"APPROVED".equals(f.state())) notReady.add(RuleIssue.of("week_not_ready", day + ": the daily report " + notApproved(f.state()) + "."));
+            else days.add(new WeeklyReportGenerator.Day(d, store.find(f.id()).orElseThrow(() -> forbidden(StatusReportPolicy.CANNOT_SEE)).body()));
+        }
+        if (!notReady.isEmpty()) throw StatusReportRejection.rules(notReady);
+        return new Generated(stamped(WeeklyReportGenerator.generate(project.getId(), monday, days), user, project, monday), days.stream().map(WeeklyReportGenerator.Day::date).toList());
+    }
+
+    private static String notApproved(String state) {
+        return switch (state) {
+            case "SUBMITTED" -> "is waiting for approval";
+            case "SENT_BACK" -> "was rejected and is not approved yet";
+            default -> "is still a draft";
+        };
+    }
+
     /* ---------------------------------------------------------------------------------------------- writes */
 
     public SaveResult create(String email, DailyReportBody body) {
         store.requireSchema();
         AppUser user = actor(email);
         Project project = filingProject(user, body.projectId());
-        refuseUnstorable(body);
         LocalDate monday = DailyReportValidator.parseDate(body.date());
+        body = stamped(body, user, project, monday);
+        refuseUnstorable(body);
         if (monday != null) supersedeOrphanOrRefuse(user, project, monday, null);
         long id;
         try {
@@ -189,9 +234,9 @@ public class WeeklyReportService {
         if (body.expectedVersion() == null) {
             throw StatusReportRejection.unprocessable("VERSION_REQUIRED", "expectedVersion is required.");
         }
-        DailyReportBody normalized = withProject(body, r.projectId());
+        LocalDate monday = DailyReportValidator.parseDate(body.date());
+        DailyReportBody normalized = stamped(withProject(body, r.projectId()), user, project, monday);
         refuseUnstorable(normalized);
-        LocalDate monday = DailyReportValidator.parseDate(normalized.date());
         if (monday != null) supersedeOrphanOrRefuse(user, project, monday, id);
         boolean saved;
         try {
@@ -221,7 +266,7 @@ public class WeeklyReportService {
         Project project = projects.findById(source.projectId()).orElseThrow(() -> forbidden(StatusReportPolicy.NOT_POC));
         requireCanFile(user, project);
         policy.requireCanRead(user, project, source.ownerId());
-        DailyReportBody copy = DailyReportContent.copyForReuse(withProject(source.body(), source.projectId()));
+        DailyReportBody copy = stamped(DailyReportContent.copyForReuse(withProject(source.body(), source.projectId())), user, project, null);
         long newId = store.insertWeekly(project.getId(), user.getId(), title(project.getName(), null), copy, DailyReportContent.hash(copy));
         store.addEvent(project.getId(), newId, user.getId(), "COPY", null, "from report " + id);
         return new SaveResult(newId, 0, WeeklyReportValidator.validate(copy));
@@ -246,12 +291,29 @@ public class WeeklyReportService {
             throw StatusReportRejection.conflict("DUPLICATE_CONTENT", "This report has exactly the same content as \"" + same.get().title()
                     + "\" (" + same.get().ownerName() + "). Update it with this week's real information before submitting.", same.get().id());
         }
-        if (!store.markSubmitted(id, r.version(), null)) {   // a Weekly report has no fixed approver: the Team Lead or the PM may decide
+        // Same routing as a Daily report: the approver is fixed here (the project's Team Lead, or the PM when the POC is the Team Lead).
+        // A resubmission is routed the same way, whoever sent the week back, and markSubmitted restarts the escalation clock.
+        AppUser approver = policy.approverFor(project, user.getId());
+        if (approver == null) {
+            throw StatusReportRejection.conflict("NO_APPROVER", "This project has no active Team Lead or Project Manager who can approve the report. Ask an administrator to fix the project.");
+        }
+        // "Prepared by", "Reviewed by" and the sprints are the server's: set again now, from the approver just chosen and the current plan.
+        DailyReportBody stampedBody = stamped(r.body(), user, project, monday);
+        if (!java.util.Objects.equals(stampedBody.preparedBy(), r.body().preparedBy()) || !java.util.Objects.equals(stampedBody.reviewedBy(), r.body().reviewedBy())
+                || !java.util.Objects.equals(stampedBody.sprint(), r.body().sprint()) || !java.util.Objects.equals(stampedBody.sprintStart(), r.body().sprintStart())
+                || !java.util.Objects.equals(stampedBody.sprintEnd(), r.body().sprintEnd())) {
+            if (!store.updateWeekly(id, r.version(), r.title(), stampedBody, DailyReportContent.hash(stampedBody))) {
+                throw StatusReportRejection.conflict("STALE_VERSION", "This report was changed or locked since you opened it. Reload it.");
+            }
+            r = load(id);
+        }
+        if (!store.markSubmitted(id, r.version(), approver.getId())) {
             throw StatusReportRejection.conflict("STALE_VERSION", "This report was changed or locked since you opened it. Reload it.");
         }
+        int submission = store.countEvents(id, "SUBMIT") + 1;   // 1 = the first submit; above 1 the week was sent back and is back again
         store.addEvent(project.getId(), id, user.getId(), "SUBMIT", null, r.title());
         events.publishEvent(new StatusReportNotice(StatusReportNotice.Kind.SUBMITTED, id, project.getId(), user.getId(), user.getFullName(),
-                r.ownerId(), r.ownerName(), r.title(), null, true));
+                r.ownerId(), r.ownerName(), r.title(), null, approver.getId(), true, submission, null));
     }
 
     /**
@@ -335,6 +397,19 @@ public class WeeklyReportService {
         if (!format.isEmpty()) throw StatusReportRejection.validation(format);
     }
 
+    /**
+     * Prepared by is the caller and Reviewed by the person who will review the report (the Team Lead, or the PM when the POC is the Team
+     * Lead), exactly as for a Daily report; the sprint number and dates are the PM's plan for the week (two sprints when the week
+     * crosses a sprint boundary). All of these are the server's to set, so whatever a client sent is ignored. {@code monday} may be null.
+     */
+    private DailyReportBody stamped(DailyReportBody b, AppUser user, Project project, LocalDate monday) {
+        AppUser reviewer = policy.approverFor(project, user.getId());
+        WeeklySprints w = WeeklySprints.of(store.sprintPlan(project.getId()), monday);
+        DailyReportBody p = b.withPeople(user.getFullName(), reviewer == null ? null : reviewer.getFullName());
+        return new DailyReportBody(p.projectId(), w.sprint(), w.start(), w.end(), p.date(), p.preparedBy(), p.reviewedBy(), p.status(), p.summary(),
+                p.scope(), p.devSummary(), p.qaSummary(), p.tests(), p.defects(), p.blockers(), p.plan(), p.expectedVersion());
+    }
+
     private static DailyReportBody withProject(DailyReportBody b, long projectId) {
         return new DailyReportBody(projectId, b.sprint(), b.sprintStart(), b.sprintEnd(), b.date(), b.preparedBy(), b.reviewedBy(), b.status(),
                 b.summary(), b.scope(), b.devSummary(), b.qaSummary(), b.tests(), b.defects(), b.blockers(), b.plan(), b.expectedVersion());
@@ -350,10 +425,15 @@ public class WeeklyReportService {
         return holidays.findByHolidayDateBetween(from, to).stream().map(Holiday::getHolidayDate).collect(Collectors.toSet());
     }
 
-    /** Runs the week rules for {@code monday}; {@code forSubmit} also requires that the filing window has opened. */
+    /**
+     * Runs the week rules for {@code monday}; {@code forSubmit} also requires that the filing window has opened. A week may be FILED from
+     * the project's own first full week (the Monday on or after its reporting start), however far back: the global
+     * {@code owed-from} date only decides what the board, the calendar and the reminders call "owed", so an older week whose daily
+     * reports are all approved can still be built and filed.
+     */
     private List<RuleIssue> ruleIssues(AppUser user, Project project, LocalDate monday, Long excludeId, boolean forSubmit) {
         LocalDate today = clock.today();
-        LocalDate firstOwed = settings.firstOwedMonday(window.from(project, today));
+        LocalDate firstOwed = WeeklySettings.mondayOnOrAfter(window.from(project, today));
         LocalDate friday = monday.plusDays(4);
         Set<LocalDate> hol = holidayDates(monday, friday);
         Set<LocalDate> excused = store.excusedDates(project.getId(), monday, friday);

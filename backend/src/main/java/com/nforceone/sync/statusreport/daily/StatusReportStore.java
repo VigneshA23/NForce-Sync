@@ -192,12 +192,12 @@ public interface StatusReportStore {
     /* ------------------------------------------------------------------------------------- escalation (V123) */
 
     /** A submitted report that has waited past the limit without a first decision. */
-    record Stale(long id, long projectId, long ownerId, String ownerName, String title, Long approverId) {}
+    record Stale(long id, long projectId, long ownerId, String ownerName, String title, Long approverId, boolean weekly) {}
 
     /** How many hours a submitted report may wait for its Team Lead before the PM is brought in (default 48). */
     int escalationSlaHours();
 
-    /** LIVE reports still SUBMITTED, never escalated, whose submit time is at or before {@code cutoff}. */
+    /** LIVE reports (Daily and Weekly alike) still SUBMITTED, never escalated, whose submit time is at or before {@code cutoff}. */
     List<Stale> staleForEscalation(Instant cutoff);
 
     /**

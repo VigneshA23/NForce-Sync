@@ -44,7 +44,9 @@ public final class WeeklyReportValidator {
 
     /** Values that cannot be stored (and a week that does not start on a Monday); they refuse even "Save draft". */
     public static List<DailyReportIssue> formatIssues(DailyReportBody b) {
-        List<DailyReportIssue> out = new ArrayList<>(DailyReportValidator.formatIssues(b).stream().map(WeeklyReportValidator::reword).toList());
+        // the sprint number is the server's ("8, 9" for a week across two sprints), so the Daily "whole number" rule does not apply
+        List<DailyReportIssue> out = new ArrayList<>(DailyReportValidator.formatIssues(b).stream()
+                .filter(i -> !i.path().equals("details.sprint")).map(WeeklyReportValidator::reword).toList());
         LocalDate d = DailyReportValidator.parseDate(b.date());
         if (d != null && d.getDayOfWeek() != DayOfWeek.MONDAY) {
             out.add(new DailyReportIssue("details.date", DailyReportValidator.S_DETAILS, "Week starting",

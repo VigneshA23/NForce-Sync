@@ -592,9 +592,11 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
   const pendingApprovalsCount = useLeadPendingPiecesCount(isLead);
   // Sidebar PM Approvals badge — v2 pending pieces (all pending = escalated count for PM).
   const pmPendingCount = usePendingPiecesCount(isPm);
-  // Sidebar Status Report badges: daily reports waiting for this person as Team Lead; and, on Report Review, the daily reports escalated to
-  // them as PM plus the weekly ones (Admin / Super Admin only read, so they count 0 and get no badge). Same queries as the pages.
-  const statusReportLead = useStatusReportPendingCount(isLead, 'daily');
+  // Sidebar Status Report badges: the daily and weekly reports waiting for this person as Team Lead; and, on Report Review, the daily and
+  // weekly reports escalated to them as PM (Admin / Super Admin only read, so they count 0 and get no badge). Same queries as the pages.
+  const statusReportLeadDaily = useStatusReportPendingCount(isLead, 'daily');
+  const statusReportLeadWeekly = useStatusReportPendingCount(isLead, 'weekly');
+  const statusReportLead = statusReportLeadDaily + statusReportLeadWeekly;
   const statusReportPmDaily = useStatusReportPendingCount(!!caps.statusReviewVisible && caps.managesProjectIds.length > 0, 'daily');
   const statusReportPmWeekly = useStatusReportPendingCount(!!caps.statusReviewVisible && caps.managesProjectIds.length > 0, 'weekly');
   const statusReportCounts = { lead: statusReportLead, pm: statusReportPmDaily + statusReportPmWeekly };

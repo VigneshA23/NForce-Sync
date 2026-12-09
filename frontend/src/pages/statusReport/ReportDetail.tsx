@@ -202,9 +202,7 @@ export function ReportDetail({ id, canDecide, type, escalated = false, versions 
         </div>
       ) : (
         <div role="note" style={noticeStyle('var(--info)')}>
-          You can read this report but not decide it. {weekly
-            ? "Only the project's Project Manager decides a weekly report."
-            : 'The Team Lead decides a daily report, and the Project Manager decides it once it is escalated.'}
+          You can read this report but not decide it. The Team Lead decides a {weekly ? 'weekly' : 'daily'} report, and the Project Manager decides it once it is escalated.
         </div>
       ))}
 

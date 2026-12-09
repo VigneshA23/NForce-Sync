@@ -3,6 +3,7 @@ package com.nforceone.sync.statusreport.daily;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.RulesCheck;
 import com.nforceone.sync.statusreport.daily.DailyReportDtos.SaveResult;
 import com.nforceone.sync.statusreport.daily.WeeklyReportDtos.Board;
+import com.nforceone.sync.statusreport.daily.WeeklyReportDtos.Generated;
 import com.nforceone.sync.statusreport.daily.WeeklyReportDtos.Report;
 import com.nforceone.sync.statusreport.daily.WeeklyReportDtos.Row;
 import org.springframework.http.HttpStatus;
@@ -57,6 +58,12 @@ public class WeeklyReportController {
     @PostMapping("/rules-check")
     public RulesCheck rulesCheck(@RequestBody DailyReportBody body, @RequestParam(required = false) Long excludeId) {
         return service.rulesCheck(email(), body, excludeId);
+    }
+
+    /** "Generate": merges the week's approved dailies into a weekly body (nothing is saved). Body: projectId and date (the Monday). */
+    @PostMapping("/generate")
+    public Generated generate(@RequestBody DailyReportBody body, @RequestParam(required = false) Long excludeId) {
+        return service.generate(email(), body, excludeId);
     }
 
     @PostMapping

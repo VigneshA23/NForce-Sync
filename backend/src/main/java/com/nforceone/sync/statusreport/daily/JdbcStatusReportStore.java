@@ -347,12 +347,12 @@ public class JdbcStatusReportStore implements StatusReportStore {
 
     @Override
     public List<Stale> staleForEscalation(Instant cutoff) {
-        return jdbc.query("SELECT r.id, r.project_id, r.owner_id, u.full_name, r.title, r.approver_id "
+        return jdbc.query("SELECT r.id, r.project_id, r.owner_id, u.full_name, r.title, r.approver_id, r.report_type "
                 + "FROM status_report r JOIN app_user u ON u.id = r.owner_id "
-                + "WHERE r.report_type = 'DAILY' AND r.state = 'SUBMITTED' AND r.superseded_at IS NULL AND r.escalated_at IS NULL AND r.submitted_at <= ? "
+                + "WHERE r.state = 'SUBMITTED' AND r.superseded_at IS NULL AND r.escalated_at IS NULL AND r.submitted_at <= ? "
                 + "ORDER BY r.submitted_at, r.id",
                 (rs, i) -> new Stale(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4), rs.getString(5),
-                        rs.getObject(6) == null ? null : rs.getLong(6)),
+                        rs.getObject(6) == null ? null : rs.getLong(6), "WEEKLY".equals(rs.getString(7))),
                 java.sql.Timestamp.from(cutoff));
     }
 

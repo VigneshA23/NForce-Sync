@@ -15,7 +15,8 @@ import java.time.temporal.TemporalAdjusters;
  *       Monday on or after this date is ever owed or shown as missed, so switching weekly reports on does not create a wall of
  *       false "missed" weeks. Set it to the Monday after the day Weekly goes live. An invalid value fails at startup.
  *       From that week onward the POC may file any owed week, however far back (the old {@code back-weeks} limit is gone; a leftover
- *       {@code app.status-reports.weekly.back-weeks} value is simply ignored).</li>
+ *       {@code app.status-reports.weekly.back-weeks} value is simply ignored). It does NOT stop a POC FILING an older week (one whose
+ *       daily reports exist and are approved): filing is limited only by the project's own first full week.</li>
  * </ul>
  * A project's own first owed week is also never earlier than the Monday on or after its {@link ReportingWindow} start, so only FULL
  * weeks are owed.

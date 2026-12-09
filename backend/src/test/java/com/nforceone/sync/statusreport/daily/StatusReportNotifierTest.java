@@ -307,11 +307,12 @@ class StatusReportNotifierTest {
     }
 
     @Test
-    void aWeeklyWithdrawalGoesToThePmAndLinksToTheWeeklyReviewList() {
+    void aWeeklyWithdrawalGoesToTheTeamLeadAndLinksToTheWeeklyReviewList() {
+        long tl = teamLead().getId();
         project.setLead(teamLead());
         notifier.deliver(weekly(StatusReportNotice.Kind.WITHDRAWN, 1, null));
-        assertEquals(Set.of(3L), sentTo());
-        verify(notifications).send(eq(3L), eq("STATUS_REPORT_WITHDRAWN"), eq("Weekly report withdrawn: Weekly - P1 - 23-11-2026 to 27-11-2026"), anyString(), eq("/report-review?type=weekly"));
+        assertEquals(Set.of(tl), sentTo());
+        verify(notifications).send(eq(tl), eq("STATUS_REPORT_WITHDRAWN"), eq("Weekly report withdrawn: Weekly - P1 - 23-11-2026 to 27-11-2026"), anyString(), eq("/report-review?type=weekly"));
     }
 
     @Test
@@ -322,9 +323,9 @@ class StatusReportNotifierTest {
     }
 
     @Test
-    void aWeeklySubmitIsToldToThePmOnly_neverToTheTeamLeadWhoCannotDecideIt() {
+    void aWeeklySubmitIsToldToTheTeamLeadLikeADailyOne_nobodyElse() {
         project.setLead(teamLead());
         notifier.deliver(weekly(StatusReportNotice.Kind.SUBMITTED, 1, null));
-        assertEquals(Set.of(3L), sentTo());
+        assertEquals(Set.of(teamLead().getId()), sentTo());
     }
 }

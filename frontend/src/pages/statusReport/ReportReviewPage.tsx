@@ -8,7 +8,7 @@ import { ReportDetail, type ReportType } from './ReportDetail';
 /**
  * "Report Review" (Project Manager, Admin, Super Admin): the same screen as the Team Lead's "Status Report Approvals"
  * ({@link ApprovalsView}), over the projects the person manages (every project for an Admin or Super Admin), with a Daily / Weekly
- * switch on top. The Project Manager gets Approve / Reject once a daily report has escalated (and always on a weekly one); Admin and
+ * switch on top. The Project Manager gets Approve / Reject once a daily or weekly report has escalated; Admin and
  * Super Admin only read. The server scopes the rows and answers 403 when there is nothing for the person (the view shows not-authorized).
  * /report-review?report=ID opens that report, and &type=weekly a weekly one (the links in notifications).
  */

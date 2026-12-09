@@ -146,7 +146,7 @@ describe('a weekly report in the review pane', () => {
     renderAt('/report-review?report=31&type=weekly');
     await screen.findByRole('heading', { name: 'Weekly - Alpha Platform - 2026-11-23 to 2026-11-27' });
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
-    expect(screen.getByText(/You can read this report but not decide it\. Only the project's Project Manager decides a weekly report/)).toBeTruthy();
+    expect(screen.getByText(/You can read this report but not decide it\. The Team Lead decides a weekly report, and the Project Manager decides it once it is escalated/)).toBeTruthy();
   });
 
   it('a superseded weekly report says "week" and cannot be decided', async () => {

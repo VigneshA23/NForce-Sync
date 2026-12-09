@@ -32,7 +32,7 @@ const monthOf = (iso: string) => `${MONTHS[Number(iso.slice(5, 7)) - 1] ?? iso.s
 /**
  * The one approvals screen for status reports, used by the Team Lead ("Status Report Approvals") and by the Project Manager, Admin and
  * Super Admin ("Report Review"), so all four read and behave the same way, like the EOD Approvals pages: Pending / Approved / Rejected
- * tabs with counts (plus an Escalated tab on the daily queue: pending reports the Team Lead let wait, shown with the Team Lead's name), cards showing project, report date, POC, submitted time (IST) and hours waited, an "Escalated to PM" label once the
+ * tabs with counts (plus an Escalated tab on the daily and the weekly queue: pending reports the Team Lead let wait, shown with the Team Lead's name), cards showing project, report date, POC, submitted time (IST) and hours waited, an "Escalated to PM" label once the
  * PM may decide too, filters for search, project, date range and (on All reports) state, and an "All reports" tab that lists every
  * submitted report by project, then month, then date (newest first). The server scopes the rows and decides who may decide: the Team
  * Lead (approver) and, once escalated, the PM get Approve / Reject; Admin and Super Admin read only. Drafts never reach this screen.
@@ -101,8 +101,7 @@ export function ApprovalsView({ title, subtitle, type = 'daily', headerExtra }: 
       <div role="tablist" style={{ ...tabBarStyle, margin: '18px 0 16px' }}>
         {([
           ['pending', 'Pending', countOf('SUBMITTED')],
-          // only a daily report escalates (a weekly report goes to the PM from the start)
-          ...(weekly ? [] : [['escalated', 'Escalated', inScope.filter(isEscalated).length]]),
+          ['escalated', 'Escalated', inScope.filter(isEscalated).length],
           ['approved', 'Approved', countOf('APPROVED')],
           ['rejected', 'Rejected', countOf('SENT_BACK')],
           ['all', 'All reports', inScope.length],
@@ -117,9 +116,7 @@ export function ApprovalsView({ title, subtitle, type = 'daily', headerExtra }: 
       {rows.length > 0 && !rows.some(r => r.canDecide) && (
         // Nothing here is this person's to decide (an Admin or Super Admin, or a Project Manager before a report escalates): say so once.
         <div role="note" style={{ ...noticeStyle('var(--info)'), marginBottom: 14 }}>
-          View only: you can read these reports, but you are not the approver of any of them. {weekly
-            ? "Only the project's Project Manager decides a weekly report."
-            : 'The Team Lead decides a daily report, and the Project Manager decides it once it is escalated.'}
+          View only: you can read these reports, but you are not the approver of any of them. The Team Lead decides a {weekly ? 'weekly' : 'daily'} report, and the Project Manager decides it once it is escalated.
         </div>
       )}
 

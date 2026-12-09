@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DailyBody } from './dailyValidator';
-import { groupWeeklyBySection, isMonday, validateWeekly, weeklyFormatIssues } from './weeklyValidator';
+import { groupWeeklyBySection, isMonday, mondayOf, validateWeekly, weeklyFormatIssues } from './weeklyValidator';
+import { addDays, dmy } from './weekDates';
 
 /**
  * The client twin of the server's WeeklyReportValidator: the Daily format rules unchanged, only the project / week / summary required,
@@ -47,6 +48,24 @@ describe('the week', () => {
     const issues = weeklyFormatIssues(body({ date: '2026-11-24' }));
     expect(issues).toEqual([{ path: 'details.date', section: 'Details', label: 'Week starting', message: 'The week must start on a Monday (Tuesday 24-11-2026 is not one).', format: true }]);
     expect(weeklyFormatIssues(body({ date: '' }))).toEqual([]);   // no week yet is a draft
+  });
+});
+
+describe('any day of a week maps to its Monday', () => {
+  it('gives the Monday of the week for each day Monday to Sunday, across a month and a year end', () => {
+    for (const d of ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']) expect(mondayOf(d)).toBe('2026-11-23');
+    expect(mondayOf('2026-12-01')).toBe('2026-11-30');   // across a month
+    expect(mondayOf('2027-01-01')).toBe('2026-12-28');   // across a year
+    expect(mondayOf('2024-03-01')).toBe('2024-02-26');   // a leap year
+  });
+  it('is null for anything that is not a date', () => {
+    for (const bad of ['', '2026-02-30', 'tomorrow', null, undefined]) expect(mondayOf(bad)).toBeNull();
+  });
+  it('the week shown is Monday plus four days, written dd-mm-yyyy', () => {
+    expect(addDays('2026-11-23', 4)).toBe('2026-11-27');
+    expect(addDays('2026-11-30', 4)).toBe('2026-12-04');
+    expect(dmy('2026-11-23')).toBe('23-11-2026');
+    expect(dmy('')).toBe('');
   });
 });
 

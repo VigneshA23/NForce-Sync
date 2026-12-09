@@ -83,7 +83,6 @@ function Weekly({ data }: { data: WeeklyBoardDto }) {
       {data.projects.length === 0
         ? <EmptyState title="No projects to file for" hint="Projects you file weekly reports for will appear here." />
         : <WeekCalendarCard projects={data.projects} />}
-      <WeekLegend />
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <label style={{ position: 'relative', flex: '1 1 240px', maxWidth: 360 }}>
@@ -125,7 +124,14 @@ function WeekCalendarCard({ projects }: { projects: WeeklyStripDto[] }) {
   const strip = projects.find(p => p.projectId === projectId) ?? projects[0];
   return (
     <section aria-label={`Weekly calendar of ${strip.projectName}`} style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: '14px 16px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--txt)' }}>Weekly calendar</h2>
+          <p style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.5, color: 'var(--txt-mut)', maxWidth: 560 }}>
+            One report per week, covering Monday to Friday. You can submit it from the week's last working day, and it is due by the end of the
+            following Monday. Click a week to open or start its report.
+          </p>
+        </div>
         {projects.length > 1 ? (
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: 'var(--txt)' }}>
             Calendar project
@@ -134,20 +140,19 @@ function WeekCalendarCard({ projects }: { projects: WeeklyStripDto[] }) {
             </select>
           </label>
         ) : (
-          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--txt)' }}>{strip.projectName}</h2>
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--txt)' }}>{strip.projectName}</span>
         )}
-        <span style={{ fontSize: 12.5, color: 'var(--txt-mut)' }}>
-          A week is submitted from its last working day and is due by the end of the following Monday. Weeks are independent.
-        </span>
       </div>
 
       {strip.weeks.length === 0 ? (
         <div style={{ fontSize: 12.5, color: 'var(--txt-mut)' }}>Weekly reporting for this project starts with the week of {dmy(strip.firstOwedWeek)}.</div>
       ) : (
-        <ol aria-label="Weeks" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8 }}>
+        <ol aria-label="Weeks" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 10 }}>
           {strip.weeks.map(w => <WeekCell key={w.weekStart} strip={strip} week={w} />)}
         </ol>
       )}
+
+      <div style={{ marginTop: 14 }}><WeekLegend /></div>
 
       {strip.missing.length > 0 && (
         <div role="note" style={{ marginTop: 14, fontSize: 13, color: 'var(--txt)' }}>
@@ -169,19 +174,35 @@ function WeekCalendarCard({ projects }: { projects: WeeklyStripDto[] }) {
   );
 }
 
+/** The one-line "what to do" under a week's status, in plain words. */
+function weekHint(w: WeekDto, clickable: boolean): string {
+  if (!clickable) return 'Nothing to file';
+  switch (w.status) {
+    case 'not_open': return w.opensOn ? `Submit from ${dmy(w.opensOn)}` : 'Not open yet';
+    case 'due': return 'Click to build the report';
+    case 'late': return 'Click to file it now';
+    case 'draft': return 'Click to continue';
+    case 'sent_back': return 'Click to fix and resubmit';
+    case 'previous_poc': return 'Click to file again';
+    default: return 'Click to view';
+  }
+}
+
 function WeekCell({ strip, week: w }: { strip: WeeklyStripDto; week: WeekDto }) {
   const c = WEEK_COLORS[w.status];
   const target = weekTarget(strip, w);
   const label = `Week of ${dmy(w.weekStart)} to ${dmy(w.weekEnd)}: ${WEEK_LABEL[w.status]}`;
   const style: React.CSSProperties = {
-    display: 'block', padding: '10px 12px', borderRadius: 10, background: c.background, color: c.color,
+    display: 'block', padding: '12px 14px', borderRadius: 10, background: c.background, color: c.color,
     border: `1px solid ${c.border === 'transparent' ? 'var(--line2)' : c.border}`, textDecoration: 'none', fontSize: 12.5, lineHeight: 1.4,
   };
   const inner = (
     <>
-      <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{dmy(w.weekStart)}</div>
-      <div style={{ opacity: 0.85 }}>to {dmy(w.weekEnd)}</div>
-      <div style={{ marginTop: 4, fontWeight: 600 }}>{WEEK_SHORT[w.status]}</div>
+      <div style={{ fontSize: 11, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.4 }}>Week</div>
+      <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', fontSize: 13.5 }}>{dmy(w.weekStart)}</div>
+      <div style={{ opacity: 0.85, fontVariantNumeric: 'tabular-nums' }}>to {dmy(w.weekEnd)}</div>
+      <div style={{ marginTop: 6, fontWeight: 700 }}>{WEEK_SHORT[w.status]}</div>
+      <div style={{ marginTop: 2, fontSize: 11.5, opacity: 0.85 }}>{weekHint(w, target !== null)}</div>
     </>
   );
   return (

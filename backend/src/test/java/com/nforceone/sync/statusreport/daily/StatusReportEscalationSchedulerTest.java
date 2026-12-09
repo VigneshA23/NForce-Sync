@@ -132,4 +132,36 @@ class StatusReportEscalationSchedulerTest {
         assertNull(w.store.recs.get(id).escalatedAt);
         assertEquals(0, scheduler.escalateStale());                 // only one hour since the resubmit
     }
+
+    @Test
+    void aWeeklyReportFollowsTheSameFlow_teamLeadFirst_escalatedToThePmAfterTheLimit_andAfterThePmRejectsItGoesBackToTheTeamLeadWithAFreshClock() {
+        w.at(WeeklyReportServiceTest.FRI_27_NOV);
+        scheduler = new StatusReportEscalationScheduler(w.store, w.projects, w.clock, w.publisher);   // w.at replaces the clock
+        long id = w.weekly.create(w.a.getEmail(), WeeklyReportServiceTest.week(10L, "2026-11-23", "The week")).id();
+        w.weekly.submit(w.a.getEmail(), id);
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);              // the Team Lead first
+        w.store.submittedAt(id, w.clock.instant().minus(49, ChronoUnit.HOURS));
+        w.published.clear();
+
+        assertEquals(1, scheduler.escalateStale());
+        assertNotNull(w.store.recs.get(id).escalatedAt);
+        StatusReportNotice n = notices().get(0);
+        assertEquals(StatusReportNotice.Kind.ESCALATED, n.kind());
+        assertTrue(n.weekly(), "the escalation notice says weekly");
+
+        // the PM rejects it after the escalation; the POC fixes and resubmits
+        w.review.sendBack(w.pm1.getEmail(), id, (long) w.store.recs.get(id).version, "Add the risks");
+        w.weekly.update(w.a.getEmail(), id, WeeklyReportServiceTest.week(10L, "2026-11-23", "The week, with risks").withExpected((long) w.store.recs.get(id).version));
+        w.published.clear();
+        w.weekly.submit(w.a.getEmail(), id);
+        w.store.submittedAt(id, w.clock.instant().minus(1, ChronoUnit.HOURS));       // the real store stamps NOW() on every submit
+
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);              // back to the Team Lead, not the PM
+        assertNull(w.store.recs.get(id).escalatedAt);                                // a fresh count
+        assertEquals(0, scheduler.escalateStale());
+        assertEquals(java.util.Set.of(w.lead1.getId()), notices().stream().map(StatusReportNotice::approverId).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(2, notices().get(0).submission(), "it is the first resubmission");
+        w.store.submittedAt(id, w.clock.instant().minus(49, ChronoUnit.HOURS));
+        assertEquals(1, scheduler.escalateStale());                                  // and it can escalate again, once the new 48 hours have passed
+    }
 }

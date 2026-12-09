@@ -186,12 +186,20 @@ class WeeklyReportServiceTest {
     }
 
     @Test
-    void futureWeeksAndWeeksBeforeTheFirstOwedWeekAreRefused() {
+    void futureWeeksAndWeeksBeforeTheProjectsFirstFullWeekAreRefused() {
         assertEquals(List.of("future"), ruleCodes(rejection(() -> w.weekly.create(w.a.getEmail(), week(10L, "2026-11-30", "s")))));
-        w.weeklyOwedFrom = "2026-11-30";
+        assertEquals(List.of("outside_window"), ruleCodes(rejection(() -> w.weekly.create(w.a.getEmail(), week(10L, "2026-11-16", "s")))));   // P1 starts Monday 23 Nov
         w.at(MON_30_NOV);
-        assertEquals(List.of("outside_window"), ruleCodes(rejection(() -> w.weekly.create(w.a.getEmail(), week(10L, "2026-11-23", "s")))));
         assertTrue(w.weekly.create(w.a.getEmail(), week(10L, "2026-11-30", "s")).id() > 0);
+    }
+
+    @Test
+    void theGlobalOwedFromDateDoesNotStopAnOlderWeekBeingFiledOnceItsProjectHasStarted() {
+        w.weeklyOwedFrom = "2026-12-07";                 // the setting's default: nothing before it is "owed" on the board
+        w.at(Instant.parse("2026-12-09T05:00:00Z"));
+        assertEquals(List.of(), w.weekly.rulesCheck(w.a.getEmail(), week(10L, "2026-11-23", "s"), null).issues());
+        assertTrue(w.weekly.create(w.a.getEmail(), week(10L, "2026-11-23", "An older week")).id() > 0);
+        assertEquals(List.of("outside_window"), ruleCodes(rejection(() -> w.weekly.create(w.a.getEmail(), week(10L, "2026-11-16", "s")))));   // still before the project
     }
 
     @Test
@@ -254,8 +262,24 @@ class WeeklyReportServiceTest {
     }
 
     @Test
+    void preparedByReviewedByAndTheSprintsAreSetByTheServer_whateverTheClientSent() {
+        w.store.sprints.put(10L, List.of(new DailyReportDtos.Sprint(3, LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 25)),
+                new DailyReportDtos.Sprint(4, LocalDate.of(2026, 11, 26), LocalDate.of(2026, 12, 9))));
+        DailyReportBody b = week(10L, "2026-11-23", "s").withPeople("Someone Else", "Nobody");
+        long id = w.weekly.create(w.a.getEmail(), b).id();
+        DailyReportBody saved = w.store.recs.get(id).body;
+        assertEquals(w.a.getFullName(), saved.preparedBy());
+        assertEquals("Lead One", saved.reviewedBy());                        // the Team Lead, as for a Daily report
+        assertEquals("3, 4", saved.sprint());                                 // the week of 23-27 Nov crosses from sprint 3 into sprint 4
+        assertEquals("2026-11-02", saved.sprintStart());
+        assertEquals("2026-12-09", saved.sprintEnd());
+        assertEquals("3, 4", w.weekly.update(w.a.getEmail(), id, b.withExpected(0L)).issues().isEmpty() ? w.store.recs.get(id).body.sprint() : "x");
+    }
+
+    @Test
     void identicalContentIsComparedAmongWeeklyReportsOnlyNeverWithADailyOne() {
         w.at(FRI_27_NOV);
+        w.store.sprints.put(10L, List.of(new DailyReportDtos.Sprint(3, LocalDate.of(2026, 11, 2), LocalDate.of(2026, 12, 31))));   // one sprint covers both weeks, so they are stamped alike
         DailyReportBody same = week(10L, "2026-11-23", "exactly the same text");
         long a1 = w.weekly.create(w.a.getEmail(), same).id();
         w.weekly.submit(w.a.getEmail(), a1);
@@ -324,11 +348,12 @@ class WeeklyReportServiceTest {
     /* ---------------------------------------------------------------------------- board, copy, edit, delete */
 
     @Test
-    void adminAndSuperAdminCannotDecideAWeeklyReportButItsProjectPmCanEvenAsAnAdmin() {
+    void aWeeklyReportIsDecidedLikeADailyOne_theTeamLeadFirstAndThePmOnlyOnceItHasEscalated_neverAnAdmin() {
         w.at(FRI_27_NOV);
         long id = draft(w.a, "2026-11-23");
         w.weekly.submit(w.a.getEmail(), id);
-        for (var who : List.of(w.admin, w.superAdmin, w.pm2, w.lead1)) {      // P1's PM is pm1: nobody else may decide
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);      // fixed at submit: the project's Team Lead
+        for (var who : List.of(w.admin, w.superAdmin, w.pm2, w.pm1)) {        // the approver is lead1; the PM only after escalation
             assertStatus(403, () -> w.review.approve(who.getEmail(), id, (long) w.store.recs.get(id).version));
             assertStatus(403, () -> w.review.sendBack(who.getEmail(), id, (long) w.store.recs.get(id).version, "no"));
         }
@@ -336,11 +361,32 @@ class WeeklyReportServiceTest {
         // they still read it
         assertEquals(id, w.weekly.get(w.admin.getEmail(), id).id());
         assertEquals(id, w.weekly.get(w.superAdmin.getEmail(), id).id());
-        // an Admin who is this project's PM decides it, and only for this project
-        w.p1.setPm(w.admin);
-        w.review.approve(w.admin.getEmail(), id, (long) w.store.recs.get(id).version);
+        // once it has escalated the project's PM may decide it too
+        w.store.markEscalated(id, w.pm1.getId());
+        w.review.approve(w.pm1.getEmail(), id, (long) w.store.recs.get(id).version);
         assertEquals("APPROVED", w.store.recs.get(id).state);
-        assertTrue(w.store.events.stream().anyMatch(e -> e.startsWith("APPROVE:10:" + id + ":" + w.admin.getId() + ":pm")), w.store.events.toString());
+        assertTrue(w.store.events.stream().anyMatch(e -> e.startsWith("APPROVE:10:" + id + ":" + w.pm1.getId() + ":pm")), w.store.events.toString());
+    }
+
+    @Test
+    void aWeeklySubmitIsRoutedLikeADailyOne_theTeamLead_orThePmWhenThereIsNoTeamLead_orRefusedWhenThereIsNobody() {
+        w.at(FRI_27_NOV);
+        long id = draft(w.a, "2026-11-23");
+        w.weekly.submit(w.a.getEmail(), id);
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);
+
+        w.p1.setLead(null);                                                    // no Team Lead: the PM decides
+        w.at(Instant.parse("2026-12-04T05:00:00Z"));
+        long second = draft(w.a, "2026-11-30");
+        w.weekly.submit(w.a.getEmail(), second);
+        assertEquals(w.pm1.getId(), w.store.recs.get(second).approverId);
+
+        w.p1.setPm(null);                                                      // nobody at all: refused, and nothing changes
+        w.at(Instant.parse("2026-12-11T05:00:00Z"));
+        long third = draft(w.a, "2026-12-07");
+        StatusReportRejection r = rejection(() -> w.weekly.submit(w.a.getEmail(), third));
+        assertEquals(409, r.getStatusCode().value());
+        assertEquals("DRAFT", w.store.recs.get(third).state);
     }
 
     @Test
@@ -388,22 +434,22 @@ class WeeklyReportServiceTest {
         assertEquals("Weekly - P1 - 23-11-2026 to 27-11-2026", notices.get(0).title());
 
         // the weekly queue holds it with its Monday; the daily queue does not
-        var weeklyQueue = w.review.queue(w.pm1.getEmail(), "weekly", null, null, null);
+        var weeklyQueue = w.review.queue(w.lead1.getEmail(), "weekly", null, null, null);
         assertEquals(1, weeklyQueue.size());
         assertEquals("WEEKLY", weeklyQueue.get(0).reportType());
         assertEquals(LocalDate.of(2026, 11, 23), weeklyQueue.get(0).periodStart());
         assertEquals(LocalDate.of(2026, 11, 27), weeklyQueue.get(0).periodDate());
         assertTrue(weeklyQueue.get(0).canDecide());
-        assertEquals(0, w.review.queue(w.pm1.getEmail(), null, null, null).size());
-        assertEquals(422, rejection(() -> w.review.queue(w.pm1.getEmail(), "monthly", null, null, null)).getStatusCode().value());
+        assertEquals(0, w.review.queue(w.lead1.getEmail(), null, null, null).size());
+        assertEquals(422, rejection(() -> w.review.queue(w.lead1.getEmail(), "monthly", null, null, null)).getStatusCode().value());
 
         // send back (with a comment), the POC edits and resubmits, the PM approves; the notices keep saying weekly
         w.published.clear();
-        w.review.sendBack(w.pm1.getEmail(), id, 1L, "Add the risks");
+        w.review.sendBack(w.lead1.getEmail(), id, 1L, "Add the risks");
         assertTrue(w.published.stream().map(StatusReportNotice.class::cast).allMatch(StatusReportNotice::weekly));
         w.weekly.update(w.a.getEmail(), id, week(10L, "2026-11-23", "Now with the risks").withExpected(2L));
         w.weekly.submit(w.a.getEmail(), id);
-        w.review.approve(w.pm1.getEmail(), id, 4L);
+        w.review.approve(w.lead1.getEmail(), id, 4L);
         assertEquals("APPROVED", w.store.recs.get(id).state);
         assertEquals("WEEKLY", w.store.recs.get(id).type);
     }

@@ -37,6 +37,14 @@ export function rewordIssue(i: DailyIssue): DailyIssue {
 /** Day of the week for an epoch day (1970-01-01 was a Thursday): 0 = Monday. */
 const weekdayIndex = (epochDay: number) => (((epochDay + 3) % 7) + 7) % 7;
 
+/** The Monday of the week that holds this day (yyyy-MM-dd in, yyyy-MM-dd out); null when it is not a valid date. */
+export function mondayOf(s: string | null | undefined): string | null {
+  const d = parseDate(s);
+  if (d === null) return null;
+  const t = new Date((d - weekdayIndex(d)) * 86_400_000);
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
+}
+
 export function isMonday(s: string | null | undefined): boolean {
   const d = parseDate(s);
   return d !== null && weekdayIndex(d) === 0;
@@ -46,7 +54,8 @@ const issue = (path: string, section: string, label: string, message: string, fo
 
 /** Values that cannot be stored (and a week that does not start on a Monday). */
 export function weeklyFormatIssues(b: DailyBody): DailyIssue[] {
-  const out = dailyFormatIssues(b).map(rewordIssue);
+  // the sprint number is the server's ("8, 9" for a week across two sprints), so the Daily "whole number" rule does not apply
+  const out = dailyFormatIssues(b).filter(i => i.path !== 'details.sprint').map(rewordIssue);
   const d = parseDate(b.date);
   if (d !== null && weekdayIndex(d) !== 0) {
     const d0 = (b.date ?? '').trim();

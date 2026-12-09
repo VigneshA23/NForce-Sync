@@ -161,12 +161,11 @@ public class StatusReportPolicy {
     }
 
     /**
-     * {@link #canDecide(AppUser, Project, long, Long, boolean)} for a report of a known type. A WEEKLY report has no Team Lead step: only
-     * the project's active PM decides it (never its owner); Admins, Super Admins and Team Leads only read it. A DAILY report follows the
-     * approver / escalation rule.
+     * {@link #canDecide(AppUser, Project, long, Long, boolean)} for a report of a known type. A Weekly report follows the SAME rule as
+     * a Daily one (the Team Lead first, the PM once it has escalated), so the type changes nothing; it is kept so callers say which
+     * report they mean.
      */
     public boolean canDecide(AppUser actor, Project project, long ownerId, Long approverId, boolean escalated, String reportType) {
-        if ("WEEKLY".equals(reportType)) return isProjectPm(actor, project) && !actor.getId().equals(ownerId);
         return canDecide(actor, project, ownerId, approverId, escalated);
     }
 

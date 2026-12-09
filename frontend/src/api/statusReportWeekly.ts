@@ -133,6 +133,14 @@ export async function checkWeeklyRules(body: DailyBody, excludeId: number | null
   return (await api.post<RulesCheckDto>('/status-reports/weekly/rules-check', body, params ? { params } : undefined)).data;
 }
 
+/** "Generate": the week's approved daily reports merged into a weekly body (nothing is saved), and the days it was merged from. */
+export interface GeneratedWeeklyDto { body: DailyBody; days: string[] }
+
+export async function generateWeeklyReport(body: DailyBody, excludeId: number | null): Promise<GeneratedWeeklyDto> {
+  const params = excludeId === null ? undefined : { excludeId };
+  return (await api.post<GeneratedWeeklyDto>('/status-reports/weekly/generate', body, params ? { params } : undefined)).data;
+}
+
 /** The caller's weekly strip for every project they file for. A 403 means they cannot file weekly reports. */
 export function useWeeklyBoard(enabled = true) {
   return useQuery({ queryKey: WEEKLY_BOARD_KEY, queryFn: () => fetchWeeklyBoard(), retry: retryUnlessForbidden, enabled });
