@@ -142,9 +142,9 @@ public class StatusReportService {
         AppUser user = actor(email);
         StoredReport r = load(id);
         Project project = projects.findById(r.projectId()).orElseThrow(() -> forbidden(StatusReportPolicy.CANNOT_SEE));
-        policy.requireCanRead(user, project, r.ownerId());   // outsiders: 403 whatever the state, so the state cannot be probed
+        policy.requireCanRead(user, project, r.ownerId(), r.approverId());   // outsiders: 403 whatever the state, so the state cannot be probed (SYNC-773: the stored approver is not an outsider)
         // A draft is private to its owner and the filing POC: to the Team Lead, PM and Admins it does not exist (404).
-        if (!policy.canRead(user, project, r.ownerId(), r.state())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
+        if (!policy.canRead(user, project, r.ownerId(), r.state(), r.approverId())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
         return toDto(r, user, project);
     }
 

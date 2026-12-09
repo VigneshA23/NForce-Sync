@@ -179,8 +179,8 @@ public class JdbcStatusReportStore implements StatusReportStore {
     }
 
     @Override
-    public List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query, LocalDate from, LocalDate to) {
-        if (projectIds != null && projectIds.isEmpty()) return List.of();
+    public List<Row> reviewQueue(String reportType, Collection<Long> projectIds, Long approverId, String state, Long projectFilter, String query, LocalDate from, LocalDate to) {
+        if (projectIds != null && projectIds.isEmpty() && approverId == null) return List.of();
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder("SELECT r.id, r.project_id, p.name, r.owner_id, u.full_name, r.state, r.period_date, r.title, r.updated_at, r.approver_id, r.escalated_at, "
                 + "d.full_name, r.submitted_at, r.decided_at "
@@ -192,9 +192,19 @@ public class JdbcStatusReportStore implements StatusReportStore {
         if (from != null) { sql.append(" AND r.period_date >= ?"); args.add(from); }
         if (to != null) { sql.append(" AND r.period_date <= ?"); args.add(to); }
         if (projectIds != null) {
-            sql.append(" AND r.project_id IN (");
-            int k = 0;
-            for (Long pid : projectIds) { sql.append(k++ > 0 ? ", ?" : "?"); args.add(pid); }
+            // SYNC-773: the projects in scope, OR a report still waiting on this person as the approver fixed at submit time
+            sql.append(" AND (");
+            if (!projectIds.isEmpty()) {
+                sql.append("r.project_id IN (");
+                int k = 0;
+                for (Long pid : projectIds) { sql.append(k++ > 0 ? ", ?" : "?"); args.add(pid); }
+                sql.append(")");
+            }
+            if (approverId != null) {
+                if (!projectIds.isEmpty()) sql.append(" OR ");
+                sql.append("(r.approver_id = ? AND r.state = 'SUBMITTED')");
+                args.add(approverId);
+            }
             sql.append(")");
         }
         if (projectFilter != null) { sql.append(" AND r.project_id = ?"); args.add(projectFilter); }
@@ -207,6 +217,12 @@ public class JdbcStatusReportStore implements StatusReportStore {
         return jdbc.query(sql.toString(), (rs, i) -> new Row(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getString(5),
                 rs.getString(6), rs.getObject(7, LocalDate.class), rs.getString(8), instant(rs, 9),
                 rs.getObject(10) == null ? null : rs.getLong(10), instant(rs, 11), rs.getString(12), null, instant(rs, 13), instant(rs, 14)), args.toArray());
+    }
+
+    @Override
+    public java.util.Set<Long> approverPendingProjectIds(long approverId, String reportType) {
+        return new java.util.HashSet<>(jdbc.queryForList("SELECT DISTINCT project_id FROM status_report WHERE report_type = ? AND approver_id = ? "
+                + "AND state = 'SUBMITTED' AND superseded_at IS NULL", Long.class, typeOf(reportType), approverId));
     }
 
     /* ----------------------------------------------------------------------------------- earlier versions (V124) */

@@ -285,9 +285,27 @@ public class AuthController {
         // Status Report POC: computed fresh on every read (login, /me and change-password all come through here), so a POC who
         // stopped qualifying loses the project, and the menu, on their next read.
         com.nforceone.sync.statusreport.PocCapabilityService.PocCapability poc = pocCapabilityService.forUser(user);
+        boolean approvalsPending = holdsPendingApprovals(user);
         return UserDto.from(user, led, managed, hasDirectReports, eodForm, benchMode,
                 poc.pocProjectIds(), poc.statusReportMenuVisible(), statusAppSettings.configured(),
-                reviewVisible(user, ledAll, managedAll));
+                reviewVisible(user, ledAll, managedAll) || approvalsPending, approvalsPending);
+    }
+
+    /** Optional on purpose (a field, not a constructor argument): a deployment without the Status Report store simply has nothing pending. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nforceone.sync.statusreport.daily.StatusReportStore statusReportStore;
+
+    /**
+     * SYNC-773: a daily report is still waiting on this user as the approver fixed at submit time (they may no longer lead the project).
+     * Never allowed to break a login: any failure of the lookup (for example a database without the V123 columns) means "none".
+     */
+    private boolean holdsPendingApprovals(AppUser user) {
+        if (statusReportStore == null || user.getDeletedAt() != null || user.getStatus() != AppUser.Status.ACTIVE) return false;
+        try {
+            return !statusReportStore.approverPendingProjectIds(user.getId(), "DAILY").isEmpty();
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private static String firstNameOf(AppUser user) {

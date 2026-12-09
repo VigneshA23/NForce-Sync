@@ -178,8 +178,11 @@ class StatusReportReviewDbTest {
     long project(long pmId) {
         int n = SEQ.incrementAndGet();
         long type = jdbc.queryForObject("SELECT id FROM project_type WHERE requires_client = FALSE ORDER BY id LIMIT 1", Long.class);
-        return jdbc.queryForObject("INSERT INTO project (code, name, project_type_id, status, pm_id, start_date, created_at) "
+        long id = jdbc.queryForObject("INSERT INTO project (code, name, project_type_id, status, pm_id, start_date, created_at) "
                 + "VALUES (?, ?, ?, 'ACTIVE', ?, DATE '2026-11-23', NOW()) RETURNING id", Long.class, "SRR-" + n, "SRR project " + n, type, pmId);
+        // SYNC-755: a daily report cannot be submitted until the PM has planned a sprint; the bodies below file under sprint 3
+        jdbc.update("INSERT INTO project_sprint (project_id, sprint_number, start_date, end_date) VALUES (?, 3, DATE '2026-11-02', DATE '2026-11-27')", id);
+        return id;
     }
 
     void allocate(long projectId, long userId) {
@@ -239,6 +242,37 @@ class StatusReportReviewDbTest {
         assertEquals(1, count("SELECT count(*) FROM status_report_event WHERE report_id = ? AND action = 'APPROVE' AND capacity = 'pm'", pending));
         // the owner (the OLD POC) is told, after the commit, by the real notifier
         assertEquals(1, count("SELECT count(*) FROM notification WHERE user_id = ? AND type = 'STATUS_REPORT_APPROVED'", e1));
+    }
+
+    /* ---------------------------------------------------------------------- SYNC-773: Team Lead replaced after submit */
+
+    @Test
+    void aReportPendingOnAReplacedTeamLeadStaysInTheirQueueAndTheyApproveIt_whileTheNewLeadAndThePmCannot() {
+        long pm = user("PM"), oldLead = user("EMPLOYEE"), newLead = user("EMPLOYEE"), e1 = user("EMPLOYEE"), p = project(pm);
+        allocate(p, e1);
+        writer.change(p, 0, e1, load(pm), PocChangeReason.MANUAL);                    // e1 is the POC
+        jdbc.update("UPDATE project SET lead_id = ? WHERE id = ?", oldLead, p);
+
+        long pending = filed(email(e1), p, "2026-11-23");                              // routed to the Team Lead of the day
+        assertEquals(oldLead, jdbc.queryForObject("SELECT approver_id FROM status_report WHERE id = ?", Long.class, pending));
+
+        jdbc.update("UPDATE project SET lead_id = ? WHERE id = ?", newLead, p);       // the User Admin replaces the Team Lead
+
+        // the real SQL: the old Team Lead (who leads nothing now) still has it in the queue, and may decide it
+        var oldQueue = review.queue(email(oldLead), null, null, null);
+        assertEquals(List.of(pending), oldQueue.stream().map(DailyReportDtos.ReviewRow::id).toList());
+        assertTrue(oldQueue.get(0).canDecide());
+        assertEquals(pending, service.get(email(oldLead), pending).id());
+
+        // the new Team Lead and the PM see it but may not decide it (the PM only once it has escalated)
+        long version = jdbc.queryForObject("SELECT version FROM status_report WHERE id = ?", Long.class, pending);
+        for (long viewer : new long[]{newLead, pm}) assertStatus(403, () -> review.approve(email(viewer), pending, version));
+
+        review.approve(email(oldLead), pending, version);
+        assertEquals("APPROVED", jdbc.queryForObject("SELECT state FROM status_report WHERE id = ?", String.class, pending));
+        assertEquals(oldLead, jdbc.queryForObject("SELECT decided_by FROM status_report WHERE id = ?", Long.class, pending));
+        assertEquals(1, count("SELECT count(*) FROM status_report_event WHERE report_id = ? AND action = 'APPROVE' AND capacity = 'tl'", pending));
+        assertStatus(403, () -> review.queue(email(oldLead), null, null, null));      // decided: nothing waits on them any more
     }
 
     @Test

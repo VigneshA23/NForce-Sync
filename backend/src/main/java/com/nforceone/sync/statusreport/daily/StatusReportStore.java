@@ -99,7 +99,20 @@ public interface StatusReportStore {
      * The queue limited to report days in [{@code from}, {@code to}] (either may be null = open); rows carry the submit time, the
      * decider and the decision time. Newest day first, the ones still waiting before the decided ones.
      */
-    List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query, LocalDate from, LocalDate to);
+    default List<Row> reviewQueue(String reportType, Collection<Long> projectIds, String state, Long projectFilter, String query, LocalDate from, LocalDate to) {
+        return reviewQueue(reportType, projectIds, null, state, projectFilter, query, from, to);
+    }
+
+    /**
+     * SYNC-773: the same queue, plus - on top of {@code projectIds} - every report still waiting (SUBMITTED) on {@code approverId} as the approver
+     * fixed at submit time, whatever project it is on and whoever leads that project now. A change of Team Lead must not strand a pending report
+     * with the person it was routed to. {@code approverId} null = no such extra grant. With a non-null {@code approverId} an empty
+     * {@code projectIds} is NOT an empty queue.
+     */
+    List<Row> reviewQueue(String reportType, Collection<Long> projectIds, Long approverId, String state, Long projectFilter, String query, LocalDate from, LocalDate to);
+
+    /** SYNC-773: the projects with a live SUBMITTED report of this type still waiting on {@code approverId} (the approver fixed at submit time). */
+    java.util.Set<Long> approverPendingProjectIds(long approverId, String reportType);
 
     /** One event of a report's audit trail, oldest first in {@link #history}. */
     record HistoryEvent(String action, String actorName, String capacity, String detail, Instant at) {}

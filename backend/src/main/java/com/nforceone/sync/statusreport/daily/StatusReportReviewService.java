@@ -100,14 +100,16 @@ public class StatusReportReviewService {
             throw StatusReportRejection.unprocessable("BAD_STATE_FILTER", "state must be SUBMITTED, APPROVED or SENT_BACK.");
         }
         Set<Long> scope = scope(actor); // null = every project
-        if (scope != null && scope.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE);
-        if (projectId != null && scope != null && !scope.contains(projectId)) {
+        // SYNC-773: plus the projects with a report still waiting on this person as the approver fixed at submit time (a Team Lead who was replaced)
+        Set<Long> waiting = scope == null ? Set.of() : store.approverPendingProjectIds(actor.getId(), reportType);
+        if (scope != null && scope.isEmpty() && waiting.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE);
+        if (projectId != null && scope != null && !scope.contains(projectId) && !waiting.contains(projectId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE);
         }
         Map<Long, Project> cache = new HashMap<>();
         Map<Long, String> approverNames = new HashMap<>();
         boolean weekly = "WEEKLY".equals(reportType);
-        List<StatusReportStore.Row> found = store.reviewQueue(reportType, scope, state, projectId, query, from, to);
+        List<StatusReportStore.Row> found = store.reviewQueue(reportType, scope, waiting.isEmpty() ? null : actor.getId(), state, projectId, query, from, to);
         Map<Long, Integer> kept = store.versionCounts(found.stream().map(StatusReportStore.Row::id).toList());   // earlier versions kept at each rejection
         return found.stream().map(r -> {
             Project p = cache.computeIfAbsent(r.projectId(), id -> projects.findById(id).orElse(null));
@@ -169,8 +171,8 @@ public class StatusReportReviewService {
         AppUser actor = actor(email);
         StoredReport r = store.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
         Project project = projects.findById(r.projectId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE));
-        policy.requireCanRead(actor, project, r.ownerId());
-        if (!policy.canRead(actor, project, r.ownerId(), r.state())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
+        policy.requireCanRead(actor, project, r.ownerId(), r.approverId());   // SYNC-773: the stored approver keeps reading what was routed to them
+        if (!policy.canRead(actor, project, r.ownerId(), r.state(), r.approverId())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
         return r;
     }
 

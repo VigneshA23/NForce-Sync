@@ -58,21 +58,24 @@ public class ScopedStatusReportService {
         store.requireSchema();
         AppUser actor = actor(email);
         Set<Long> scope = scope(actor, r);
-        if (scope.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE);
-        if (f != null && f.project() != null && !scope.contains(f.project())) {
+        // SYNC-773: a report still waiting on this person as the approver fixed at submit time stays theirs after the project's Team Lead / PM changed
+        Set<Long> waiting = store.approverPendingProjectIds(actor.getId(), "DAILY");
+        Long approverId = waiting.isEmpty() ? null : actor.getId();
+        if (scope.isEmpty() && waiting.isEmpty()) throw new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE);
+        if (f != null && f.project() != null && !scope.contains(f.project()) && !waiting.contains(f.project())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE);
         }
         validate(f);
 
         Map<Long, Project> cache = new HashMap<>();
-        List<ScopedStatusReportRepository.Stored> stored = repo.list(scope, f, ScopedStatusReportRepository.LIST_LIMIT);
+        List<ScopedStatusReportRepository.Stored> stored = repo.list(scope, approverId, f, ScopedStatusReportRepository.LIST_LIMIT);
         List<Row> rows = stored.stream().map(s -> {
             Project p = cache.computeIfAbsent(s.projectId(), id -> projects.findById(id).orElse(null));
             boolean can = p != null && policy.canDecide(actor, p, s.pocId(), s.approverId(), s.escalated(), "DAILY") && "SUBMITTED".equals(rawState(s.state()));
             return new Row(s.id(), s.projectId(), s.projectName(), s.pocId(), s.pocName(), s.reportDate(), s.state(), s.submittedAt(), s.decidedByName(),
                     s.decidedByRole(), s.decidedAt(), s.rejectionComment(), can);
         }).toList();
-        return new ListResponse(r, rows, repo.counts(scope, f), repo.options(scope), stored.size() >= ScopedStatusReportRepository.LIST_LIMIT);
+        return new ListResponse(r, rows, repo.counts(scope, approverId, f), repo.options(scope, approverId), stored.size() >= ScopedStatusReportRepository.LIST_LIMIT);
     }
 
     /** The list's bucket back to "is it still waiting for a decision": only a SUBMITTED report can be decided. */

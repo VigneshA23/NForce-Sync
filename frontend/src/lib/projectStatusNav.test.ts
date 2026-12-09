@@ -117,6 +117,12 @@ describe('Report Review (native): follows only the server\'s statusReviewVisible
     expect(getNavPaths(role, c).includes(REPORT_REVIEW_PATH)).toBe(visible);
   });
 
+  it('SYNC-773: a replaced Team Lead who leads nothing now still gets Report Review while a report waits on them', () => {
+    const c = caps({ leadsProjectIds: [], statusReviewVisible: true, statusApprovalsPending: true });
+    expect(labels('employee', c)).toEqual(['Report Review']);
+    expect(getNavPaths('employee', c)).toContain(REPORT_REVIEW_PATH);
+  });
+
   it('an old POC (still a POC on paper, pocProjectIds empty now) gets neither Status Report nor Report Review', () => {
     const c = caps({ pocProjectIds: [], statusReviewVisible: false, statusAppConfigured: true });
     expect(labels('employee', c)).toEqual([]);

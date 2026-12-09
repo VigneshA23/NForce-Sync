@@ -49,16 +49,65 @@ class ScopedStatusReportServiceTest {
     }
 
     private void repoReturns(Stored... rows) {
-        when(repo.list(any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(List.of(rows));
-        when(repo.counts(any(), any())).thenReturn(Map.of());
-        when(repo.options(any())).thenReturn(new Options(List.of(), List.of()));
+        when(repo.list(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(List.of(rows));
+        when(repo.counts(any(), any(), any())).thenReturn(Map.of());
+        when(repo.options(any(), any())).thenReturn(new Options(List.of(), List.of()));
     }
 
     @SuppressWarnings("unchecked")
     private Set<Long> scopeSentToRepo() {
         ArgumentCaptor<Collection<Long>> c = ArgumentCaptor.forClass(Collection.class);
-        verify(repo).list(c.capture(), any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(repo).list(c.capture(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
         return Set.copyOf(c.getValue());
+    }
+
+    private Long approverSentToRepo() {
+        ArgumentCaptor<Long> c = ArgumentCaptor.forClass(Long.class);
+        verify(repo).list(any(), c.capture(), any(), org.mockito.ArgumentMatchers.anyInt());
+        return c.getValue();
+    }
+
+    /* ------------------------------------------------------------------------------------------------ SYNC-773 */
+
+    @Test
+    void aReplacedTeamLeadStillGetsTheReportsWaitingOnThemAndNothingElse() {
+        long id = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
+        w.service.submit(w.a.getEmail(), id);               // routed to lead1
+        w.p1.setLead(w.lead2);                              // the User Admin changes P1's Team Lead
+        w.p3.setLead(w.lead2); w.p4.setLead(w.lead2); w.p6.setLead(w.lead2);   // lead1 now leads nothing
+        repoReturns();
+
+        service.list(w.lead1.getEmail(), "tl", new Filters(null, null, null, null, null));   // no longer a 403
+        assertEquals(Set.of(), scopeSentToRepo());                  // no project is theirs any more ...
+        assertEquals(w.lead1.getId(), approverSentToRepo());        // ... only what is waiting on them
+    }
+
+    @Test
+    void theApproverGrantIsAskedForOnlyWhenSomethingIsWaitingOnThem() {
+        repoReturns();
+        service.list(w.lead1.getEmail(), "tl", new Filters(null, null, null, null, null));
+        assertEquals(null, approverSentToRepo());
+    }
+
+    @Test
+    void aReplacedTeamLeadMayFilterByTheProjectTheirReportIsOn_butNotByAnother() {
+        long id = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
+        w.service.submit(w.a.getEmail(), id);
+        w.p1.setLead(w.lead2); w.p3.setLead(w.lead2); w.p4.setLead(w.lead2); w.p6.setLead(w.lead2);
+        repoReturns();
+        service.list(w.lead1.getEmail(), "tl", new Filters(10L, null, null, null, null));
+        assertStatus(403, () -> service.list(w.lead1.getEmail(), "tl", new Filters(30L, null, null, null, null)));
+    }
+
+    @Test
+    void theNewTeamLeadAndThePmCannotDecideAPendingReportRoutedToThePreviousLead() {
+        long id = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
+        w.service.submit(w.a.getEmail(), id);
+        w.p1.setLead(w.lead2);
+        repoReturns(row(1, 10, "PENDING_TL", w.lead1.getId(), false, w.a.getId()));
+        assertFalse(service.list(w.lead2.getEmail(), "tl", new Filters(null, null, null, null, null)).rows().get(0).canDecide());
+        assertFalse(service.list(w.pm1.getEmail(), "pm", new Filters(null, null, null, null, null)).rows().get(0).canDecide());
+        assertTrue(service.list(w.lead1.getEmail(), "tl", new Filters(null, null, null, null, null)).rows().get(0).canDecide());
     }
 
     /* ------------------------------------------------------------------------------------------------ scope */
@@ -81,7 +130,7 @@ class ScopedStatusReportServiceTest {
     void anotherProjectsIdIsA403AndTheDatabaseIsNeverAsked() {
         assertStatus(403, () -> service.list(w.lead1.getEmail(), "tl", new Filters(20L, null, null, null, null)));
         assertStatus(403, () -> service.list(w.pm1.getEmail(), "pm", new Filters(20L, null, null, null, null)));
-        verify(repo, never()).list(any(), any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(repo, never()).list(any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test

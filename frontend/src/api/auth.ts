@@ -31,6 +31,8 @@ export interface ServerUserCapabilities {
   statusAppConfigured?: boolean;
   /** Whether the native Report Review is shown: Admin / Super Admin, a PM with a project of any status, or a Team Lead (read-only). The server computes it with the review queue's own scope. Optional for older servers. */
   statusReviewVisible?: boolean;
+  /** SYNC-773: a daily report is still waiting on this person as the approver fixed at submit time, even if they no longer lead its project (a replaced Team Lead). The server also sets statusReviewVisible for them, so Report Review is offered. Optional for older servers. */
+  statusApprovalsPending?: boolean;
 }
 
 export interface ServerUser {

@@ -101,6 +101,90 @@ class StatusReportReviewServiceTest {
     }
 
 
+    /* ------------------------------------------------------------------------------ SYNC-773: Team Lead replaced */
+
+    /** lead1 is the approver; then the User Admin makes lead2 the Team Lead of every project lead1 had. */
+    private void replaceLead1WithLead2() {
+        for (var p : new com.nforceone.sync.project.Project[]{w.p1, w.p3, w.p4, w.p6}) p.setLead(w.lead2);
+    }
+
+    @Test
+    void aReportPendingOnTheReplacedTeamLeadStaysInTheirQueueAndTheyCanApproveIt() {
+        long id = submitted("2026-11-23");
+        replaceLead1WithLead2();
+
+        List<ReviewRow> queue = w.review.queue(w.lead1.getEmail(), null, null, null);   // was a 403: lead1 leads nothing now
+        assertEquals(List.of(id), queue.stream().map(ReviewRow::id).toList());
+        assertTrue(queue.get(0).canDecide());
+
+        w.review.approve(w.lead1.getEmail(), id, (long) version(id));
+        assertEquals("APPROVED", state(id));
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).decidedBy);
+        assertTrue(w.store.events.contains("APPROVE:10:" + id + ":" + w.lead1.getId() + ":tl:Daily - P1 - 23-11-2026"), w.store.events.toString());   // still the Team Lead's decision
+    }
+
+    @Test
+    void aReplacedTeamLeadCanAlsoSendItBack() {
+        long id = submitted("2026-11-23");
+        replaceLead1WithLead2();
+        w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Add the failed test ids.");
+        assertEquals("SENT_BACK", state(id));
+    }
+
+    @Test
+    void theReplacedTeamLeadCanOpenTheReportItsHistoryAndVersions() {
+        long id = submitted("2026-11-23");
+        replaceLead1WithLead2();
+        assertEquals(id, w.service.get(w.lead1.getEmail(), id).id());
+        w.review.history(w.lead1.getEmail(), id);
+        w.review.versions(w.lead1.getEmail(), id);
+    }
+
+    @Test
+    void theNewTeamLeadAndThePmSeeItButCannotDecideItUntilItEscalates() {
+        long id = submitted("2026-11-23");
+        replaceLead1WithLead2();
+        for (AppUser viewer : new AppUser[]{w.lead2, w.pm1}) {
+            ReviewRow row = w.review.queue(viewer.getEmail(), null, null, null).get(0);
+            assertEquals(id, row.id());
+            assertFalse(row.canDecide(), viewer.getFullName());
+            assertStatus(403, () -> w.review.approve(viewer.getEmail(), id, (long) version(id)));
+        }
+        w.store.recs.get(id).escalatedAt = java.time.Instant.parse("2026-11-25T05:00:00Z");   // 48 hours without a decision: the PM may now
+        assertTrue(w.review.queue(w.pm1.getEmail(), null, null, null).get(0).canDecide());
+        assertFalse(w.review.queue(w.lead2.getEmail(), null, null, null).get(0).canDecide());
+    }
+
+    @Test
+    void theReplacedTeamLeadSeesOnlyWhatIsWaitingOnThemNotTheRestOfTheProject() {
+        long mine = submitted("2026-11-23");
+        long decided = submitted("2026-11-24");
+        w.review.approve(w.lead1.getEmail(), decided, (long) version(decided));          // decided before the change: no longer waiting
+        DailyReportBody b = DailyFixtures.valid(10L, "2026-11-25");
+        long routedToLead2 = w.store.insert(10, w.a.getId(), "Daily - P1 - 25-11-2026", b, "h-lead2");
+        w.store.force(routedToLead2, "SUBMITTED");
+        w.store.recs.get(routedToLead2).approverId = w.lead2.getId();                       // routed to somebody else
+        replaceLead1WithLead2();
+
+        assertEquals(List.of(mine), w.review.queue(w.lead1.getEmail(), null, null, null).stream().map(ReviewRow::id).toList());
+        assertStatus(403, () -> w.review.history(w.lead1.getEmail(), routedToLead2));
+        assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), routedToLead2, 0L));
+    }
+
+    @Test
+    void onceTheReplacedTeamLeadHasDecidedItTheReportLeavesTheirQueueAndTheyAreRefusedAgain() {
+        long id = submitted("2026-11-23");
+        replaceLead1WithLead2();
+        w.review.approve(w.lead1.getEmail(), id, (long) version(id));
+        assertStatus(403, () -> w.review.queue(w.lead1.getEmail(), null, null, null));
+    }
+
+    @Test
+    void aReplacedTeamLeadWhoHadNothingWaitingStaysRefused() {
+        replaceLead1WithLead2();
+        assertStatus(403, () -> w.review.queue(w.lead1.getEmail(), null, null, null));
+    }
+
     @Test
     void theReportCarriesWhoDecidedItOnceItIsDecided_andNobodyBefore() {
         long id = submitted("2026-11-23");

@@ -97,6 +97,21 @@ public class StatusReportPolicy {
     }
 
     /**
+     * SYNC-773: the approver fixed at submit time may always read the report routed to them, even after the project's Team Lead was
+     * changed and they no longer lead it - otherwise they could neither open it nor decide it. A draft has no approver, so it stays private.
+     */
+    public boolean canRead(AppUser actor, Project project, long ownerId, String state, Long approverId) {
+        if (canRead(actor, project, ownerId, state)) return true;
+        return isActive(actor) && !"DRAFT".equals(state) && approverId != null && actor.getId().equals(approverId);
+    }
+
+    public void requireCanRead(AppUser actor, Project project, long ownerId, Long approverId) {
+        if (!canRead(actor, project, ownerId) && !(isActive(actor) && approverId != null && actor.getId().equals(approverId))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, CANNOT_SEE);
+        }
+    }
+
+    /**
      * Who must decide a report that is being submitted, fixed at submit time: the project's Team Lead, or the project's PM when the
      * submitter is the Team Lead (nobody approves their own report) or the project has no usable Team Lead. A TL can never also be
      * the PM, so there is always somebody. Null only when the project has neither (the caller must refuse the submit).
@@ -133,9 +148,12 @@ public class StatusReportPolicy {
         return project.getLead() != null && project.getLead().getId().equals(actor.getId());
     }
 
-    /** The capacity a decision is recorded in: {@code tl} for the project's Team Lead, {@code pm} for its PM. */
+    /**
+     * The capacity a decision is recorded in: {@code tl} for the project's Team Lead, {@code pm} for its PM. SYNC-773: somebody who is
+     * neither any more - the approver the report was routed to before the Team Lead was replaced - decides as the Team Lead they were.
+     */
     public String capacity(AppUser actor, Project project) {
-        return leadsProject(actor, project) ? "tl" : "pm";
+        return leadsProject(actor, project) || !isProjectPm(actor, project) ? "tl" : "pm";
     }
 
     public void requireCanDecide(AppUser actor, Project project, long ownerId, Long approverId, boolean escalated) {

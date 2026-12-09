@@ -57,10 +57,24 @@ public class ScopedStatusReportRepository {
         };
     }
 
-    private static void scope(Collection<Long> projectIds, StringBuilder sql, List<Object> args) {
-        sql.append(" AND r.project_id IN (");
-        int k = 0;
-        for (Long id : projectIds) { sql.append(k++ > 0 ? ", ?" : "?"); args.add(id); }
+    /**
+     * The caller's projects, OR (SYNC-773) a report still waiting on the caller as the approver fixed at submit time, so a Team Lead who was
+     * replaced keeps the reports routed to them - and only those, not the rest of a project they no longer lead. {@code approverId} null = no
+     * such grant. Needs a non-empty {@code projectIds} or a non-null {@code approverId}.
+     */
+    private static void scope(Collection<Long> projectIds, Long approverId, StringBuilder sql, List<Object> args) {
+        sql.append(" AND (");
+        if (!projectIds.isEmpty()) {
+            sql.append("r.project_id IN (");
+            int k = 0;
+            for (Long id : projectIds) { sql.append(k++ > 0 ? ", ?" : "?"); args.add(id); }
+            sql.append(")");
+        }
+        if (approverId != null) {
+            if (!projectIds.isEmpty()) sql.append(" OR ");
+            sql.append("(r.approver_id = ? AND r.state = 'SUBMITTED')");
+            args.add(approverId);
+        }
         sql.append(")");
     }
 
@@ -77,10 +91,10 @@ public class ScopedStatusReportRepository {
     }
 
     /** {@code projectIds} must not be empty (the service refuses an empty scope with a 403 first). */
-    public List<Stored> list(Collection<Long> projectIds, Filters f, int limit) {
+    public List<Stored> list(Collection<Long> projectIds, Long approverId, Filters f, int limit) {
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder(COLUMNS).append(FROM).append(AdminStatusReportRepository.base("DAILY"));
-        scope(projectIds, sql, args);
+        scope(projectIds, approverId, sql, args);
         where(f, true, sql, args);
         sql.append(" ORDER BY r.period_date DESC, p.name, u.full_name, r.id DESC LIMIT ").append(limit);
         return jdbc.query(sql.toString(), (rs, i) -> new Stored(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getLong(4), rs.getString(5),
@@ -90,12 +104,12 @@ public class ScopedStatusReportRepository {
     }
 
     /** Counts per bucket for the current filters, ignoring the state filter. */
-    public Map<String, Integer> counts(Collection<Long> projectIds, Filters f) {
+    public Map<String, Integer> counts(Collection<Long> projectIds, Long approverId, Filters f) {
         Map<String, Integer> out = new LinkedHashMap<>();
         for (String s : ScopedStatusReportDtos.BUCKETS) out.put(s, 0);
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder("SELECT " + AdminStatusReportRepository.BUCKET + ", COUNT(*)").append(FROM).append(AdminStatusReportRepository.base("DAILY"));
-        scope(projectIds, sql, args);
+        scope(projectIds, approverId, sql, args);
         where(f, false, sql, args);
         sql.append(" GROUP BY 1");
         jdbc.query(sql.toString(), rs -> { out.put(rs.getString(1), rs.getInt(2)); }, args.toArray());
@@ -103,17 +117,27 @@ public class ScopedStatusReportRepository {
     }
 
     /** Dropdown choices, unaffected by the current filters: every project in scope, and everyone who filed a listed report in scope. */
-    public Options options(Collection<Long> projectIds) {
+    public Options options(Collection<Long> projectIds, Long approverId) {
         List<Object> a1 = new ArrayList<>();
-        StringBuilder projects = new StringBuilder("SELECT p.id, p.name FROM project p WHERE p.id IN (");
-        int k = 0;
-        for (Long id : projectIds) { projects.append(k++ > 0 ? ", ?" : "?"); a1.add(id); }
+        // SYNC-773: the projects of the reports still waiting on the caller are choices too, even when they no longer lead them
+        StringBuilder projects = new StringBuilder("SELECT p.id, p.name FROM project p WHERE (");
+        if (!projectIds.isEmpty()) {
+            projects.append("p.id IN (");
+            int k = 0;
+            for (Long id : projectIds) { projects.append(k++ > 0 ? ", ?" : "?"); a1.add(id); }
+            projects.append(")");
+        }
+        if (approverId != null) {
+            if (!projectIds.isEmpty()) projects.append(" OR ");
+            projects.append("p.id IN (SELECT w.project_id FROM status_report w WHERE w.approver_id = ? AND w.state = 'SUBMITTED' AND w.superseded_at IS NULL AND w.report_type = 'DAILY')");
+            a1.add(approverId);
+        }
         projects.append(") ORDER BY p.name");
         List<Option> ps = jdbc.query(projects.toString(), (rs, i) -> new Option(rs.getLong(1), rs.getString(2)), a1.toArray());
 
         List<Object> a2 = new ArrayList<>();
         StringBuilder pocs = new StringBuilder("SELECT DISTINCT u.id, u.full_name").append(FROM).append(AdminStatusReportRepository.base("DAILY"));
-        scope(projectIds, pocs, a2);
+        scope(projectIds, approverId, pocs, a2);
         pocs.append(" ORDER BY u.full_name");
         return new Options(ps, jdbc.query(pocs.toString(), (rs, i) -> new Option(rs.getLong(1), rs.getString(2)), a2.toArray()));
     }

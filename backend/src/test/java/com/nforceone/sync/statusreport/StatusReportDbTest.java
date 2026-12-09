@@ -78,8 +78,11 @@ class StatusReportDbTest {
     long project(long pmId) {
         int n = SEQ.incrementAndGet();
         long type = jdbc.queryForObject("SELECT id FROM project_type WHERE requires_client = FALSE ORDER BY id LIMIT 1", Long.class);
-        return jdbc.queryForObject("INSERT INTO project (code, name, project_type_id, status, pm_id, start_date, created_at) "
+        long id = jdbc.queryForObject("INSERT INTO project (code, name, project_type_id, status, pm_id, start_date, created_at) "
                 + "VALUES (?, ?, ?, 'ACTIVE', ?, DATE '2026-11-01', NOW()) RETURNING id", Long.class, "SR-" + n, "SR project " + n, type, pmId);
+        // SYNC-755: a daily report cannot be submitted until the PM has planned a sprint; the bodies below file under sprint 3
+        jdbc.update("INSERT INTO project_sprint (project_id, sprint_number, start_date, end_date) VALUES (?, 3, DATE '2026-11-02', DATE '2026-11-27')", id);
+        return id;
     }
 
     static DailyReportBody body(long projectId, String date, String summary) {

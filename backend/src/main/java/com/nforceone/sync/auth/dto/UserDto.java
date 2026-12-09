@@ -59,17 +59,21 @@ public record UserDto(
             // Whether the native Report Review is shown: an active Admin / Super Admin, the PM role with at least one project of ANY status
             // (not just the active ones listed above: the queue covers them all), or anyone who leads a project of any status (read-only).
             // Computed with the same scope as the review queue (StatusReportReviewService), so the menu and the server agree.
-            boolean      statusReviewVisible
+            boolean      statusReviewVisible,
+            // SYNC-773: a daily status report is still waiting on this user as the approver fixed at submit time, whether or not they
+            // lead the project any more (a replaced Team Lead). Shows them Status Report Approvals / Report Review; the server scopes
+            // what they see to exactly those reports.
+            boolean      statusApprovalsPending
     ) {
         static Capabilities empty() {
             return new Capabilities(List.of(), List.of(), List.of(), List.of(), false, null, false, false,
-                    com.nforceone.sync.eod.BenchModePolicy.BENCH_WORKING_DAY_HOURS, List.of(), false, false, false);
+                    com.nforceone.sync.eod.BenchModePolicy.BENCH_WORKING_DAY_HOURS, List.of(), false, false, false, false);
         }
 
         static Capabilities from(List<Project> led, List<Project> managed,
                                   boolean hasDirectReports, String eodForm, boolean benchMode,
                                   List<Long> pocProjectIds, boolean statusReportMenuVisible, boolean statusAppConfigured,
-                                  boolean statusReviewVisible) {
+                                  boolean statusReviewVisible, boolean statusApprovalsPending) {
             return new Capabilities(
                     led.stream().map(Project::getId).toList(),
                     led.stream().map(Project::getName).toList(),
@@ -83,7 +87,8 @@ public record UserDto(
                     pocProjectIds,
                     statusReportMenuVisible,
                     statusAppConfigured,
-                    statusReviewVisible
+                    statusReviewVisible,
+                    statusApprovalsPending
             );
         }
     }
@@ -114,6 +119,14 @@ public record UserDto(
                                 boolean hasDirectReports, String eodForm, boolean benchMode,
                                 List<Long> pocProjectIds, boolean statusReportMenuVisible, boolean statusAppConfigured,
                                   boolean statusReviewVisible) {
+        return from(user, led, managed, hasDirectReports, eodForm, benchMode, pocProjectIds, statusReportMenuVisible, statusAppConfigured,
+                statusReviewVisible, false);
+    }
+
+    public static UserDto from(AppUser user, List<Project> led, List<Project> managed,
+                                boolean hasDirectReports, String eodForm, boolean benchMode,
+                                List<Long> pocProjectIds, boolean statusReportMenuVisible, boolean statusAppConfigured,
+                                boolean statusReviewVisible, boolean statusApprovalsPending) {
         return new UserDto(
                 user.getId(),
                 user.getFullName(),
@@ -131,7 +144,7 @@ public record UserDto(
                 user.getJoiningDate(),
                 user.isMustChangePassword(),
                 Capabilities.from(led, managed, hasDirectReports, eodForm, benchMode, pocProjectIds, statusReportMenuVisible, statusAppConfigured,
-                        statusReviewVisible)
+                        statusReviewVisible, statusApprovalsPending)
         );
     }
 }
