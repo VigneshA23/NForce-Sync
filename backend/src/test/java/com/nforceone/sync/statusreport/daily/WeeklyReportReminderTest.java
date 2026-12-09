@@ -46,7 +46,7 @@ class WeeklyReportReminderTest {
     }
 
     private WeeklyReportReminder build(String owedFrom) {
-        return new WeeklyReportReminder(w.projects, w.users, w.holidays, w.clock, w.policy, w.store, new ReportingWindow(""),
+        return new WeeklyReportReminder(w.projects, w.users, w.holidays, w.clock, w.policy, w.store, new ReportingWindow(),
                 new WeeklySettings(owedFrom), notifications, repo, mock(PlatformTransactionManager.class), "16:30", "09:30");
     }
 

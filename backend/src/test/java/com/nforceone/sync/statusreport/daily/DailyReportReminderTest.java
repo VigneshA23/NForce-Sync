@@ -60,7 +60,7 @@ class DailyReportReminderTest {
                 .thenAnswer(i -> sent.stream().anyMatch(s -> s.userId() == (long) i.getArgument(0) && s.type().equals(i.getArgument(1))));
         when(w.projects.findProjectIdsWithPoc()).thenAnswer(i -> w.projectsById.values().stream()
                 .filter(p -> p.getStatusReportPocId() != null).map(p -> p.getId()).sorted().toList());
-        reminder = new DailyReportReminder(w.projects, w.users, w.holidays, shifts, w.clock, w.policy, w.store, new ReportingWindow(""),
+        reminder = new DailyReportReminder(w.projects, w.users, w.holidays, shifts, w.clock, w.policy, w.store, new ReportingWindow(),
                 notifications, repo, mock(PlatformTransactionManager.class));
     }
 

@@ -69,8 +69,6 @@ final class StatusReportWorld {
     /** Everything the services published (notices), in order; delivery after commit is the notifier's own test. */
     final List<Object> published = new ArrayList<>();
     final org.springframework.context.ApplicationEventPublisher publisher = published::add;
-    /** The cutover property value for the next at(): empty = unset. */
-    String cutover = "";
 
     final AppUser a, b, pm1, lead1, pm2, lead2, admin, superAdmin;
     final Project p1, p2, p3, p4, p6;
@@ -141,7 +139,7 @@ final class StatusReportWorld {
         validity = new PocValidity(allocations, clock);
         policy = new StatusReportPolicy(validity, leads);
         capability = new PocCapabilityService(projects, validity, new StatusReportPocProperties());
-        window = new ReportingWindow(cutover);
+        window = new ReportingWindow();
         service = new StatusReportService(users, projects, holidays, clock, policy, capability, store, window, publisher);
         weekly = new WeeklyReportService(users, projects, holidays, clock, policy, capability, store, window,
                 new WeeklySettings(weeklyOwedFrom), publisher);

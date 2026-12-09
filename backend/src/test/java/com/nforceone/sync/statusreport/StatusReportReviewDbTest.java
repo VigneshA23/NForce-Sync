@@ -129,7 +129,7 @@ class StatusReportReviewDbTest {
 
         @Bean StatusReportPolicy statusReportPolicy(PocValidity v, LeadAccessService l) { return new StatusReportPolicy(v, l); }
 
-        @Bean ReportingWindow reportingWindow() { return new ReportingWindow(""); }
+        @Bean ReportingWindow reportingWindow() { return new ReportingWindow(); }
 
         @Bean StatusReportService statusReportService(AppUserRepository u, ProjectRepository p, HolidayRepository h, BusinessClock c, StatusReportPolicy pol,
                                                       PocCapabilityService cap, StatusReportStore s, ReportingWindow w, ApplicationEventPublisher e) {

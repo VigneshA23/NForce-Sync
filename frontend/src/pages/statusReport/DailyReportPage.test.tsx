@@ -116,7 +116,7 @@ describe('a new report', () => {
     expect(label(/^Prepared by/).value).toBe('Asha Example');
     expect(label(/^Reviewed by/).value).toBe('Lead Example');
     expect((screen.getByLabelText('Project') as HTMLSelectElement).value).toBe('91');
-    expect(label('Date').value).toBe('2026-11-05');
+    expect(label('Date').value).toBe('');   // the Date starts empty; the reporter picks the day
     expect(get).toHaveBeenCalledWith('/status-reports/context', { params: { projectId: 91 } });
   });
 
@@ -165,9 +165,9 @@ describe('a new report', () => {
 
     fireEvent.click(button('Submit for approval'));
     expect((await screen.findByRole('alert')).textContent)
-      .toBe('21 fields need your attention before this report can be submitted. Please complete the fields marked in red below.');
+      .toBe('22 fields need your attention before this report can be submitted. Please complete the fields marked in red below.');
     // under the field itself, without the "(Test execution, Row 1)" tails
-    for (const msg of ['Sprint number is required', 'Sprint start is required', 'Sprint end is required', "Today's status is required",
+    for (const msg of ['Date is required', 'Sprint number is required', 'Sprint start is required', 'Sprint end is required', "Today's status is required",
       'Summary is required', 'Scope is required', 'Dev Summary is required', 'QA Summary is required',
       'Raised today is required', 'Closed today is required', 'Open now is required', 'Critical / High open is required', 'Comments is required',
       'Plan for tomorrow: add at least one item']) {
@@ -245,6 +245,7 @@ describe('a new report', () => {
     renderAt('/status-report/new');
     await screen.findByRole('heading', { name: 'Details' });
     type(label(/^Sprint number/), '3');
+    type(label('Date'), '2026-11-05');
     fireEvent.click(button('Save draft'));
     await waitFor(() => expect(lastCall(post, '/status-reports')).toBeTruthy());
     const call = post.mock.calls.find(c => c[0] === '/status-reports')!;
@@ -259,7 +260,7 @@ describe('a new report', () => {
     await waitFor(() => expect(label(/^Reviewed by/).value).toBe('Lead Example'));
     fireEvent.click(button('Submit for approval'));
     expect((await screen.findByRole('alert')).textContent)
-      .toBe('21 fields need your attention before this report can be submitted. Please complete the fields marked in red below.');
+      .toBe('22 fields need your attention before this report can be submitted. Please complete the fields marked in red below.');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(post.mock.calls.some(c => String(c[0]).endsWith('/submit'))).toBe(false);
     await waitFor(() => expect(document.activeElement).toBe(label(/^Sprint number/)));

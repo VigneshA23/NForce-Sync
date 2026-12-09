@@ -128,24 +128,13 @@ class StatusReportExcuseServiceTest {
     }
 
     @Test
-    void theObligationStartIsTheLaterOfProjectStartAndCutoverAndTodayWithNeither() {
-        // unset cutover + a project start: the start (23 Nov)
+    void theObligationStartIsTheProjectStartOrTodayWithNone() {
+        // a project start: the start (23 Nov)
         assertEquals("OUTSIDE_WINDOW", code(() -> w.excuses.excuse(w.admin.getEmail(), req(10, "2026-11-22", "r"))));
         w.excuses.excuse(w.admin.getEmail(), req(10, "2026-11-23", "r"));
-        // a later cutover wins
-        StatusReportWorld late = new StatusReportWorld();
-        late.cutover = "2026-11-25";
-        late.at(StatusReportWorld.TEN_THIRTY_IST_26_NOV);
-        assertEquals("OUTSIDE_WINDOW", code(() -> late.excuses.excuse(late.admin.getEmail(), req(10, "2026-11-24", "r"))));
-        late.excuses.excuse(late.admin.getEmail(), req(10, "2026-11-25", "r"));
-        // an earlier cutover loses to the project start
+        // no start: today
         StatusReportWorld early = new StatusReportWorld();
-        early.cutover = "2026-11-01";
-        early.at(StatusReportWorld.TEN_THIRTY_IST_26_NOV);
-        assertEquals("OUTSIDE_WINDOW", code(() -> early.excuses.excuse(early.admin.getEmail(), req(10, "2026-11-22", "r"))));
-        // neither: today
         early.p1.setStartDate(null);
-        early.cutover = "";
         early.at(StatusReportWorld.TEN_THIRTY_IST_26_NOV);
         assertEquals("OUTSIDE_WINDOW", code(() -> early.excuses.excuse(early.admin.getEmail(), req(10, "2026-11-25", "r"))));
         early.excuses.excuse(early.admin.getEmail(), req(10, "2026-11-26", "r"));

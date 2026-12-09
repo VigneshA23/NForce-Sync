@@ -69,7 +69,8 @@ export default function DailyReportPage() {
     const projects = board.data?.projects.filter(p => p.canFile) ?? [];
     const wanted = Number(search.get('projectId'));
     const chosen = projects.find(p => p.projectId === wanted) ?? (projects.length === 1 ? projects[0] : undefined);
-    const date = search.get('date') ?? chosen?.nextRequired ?? board.data?.today ?? '';
+    // The Date field starts empty: the reporter picks the day. Only an explicit ?date= link (e.g. from the calendar) pre-fills it.
+    const date = search.get('date') ?? '';
     return (
       <ReportEditor
         key={`new:${nonce}`} reportId={null} report={null} projects={projects} canClone={false}

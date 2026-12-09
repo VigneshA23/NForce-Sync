@@ -49,7 +49,7 @@ class AdminStatusSummaryServiceTest {
     }
 
     private AdminStatusSummaryService build() {
-        return new AdminStatusSummaryService(repo, w.store, w.projects, w.users, w.holidays, new ReportingWindow(""), w.validity, w.clock);
+        return new AdminStatusSummaryService(repo, w.store, w.projects, w.users, w.holidays, new ReportingWindow(), w.validity, w.clock);
     }
 
     private static MissingProject cand(Project p, AppUser poc) {
@@ -216,7 +216,7 @@ class AdminStatusSummaryServiceTest {
         filed();
         // Saturday 28 Nov 2026
         w.at(Instant.parse("2026-11-28T05:00:00Z"));
-        MissingToday weekend = new AdminStatusSummaryService(repo, w.store, w.projects, w.users, w.holidays, new ReportingWindow(""), w.validity, w.clock)
+        MissingToday weekend = new AdminStatusSummaryService(repo, w.store, w.projects, w.users, w.holidays, new ReportingWindow(), w.validity, w.clock)
                 .missingToday("daily", null);
         assertFalse(weekend.workingDay());
         assertTrue(weekend.projects().isEmpty());

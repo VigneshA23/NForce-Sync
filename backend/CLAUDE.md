@@ -356,7 +356,7 @@ launch endpoint and V120's table stay in the code but DORMANT (see EPIC-NOTES.md
 
 **Rules of the day (`DailyReportRules`, `DailyReportCalendar`, `ReportingWindow`)** — all dates from `BusinessClock`, never the JVM or database clock. Codes: `future`, `outside_window`, `weekend`,
 `holiday`, `duplicate`. There is NO "earlier days first" rule: the POC may file and submit any owed working day in any order; days nobody has filed still show as missed on the calendar (information only, nothing is blocked). First day owed = the LATER of the project start and the cutover.
-- CUTOVER CONFIG: `app.status-report.cutover-date` (env `APP_STATUS_REPORT_CUTOVER_DATE`, ISO `yyyy-MM-dd`, unset by default = nothing owed retroactively). An invalid value FAILS at startup. Read per process.
+- NO CUTOVER DATE: the former `app.status-report.cutover-date` setting was removed. A project's first owed day is its own start date, or today if it has none; any leftover `APP_STATUS_REPORT_CUTOVER_DATE` is ignored.
 - Excuses: an Admin / Super Admin excuses a missed day (for example while a project was On Hold: nobody files while it is not ACTIVE) with a required reason; an excused day stops counting as missing (it shows as Excused and leaves the "Next report needed" list; it never blocked filing a later day).
 
 **Shared validator cases**: `backend/src/test/resources/statusreport/daily-validator-cases.json` is read by BOTH `DailyReportValidatorSharedCasesTest` (Java) and
