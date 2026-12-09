@@ -6,12 +6,12 @@ import { NotAuthorized } from '../NotAuthorized';
 import { MAX_REPORT_SEARCH_LENGTH, httpStatusOf } from '../../api/statusReport';
 import {
   newWeeklyReportPath, useWeeklyBoard, useWeeklyList, weeklyReportPath,
-  type WeekDto, type WeeklyBoardDto, type WeeklyStripDto,
+  type WeeklyBoardDto,
 } from '../../api/statusReportWeekly';
 import { extractError } from '../../lib/extractError';
 import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
 import { btnPrimary, fieldStyle, selectStyle, statusPillStyle, viewAllLinkStyle } from '../../lib/uiStyles';
-import { WEEKLY_COUNTER_ORDER, STATE_COLOR, STATE_LABEL, WEEK_COLORS, WEEK_LABEL, WEEK_ORDER, WEEK_SHORT } from './statusReportUi';
+import { WEEKLY_COUNTER_ORDER, STATE_COLOR, STATE_LABEL } from './statusReportUi';
 
 /** The search box waits for a pause in typing before asking the server. */
 const SEARCH_DELAY_MS = 300;
@@ -80,9 +80,7 @@ function Weekly({ data }: { data: WeeklyBoardDto }) {
         ))}
       </div>
 
-      {data.projects.length === 0
-        ? <EmptyState title="No projects to file for" hint="Projects you file weekly reports for will appear here." />
-        : <WeekCalendarCard projects={data.projects} />}
+      {data.projects.length === 0 && <EmptyState title="No projects to file for" hint="Projects you file weekly reports for will appear here." />}
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <label style={{ position: 'relative', flex: '1 1 240px', maxWidth: 360 }}>
@@ -109,124 +107,6 @@ function Weekly({ data }: { data: WeeklyBoardDto }) {
   );
 }
 
-/** Where a week's cell leads: its report, or a new report for it; nowhere when nothing can be filed (holiday, excused). There is no age limit. */
-function weekTarget(strip: WeeklyStripDto, w: WeekDto): string | null {
-  if (w.reportId !== null && !w.orphaned) return weeklyReportPath(w.reportId);
-  if (w.status === 'due' || w.status === 'late' || w.status === 'not_open' || w.status === 'previous_poc') {
-    return newWeeklyReportPath(strip.projectId, w.weekStart);
-  }
-  return null;
-}
-
-/** The weeks of the projects the person files for: one project at a time (a selector when there are several). */
-function WeekCalendarCard({ projects }: { projects: WeeklyStripDto[] }) {
-  const [projectId, setProjectId] = useState<number>(projects[0].projectId);
-  const strip = projects.find(p => p.projectId === projectId) ?? projects[0];
-  return (
-    <section aria-label={`Weekly calendar of ${strip.projectName}`} style={{ background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 12, padding: '14px 16px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: 'var(--txt)' }}>Weekly calendar</h2>
-          <p style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.5, color: 'var(--txt-mut)', maxWidth: 560 }}>
-            One report per week, covering Monday to Friday. You can submit it from the week's last working day, and it is due by the end of the
-            following Monday. Click a week to open or start its report.
-          </p>
-        </div>
-        {projects.length > 1 ? (
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 600, color: 'var(--txt)' }}>
-            Calendar project
-            <select value={strip.projectId} onChange={e => setProjectId(Number(e.target.value))} style={selectStyle}>
-              {projects.map(p => <option key={p.projectId} value={p.projectId}>{p.projectName}</option>)}
-            </select>
-          </label>
-        ) : (
-          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--txt)' }}>{strip.projectName}</span>
-        )}
-      </div>
-
-      {strip.weeks.length === 0 ? (
-        <div style={{ fontSize: 12.5, color: 'var(--txt-mut)' }}>Weekly reporting for this project starts with the week of {dmy(strip.firstOwedWeek)}.</div>
-      ) : (
-        <ol aria-label="Weeks" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 10 }}>
-          {strip.weeks.map(w => <WeekCell key={w.weekStart} strip={strip} week={w} />)}
-        </ol>
-      )}
-
-      <div style={{ marginTop: 14 }}><WeekLegend /></div>
-
-      {strip.missing.length > 0 && (
-        <div role="note" style={{ marginTop: 14, fontSize: 13, color: 'var(--txt)' }}>
-          <div style={{ fontWeight: 600, marginBottom: 4 }}>Still to file</div>
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {strip.missing.map(m => {
-              const w = strip.weeks.find(x => x.weekStart === m.weekStart);
-              const to = w ? weekTarget(strip, w) : newWeeklyReportPath(strip.projectId, m.weekStart);
-              const label = `Week of ${dmy(m.weekStart)} (${WEEK_SHORT[m.status]})`;
-              return <li key={m.weekStart}>{to ? <Link to={to} style={{ color: 'var(--brand-bright)', fontWeight: 600 }}>{label}</Link> : label}</li>;
-            })}
-          </ul>
-          <div style={{ marginTop: 4, fontSize: 12, color: 'var(--txt-mut)' }}>
-            You can file any of these weeks, however long ago it was.
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** The one-line "what to do" under a week's status, in plain words. */
-function weekHint(w: WeekDto, clickable: boolean): string {
-  if (!clickable) return 'Nothing to file';
-  switch (w.status) {
-    case 'not_open': return w.opensOn ? `Submit from ${dmy(w.opensOn)}` : 'Not open yet';
-    case 'due': return 'Click to build the report';
-    case 'late': return 'Click to file it now';
-    case 'draft': return 'Click to continue';
-    case 'sent_back': return 'Click to fix and resubmit';
-    case 'previous_poc': return 'Click to file again';
-    default: return 'Click to view';
-  }
-}
-
-function WeekCell({ strip, week: w }: { strip: WeeklyStripDto; week: WeekDto }) {
-  const c = WEEK_COLORS[w.status];
-  const target = weekTarget(strip, w);
-  const label = `Week of ${dmy(w.weekStart)} to ${dmy(w.weekEnd)}: ${WEEK_LABEL[w.status]}`;
-  const style: React.CSSProperties = {
-    display: 'block', padding: '12px 14px', borderRadius: 10, background: c.background, color: c.color,
-    border: `1px solid ${c.border === 'transparent' ? 'var(--line2)' : c.border}`, textDecoration: 'none', fontSize: 12.5, lineHeight: 1.4,
-  };
-  const inner = (
-    <>
-      <div style={{ fontSize: 11, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 0.4 }}>Week</div>
-      <div style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums', fontSize: 13.5 }}>{dmy(w.weekStart)}</div>
-      <div style={{ opacity: 0.85, fontVariantNumeric: 'tabular-nums' }}>to {dmy(w.weekEnd)}</div>
-      <div style={{ marginTop: 6, fontWeight: 700 }}>{WEEK_SHORT[w.status]}</div>
-      <div style={{ marginTop: 2, fontSize: 11.5, opacity: 0.85 }}>{weekHint(w, target !== null)}</div>
-    </>
-  );
-  return (
-    <li data-week={w.weekStart} data-status={w.status}>
-      {target
-        ? <Link to={target} aria-label={label} title={w.note ?? WEEK_LABEL[w.status]} style={style}>{inner}</Link>
-        : <div role="img" aria-label={label} title={w.note ?? WEEK_LABEL[w.status]} style={style}>{inner}</div>}
-    </li>
-  );
-}
-
-function WeekLegend() {
-  return (
-    <ul aria-label="What the colours mean" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexWrap: 'wrap', gap: '6px 14px' }}>
-      {WEEK_ORDER.map(s => (
-        <li key={s} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--txt-mut)' }}>
-          <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 3, background: WEEK_COLORS[s].background, border: `1px solid ${WEEK_COLORS[s].border === 'transparent' ? 'var(--line2)' : WEEK_COLORS[s].border}` }} />
-          {WEEK_LABEL[s]}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function WeeklyReports({ list, searching }: { list: ReturnType<typeof useWeeklyList>; searching: boolean }) {
 
   if (list.isLoading) {
@@ -248,7 +128,7 @@ function WeeklyReports({ list, searching }: { list: ReturnType<typeof useWeeklyL
   if (list.data.length === 0) {
     return searching
       ? <EmptyState title="No weekly reports match your search" hint="Try different words." />
-      : <EmptyState title="No weekly reports yet" hint="Weekly reports you file will appear here." />;
+      : <EmptyState title="No weekly reports yet" hint="Weeks you file will appear here, with their status." />;
   }
 
 
@@ -274,7 +154,10 @@ function WeeklyReports({ list, searching }: { list: ReturnType<typeof useWeeklyL
                   <td style={tableTdStyle}>{r.projectName}</td>
                   <td style={tableTdStyle}>{r.ownedByMe ? 'You' : r.ownerName}</td>
                   <td style={{ ...tableTdStyle, whiteSpace: 'nowrap' }}>{range(r.weekStart, r.weekEnd)}</td>
-                  <td style={tableTdStyle}><span style={statusPillStyle(STATE_COLOR[r.state])}>{STATE_LABEL[r.state]}</span></td>
+                  <td style={tableTdStyle}>
+                    {/* a draft or sent-back week left by a previous POC: the current POC has to file it again */}
+                    <span style={statusPillStyle(STATE_COLOR[r.state])}>{!r.ownedByMe && (r.state === 'DRAFT' || r.state === 'SENT_BACK') ? 'Filed by previous POC' : STATE_LABEL[r.state]}</span>
+                  </td>
                   <td style={{ ...tableTdStyle, textAlign: 'right', whiteSpace: 'nowrap' }}>
                     <Link to={weeklyReportPath(r.id)} aria-label={`View ${r.title}`} style={viewAllLinkStyle}>View</Link>
                   </td>
