@@ -108,11 +108,9 @@ export const REPORT_REVIEW_PATH = '/report-review';
 export const STATUS_REPORT_APPROVALS_PATH = '/team/status-report-approvals';
 export const PROJECT_WORKSPACE_PATH = '/project-workspace';
 export const PROJECT_STATUS_SECTION = 'Project Status';
-const PROJECT_WORKSPACE_ROLES: readonly Role[] = ['employee', 'superadmin'];
 const STATUS_REPORT_ITEM: NavItem = { key: 'status-report', label: 'Status Report', path: STATUS_REPORT_PATH, icon: ClipboardList };
 const POC_HISTORY_ITEM: NavItem = { key: 'status-history', label: 'Daily Project Status History', path: POC_STATUS_HISTORY_PATH, icon: FileText };
 const REPORT_REVIEW_ITEM: NavItem = { key: 'report-review', label: 'Report Review', path: REPORT_REVIEW_PATH, icon: ClipboardCheck };
-const PROJECT_WORKSPACE_ITEM: NavItem = { key: 'project-workspace', label: 'Project Workspace', path: PROJECT_WORKSPACE_PATH, icon: FolderKanban };
 
 /** The Project Status section for this user, or null when it has nothing to show (not connected, or no item applies). */
 export function projectStatusSection(role: Role, capabilities: ServerUserCapabilities): NavSection | null {
@@ -125,8 +123,7 @@ export function projectStatusSection(role: Role, capabilities: ServerUserCapabil
   // so the same reports are not offered twice. A PM, an Admin or a Super Admin keeps this one.
   const hasOwnApprovalsPage = capabilities.leadsProjectIds.length > 0 && capabilities.managesProjectIds.length === 0 && role !== 'admin' && role !== 'superadmin';
   if (capabilities.statusReviewVisible && !hasOwnApprovalsPage) items.push(REPORT_REVIEW_ITEM);
-  // Project Workspace is still the legacy app in a frame, so it still needs the connection.
-  if (capabilities.statusAppConfigured && PROJECT_WORKSPACE_ROLES.includes(role)) items.push(PROJECT_WORKSPACE_ITEM);
+  // "Project Workspace" is no longer offered in the menu (removed on request); its route and page still exist.
   return items.length > 0 ? { section: PROJECT_STATUS_SECTION, items } : null;
 }
 

@@ -128,6 +128,7 @@ public class AllocationService {
         requirePctValid(req.allocationPct());
         requireDateOrder(req.effectiveFrom(), req.effectiveTo());
         requireNotBeforeProjectStart(project, req.effectiveFrom());
+        requireNotBeforeJoiningDate(employee, req.effectiveFrom());
         // Serializes create/update for this employee for the rest of the transaction, so two
         // concurrent requests can never both read the same "current total" and both pass the
         // capacity check below — see requireWithinCapacity's javadoc.
@@ -187,6 +188,10 @@ public class AllocationService {
         }
 
         requireNotBeforeProjectStart(project, req.effectiveFrom());
+        // Only when the start date is being changed: a row already on file keeps its date, so unrelated edits (share, end date) are not blocked.
+        if (!req.effectiveFrom().equals(allocation.getEffectiveFrom())) {
+            requireNotBeforeJoiningDate(employee, req.effectiveFrom());
+        }
         lockEmployeeAllocations(employee.getId());
         // Excludes itself, so re-sending a row's own dates is not a conflict with itself.
         requireNoOverlap(employee, project, req.effectiveFrom(), req.effectiveTo(), allocation.getId());
@@ -262,6 +267,15 @@ public class AllocationService {
         if (projectStart != null && effectiveFrom.isBefore(projectStart)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Effective From date cannot be earlier than the project start date.");
+        }
+    }
+
+    /** An employee cannot be allocated before officially joining. A null joining date leaves this unconstrained, as with the project start. */
+    private void requireNotBeforeJoiningDate(AppUser employee, LocalDate effectiveFrom) {
+        LocalDate joined = employee.getJoiningDate();
+        if (joined != null && effectiveFrom.isBefore(joined)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Project allocation start date cannot be earlier than the employee's joining date.");
         }
     }
 

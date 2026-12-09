@@ -503,15 +503,36 @@ textarea:-webkit-autofill:focus {
 .nf-field:not(:disabled) {
   transition: border-color .15s, box-shadow .15s;
 }
-:is(.shell-main, .nf-modal) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea):not([style*="border: none"]):not([style*="border: 0"]):not(:disabled):not(:focus):hover,
-.nf-field:not(:disabled):not(:focus):hover {
+:is(.shell-main, .nf-modal) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea):not([style*="border: none"]):not([style*="border: 0"]):not(:disabled):not([readonly]):not(:focus):hover,
+.nf-field:not(:disabled):not([readonly]):not(:focus):hover {
   border-color: color-mix(in srgb, var(--brand) 35%, var(--line2)) !important;
 }
-:is(.shell-main, .nf-modal) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea):not([style*="border: none"]):not([style*="border: 0"]):focus,
-.nf-field:focus {
+:is(.shell-main, .nf-modal) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea):not([style*="border: none"]):not([style*="border: 0"]):not([readonly]):focus,
+.nf-field:not([readonly]):focus {
   border-color: var(--brand) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent) !important;
   outline: none !important;
+}
+/* An autofilled field that is also focused: the focus rule just above sets box-shadow with !important and a very high
+   specificity, which replaces the inset shadow that paints over Chromium's own autofill background (it showed white).
+   Same selector plus :-webkit-autofill, so it wins, and it restates both layers: the focus ring and the inset cover. */
+:is(.shell-main, .nf-modal) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea):not([style*="border: none"]):not([style*="border: 0"]):focus:-webkit-autofill,
+.nf-field:focus:-webkit-autofill {
+  -webkit-text-fill-color: var(--txt) !important;
+  -webkit-box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent), 0 0 0 1000px var(--shell) inset !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 16%, transparent), 0 0 0 1000px var(--shell) inset !important;
+}
+/* A read-only value (Prepared by / Reviewed by, filled in by the system) must not look like an input: no hover border,
+   no focus ring or outline, no blinking caret. The text can still be selected and copied. */
+.nf-field.nf-readonly,
+.nf-field.nf-readonly:hover,
+.nf-field.nf-readonly:focus,
+.nf-field.nf-readonly:focus-visible {
+  border-color: var(--line2) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  caret-color: transparent;
+  cursor: default !important;
 }
 .nf-field::placeholder { color: var(--txt-dim); }
 /* Framed wrappers (search box with an icon, joined composer) whose inner input is borderless:

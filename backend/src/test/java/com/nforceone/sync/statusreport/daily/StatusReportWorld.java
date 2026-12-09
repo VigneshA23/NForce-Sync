@@ -130,6 +130,8 @@ final class StatusReportWorld {
 
         at(now);
         for (Project p : projectsById.values()) store.projectNames.put(p.getId(), p.getName());
+        // SYNC-755: a daily report cannot be submitted until the PM has planned a sprint. Every project here has sprint 3, the one DailyFixtures files under.
+        for (Project p : projectsById.values()) store.sprints.put(p.getId(), List.of(new DailyReportDtos.Sprint(3, LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 27))));
         for (AppUser u : usersById.values()) store.userNames.put(u.getId(), u.getFullName());
     }
 

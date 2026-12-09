@@ -552,7 +552,7 @@ class StatusReportServiceTest {
 
     private void plan(Long projectId, int... numbers) {
         java.util.List<DailyReportDtos.Sprint> sprints = new java.util.ArrayList<>();
-        for (int n : numbers) sprints.add(new DailyReportDtos.Sprint(n, LocalDate.of(2026, 11, 2).plusDays(n * 20L), LocalDate.of(2026, 11, 2).plusDays(n * 20L + 13)));
+        for (int n : numbers) sprints.add(new DailyReportDtos.Sprint(n, LocalDate.of(2026, 11, 2).plusDays((n - 3) * 28L), LocalDate.of(2026, 11, 2).plusDays((n - 3) * 28L + 25)));   // sprint 3 = 2 to 27 Nov, as DailyFixtures
         w.store.sprints.put(projectId, sprints);
     }
 
@@ -590,18 +590,49 @@ class StatusReportServiceTest {
     }
 
     @Test
-    void aProjectWithNoPlanAcceptsAnySprintNumber() {
-        long id = w.service.create(w.a.getEmail(), withSprint("42")).id();
+    void sync755_aProjectWithNoPlanRefusesTheSubmitWithTheTicketMessage_whateverTheSprintNumber() {
+        w.store.sprints.remove(10L);
+        long id = w.service.create(w.a.getEmail(), withSprint("42")).id();      // a draft still saves
+        StatusReportRejection r = rejection(() -> w.service.submit(w.a.getEmail(), id));
+        assertEquals(409, r.getStatusCode().value());
+        assertEquals(List.of("sprint_plan_missing"), ruleCodes(r));
+        assertEquals("Sprint details have not been configured for this project. Please contact your Project Manager to configure the sprint details before submitting your daily status report.",
+                ((RuleIssue) r.getRules().get(0)).message());
+        assertEquals("DRAFT", w.store.recs.get(id).state);
+        assertEquals(List.of("sprint_plan_missing"), w.service.rulesCheck(w.a.getEmail(), withSprint(null), id).issues().stream().map(RuleIssue::code).toList());
+    }
+
+    @Test
+    void sync755_theSprintDatesAreTheManagersNeverThePocs_evenIfTheClientSendsOthers() {
+        plan(10L, 3, 4);
+        DailyReportBody b = withSprint("4");                                      // fixture carries sprint 3's dates; the plan says 30 Nov - 25 Dec
+        long id = w.service.create(w.a.getEmail(), new DailyReportBody(b.projectId(), "4", "2026-01-01", "2026-01-05", "2026-11-24", b.preparedBy(), b.reviewedBy(),
+                b.status(), b.summary(), b.scope(), b.devSummary(), b.qaSummary(), b.tests(), b.defects(), b.blockers(), b.plan(), null)).id();
+        assertEquals("2026-11-30", w.service.get(w.a.getEmail(), id).body().sprintStart());
+        assertEquals("2026-12-25", w.service.get(w.a.getEmail(), id).body().sprintEnd());
+        w.service.update(w.a.getEmail(), id, new DailyReportBody(b.projectId(), "9", "2026-11-30", "2026-12-25", "2026-11-24", b.preparedBy(), b.reviewedBy(),
+                b.status(), b.summary(), b.scope(), b.devSummary(), b.qaSummary(), b.tests(), b.defects(), b.blockers(), b.plan(), 0L));
+        assertNull(w.service.get(w.a.getEmail(), id).body().sprintStart(), "not a planned sprint: no dates");
+        assertNull(w.service.get(w.a.getEmail(), id).body().sprintEnd());
+    }
+
+    @Test
+    void sync755_aPlanAddedAfterTheDraftWasSavedFillsTheDatesAtSubmit() {
+        w.store.sprints.remove(10L);
+        long id = w.service.create(w.a.getEmail(), withSprint("3")).id();
+        assertNull(w.service.get(w.a.getEmail(), id).body().sprintStart());
+        plan(10L, 3);
         w.service.submit(w.a.getEmail(), id);
         assertEquals("SUBMITTED", w.store.recs.get(id).state);
+        assertEquals("2026-11-02", w.service.get(w.a.getEmail(), id).body().sprintStart());
     }
 
     @Test
     void anotherProjectsPlanDoesNotMatter() {
-        plan(20L, 7);                                   // P2 has a plan, P1 has none
+        w.store.sprints.remove(10L);
+        plan(20L, 7);                                   // P2 has a plan, P1 has none: P1 still cannot submit
         long id = w.service.create(w.a.getEmail(), withSprint("3")).id();
-        w.service.submit(w.a.getEmail(), id);
-        assertEquals("SUBMITTED", w.store.recs.get(id).state);
+        assertEquals(List.of("sprint_plan_missing"), ruleCodes(rejection(() -> w.service.submit(w.a.getEmail(), id))));
     }
 
     @Test
@@ -887,6 +918,7 @@ class StatusReportServiceTest {
         assertEquals(List.of(3, 4), ctx.sprints().stream().map(DailyReportDtos.Sprint::number).toList());
         assertEquals(LocalDate.of(2026, 11, 2), ctx.sprints().get(0).startDate());
         // a project with no plan answers an empty list
+        w.store.sprints.remove(20L);
         w.setPoc(w.p2, w.b);
         w.allocate(w.p2, w.b);
         assertEquals(List.of(), w.service.context(w.b.getEmail(), 20L).sprints());

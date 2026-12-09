@@ -128,17 +128,16 @@ describe('a new report', () => {
     expect(await screen.findByTestId('elsewhere')).toBeTruthy();   // not held back by an "unsaved changes" question
   });
 
-  it('typing a sprint number that is in the sprint plan fills the planned dates; one that is not leaves them alone', async () => {
+  it('typing a sprint number that is in the sprint plan fills the planned dates; one that is not empties them (they are never typed)', async () => {
     renderAt('/status-report/new');
     await screen.findByRole('heading', { name: 'Details' });
     await waitFor(() => expect(label(/^Reviewed by/).value).toBe('Lead Example'));
     type(label(/^Sprint number/), '4');
     expect(label('Sprint start').value).toBe('2026-11-30');
     expect(label('Sprint end').value).toBe('2026-12-11');
-    type(label('Sprint start'), '2026-12-01');
-    type(label(/^Sprint number/), '9');                      // not planned: the dates stay as they are
-    expect(label('Sprint start').value).toBe('2026-12-01');
-    expect(label('Sprint end').value).toBe('2026-12-11');
+    type(label(/^Sprint number/), '9');                      // not planned: no dates
+    expect(label('Sprint start').value).toBe('');
+    expect(label('Sprint end').value).toBe('');
   });
 
   it('still works when the context cannot be loaded: the person can keep filling in, and the server sets the names on save', async () => {
@@ -538,31 +537,29 @@ describe('the sprint plan on the report form', () => {
     expect(get).toHaveBeenCalledWith('/status-reports/context', { params: { projectId: 91 } });
   });
 
-  it('tells the POC to enter a sprint number, and that the dates will fill in and can be corrected', async () => {
+  it('tells the POC to enter a sprint number, and that the dates fill in from the sprint plan', async () => {
     await planned();
-    expect(screen.getByTestId('sprint-hint').textContent).toBe('Enter the sprint number. The planned start and end fill in automatically and you can correct them.');
+    expect(screen.getByTestId('sprint-hint').textContent).toBe('Enter the sprint number. The start and end dates are filled in from the sprint plan your Project Manager set.');
   });
 
-  it('fills the planned dates for a planned number typed as 4 or as Sprint 4, says so, and leaves the dates editable', async () => {
+  it('fills the planned dates for a planned number typed as 4 or as Sprint 4, says so, and the dates cannot be edited', async () => {
     await planned();
     type(label(/^Sprint number/), '4');
     expect(label('Sprint start').value).toBe('2026-11-30');
     expect(label('Sprint end').value).toBe('2026-12-11');
-    expect(screen.getByTestId('sprint-hint').textContent).toBe('Planned for sprint 4: 30-11-2026 to 11-12-2026. Correct the dates above if the sprint really started or ends on other days.');
-    type(label('Sprint start'), '2026-12-01');                               // the POC may correct a date
-    expect(label('Sprint start').value).toBe('2026-12-01');
-    expect(label('Sprint start').readOnly).toBe(false);
+    expect(screen.getByTestId('sprint-hint').textContent).toBe('Planned for sprint 4: 30-11-2026 to 11-12-2026.');
+    expect(label('Sprint start').disabled).toBe(true);                       // SYNC-755: only the PM's plan sets sprint dates
+    expect(label('Sprint end').disabled).toBe(true);
     type(label(/^Sprint number/), 'Sprint 3');                                // the server accepts this spelling, so the form fills from it too
     expect(label('Sprint start').value).toBe('2026-11-02');
     expect(label('Sprint end').value).toBe('2026-11-27');
   });
 
-  it('warns that a number outside the plan cannot be submitted, and names the planned sprints; the dates are left alone', async () => {
+  it('warns that a number outside the plan cannot be submitted, and names the planned sprints; the dates stay empty', async () => {
     await planned();
-    type(label('Sprint start'), '2026-12-01');
     type(label(/^Sprint number/), '9');
     expect(screen.getByTestId('sprint-hint').textContent).toBe('Planned sprints for Alpha Platform: 3, 4. You can save a draft, but you cannot submit until the sprint is added.');
-    expect(label('Sprint start').value).toBe('2026-12-01');
+    expect(label('Sprint start').value).toBe('');
   });
 
   it('tells the POC at once to ask the Project Manager to add an unplanned sprint, and does not let the report be submitted', async () => {
@@ -578,12 +575,26 @@ describe('the sprint plan on the report form', () => {
     expect(screen.queryByText(msg)).toBeNull();
   });
 
-  it('says there is no plan when the PM has not set one, and then fills nothing in', async () => {
+  it('SYNC-755: with no sprint plan the POC is told to contact the PM, nothing is filled in, and the report cannot be submitted', async () => {
     contextAnswer = { ...CONTEXT, sprints: [] };
-    await planned();
+    renderAt('/status-report/new');
+    await screen.findByRole('heading', { name: 'Details' });
+    const msg = 'Sprint details have not been configured for this project. Please contact your Project Manager to configure the sprint details before submitting your daily status report.';
+    expect(await screen.findByText(msg)).toBeTruthy();                           // under the Sprint number field, before anything is typed
     type(label(/^Sprint number/), '4');
-    expect(screen.getByTestId('sprint-hint').textContent).toBe('No sprint plan has been set for this project, so the sprint dates are not filled in. Ask the Project Manager to add one.');
     expect(label('Sprint start').value).toBe('');
+    expect(label('Sprint start').disabled).toBe(true);
+    fireEvent.click(button('Submit for approval'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(post.mock.calls.some(c => String(c[0]).includes('/submit'))).toBe(false);
+  });
+
+  it('SYNC-755: a saved draft opens with the dates from the plan, whatever dates it was stored with', async () => {
+    reports[7] = REPORT({ body: { ...VALID_BODY, sprint: '4', sprintStart: '', sprintEnd: '' } });
+    renderAt('/status-report/7');
+    await screen.findByRole('heading', { name: 'Details' });
+    await waitFor(() => expect(label('Sprint start').value).toBe('2026-11-30'));
+    expect(label('Sprint end').value).toBe('2026-12-11');
   });
 
   it('shows nothing about the plan while it is still loading or when it cannot be loaded', async () => {

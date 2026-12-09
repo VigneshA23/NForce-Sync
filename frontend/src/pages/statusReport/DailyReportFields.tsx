@@ -45,15 +45,15 @@ function SprintHint({ sprint, plan, projectName }: { sprint: string; plan: { num
   let text: string;
   let warn = false;
   if (plan.length === 0) {
-    text = 'No sprint plan has been set for this project, so the sprint dates are not filled in. Ask the Project Manager to add one.';
+    return null;   // the Sprint number field itself says so (the page's "Sprint details have not been configured" message)
   } else if (typed === '') {
-    text = 'Enter the sprint number. The planned start and end fill in automatically and you can correct them.';
+    text = 'Enter the sprint number. The start and end dates are filled in from the sprint plan your Project Manager set.';
   } else if (n === null) {
     return null;   // not a number: the field's own message says so
   } else {
     const found = plan.find(s => s.number === n);
     if (found) {
-      text = `Planned for sprint ${found.number}: ${formatDate(found.startDate)} to ${formatDate(found.endDate)}. Correct the dates above if the sprint really started or ends on other days.`;
+      text = `Planned for sprint ${found.number}: ${formatDate(found.startDate)} to ${formatDate(found.endDate)}.`;
     } else {
       warn = true;
       text = `Planned sprints for ${projectName || 'this project'}: ${plan.map(s => s.number).join(', ')}. You can save a draft, but you cannot submit until the sprint is added.`;
@@ -119,19 +119,24 @@ export function DailyReportFields(p: FieldsProps) {
   const { values: v, errorFor, onTouch, onEdit, disabled } = p;
   const set = (patch: Partial<FormValues>, path: string) => { onEdit(path); p.onChange({ ...v, ...patch }); };
 
-  const text = (path: string, key: keyof FormValues, label: string, opts: { hint?: string; type?: string; multiline?: boolean; readOnly?: boolean; required?: boolean; min?: string } = {}) => {
+  const text = (path: string, key: keyof FormValues, label: string, opts: { hint?: string; type?: string; multiline?: boolean; readOnly?: boolean; required?: boolean; min?: string; locked?: boolean } = {}) => {
     const error = errorFor(path);
     const id = fieldId(path);
     const common = {
-      id, value: v[key] as string, disabled,
+      id, value: v[key] as string, disabled: disabled || !!opts.locked, autoComplete: 'off',
       'aria-required': opts.required ? true : undefined,
       'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `${id}-err` : undefined,
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
         if (opts.readOnly) return;   // the server's to set (Prepared by / Reviewed by)
         const value = e.target.value;
-        // Typing a sprint number that is in the project's plan fills the planned dates (they can still be changed).
+        // On a Daily report the sprint dates are the Project Manager's: they follow the typed sprint number from the plan, and are empty
+        // when that number is not planned. The POC never types them.
         const typedNumber = key === 'sprint' ? parseSprint(value) : null;   // "3" and "Sprint 3" both mean 3, as on the server
         const planned = typedNumber === null ? undefined : p.sprintPlan?.find(s => s.number === typedNumber);
+        if (key === 'sprint' && p.variant !== 'weekly' && p.sprintPlan !== undefined) {
+          set({ sprint: value, sprintStart: planned ? planned.startDate : '', sprintEnd: planned ? planned.endDate : '' }, path);
+          return;
+        }
         set(planned ? { sprint: value, sprintStart: planned.startDate, sprintEnd: planned.endDate } : ({ [key]: value } as Partial<FormValues>), path);
       },
       onBlur: () => onTouch(path),
@@ -141,7 +146,7 @@ export function DailyReportFields(p: FieldsProps) {
       return (
         <Labelled path={path} label={label} hint={opts.hint} error={error} required={opts.required}>
           <DatePicker
-            id={id} value={v[key] as string} disabled={disabled} min={opts.min} quickNav
+            id={id} value={v[key] as string} disabled={disabled || !!opts.locked} min={opts.min} quickNav
             ariaRequired={opts.required} ariaInvalid={!!error} ariaDescribedBy={error ? `${id}-err` : undefined}
             inputStyle={{ ...fieldStyle, ...invalidBorder(!!error) }}
             onChange={iso => { set({ [key]: iso } as Partial<FormValues>, path); onTouch(path); }}
@@ -153,7 +158,7 @@ export function DailyReportFields(p: FieldsProps) {
       <Labelled path={path} label={label} hint={opts.hint} error={error} required={opts.required}>
         {opts.multiline
           ? <textarea {...common} rows={4} className="nf-field" style={{ ...textareaStyle, ...invalidBorder(!!error) }} />
-          : <input {...common} type={opts.type ?? 'text'} readOnly={opts.readOnly} aria-readonly={opts.readOnly ? true : undefined} className="nf-field" style={{ ...fieldStyle, ...invalidBorder(!!error), ...(opts.readOnly ? { opacity: 0.8, cursor: 'default' } : {}) }} />}
+          : <input {...common} type={opts.type ?? 'text'} readOnly={opts.readOnly} aria-readonly={opts.readOnly ? true : undefined} tabIndex={opts.readOnly ? -1 : undefined} className={opts.readOnly ? 'nf-field nf-readonly' : 'nf-field'} style={{ ...fieldStyle, ...invalidBorder(!!error), ...(opts.readOnly ? { opacity: 0.8, cursor: 'default' } : {}) }} />}
       </Labelled>
     );
   };
@@ -186,8 +191,8 @@ export function DailyReportFields(p: FieldsProps) {
             )}
           </Labelled>
           {text('details.sprint', 'sprint', 'Sprint number', { hint: 'such as 3', required: !weekly })}
-          {text('details.sprintStart', 'sprintStart', 'Sprint start', { type: 'date', required: !weekly })}
-          {text('details.sprintEnd', 'sprintEnd', 'Sprint end', { type: 'date', required: !weekly, min: v.sprintStart || undefined })}
+          {text('details.sprintStart', 'sprintStart', 'Sprint start', { type: 'date', required: !weekly, locked: !weekly })}
+          {text('details.sprintEnd', 'sprintEnd', 'Sprint end', { type: 'date', required: !weekly, min: v.sprintStart || undefined, locked: !weekly })}
           {text('details.date', 'date', weekly ? 'Week starting' : 'Date', { type: 'date', hint: weekly ? 'a Monday' : undefined, required: true })}
           {text('details.preparedBy', 'preparedBy', 'Prepared by', weekly ? { hint: `max ${MAX_SHORT}` } : { hint: 'filled in automatically', readOnly: true })}
           {text('details.reviewedBy', 'reviewedBy', 'Reviewed by', weekly ? { hint: `max ${MAX_SHORT}` } : { hint: 'filled in automatically', readOnly: true })}

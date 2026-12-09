@@ -195,7 +195,7 @@ public class StatusReportService {
         store.requireSchema();
         AppUser user = actor(email);
         Project project = filingProject(user, body.projectId());
-        body = withPeople(body, user, project);
+        body = withPlannedSprint(project, withPeople(body, user, project));
         refuseUnstorable(body);
         LocalDate date = DailyReportValidator.parseDate(body.date());
         if (date != null) supersedeOrphanOrRefuse(user, project, date, null);
@@ -222,7 +222,7 @@ public class StatusReportService {
         if (body.expectedVersion() == null) {
             throw StatusReportRejection.unprocessable("VERSION_REQUIRED", "expectedVersion is required.");
         }
-        DailyReportBody normalized = withPeople(withProject(body, r.projectId()), user, project);
+        DailyReportBody normalized = withPlannedSprint(project, withPeople(withProject(body, r.projectId()), user, project));
         refuseUnstorable(normalized);
         LocalDate date = DailyReportValidator.parseDate(normalized.date());
         if (date != null) supersedeOrphanOrRefuse(user, project, date, id);
@@ -270,6 +270,10 @@ public class StatusReportService {
         requireEditable(r);
         r = takeOver(user, project, r);
 
+        // The sprint comes first: with no plan (or an unplanned number) the sprint dates cannot be valid, so say that rather than "dates required".
+        List<RuleIssue> sprintRules = sprintIssues(project, r.body().sprint());
+        if (!sprintRules.isEmpty()) throw StatusReportRejection.rules(sprintRules);
+
         // The approver is fixed here: a later change of Team Lead does not move a pending report.
         // A resubmission is routed like a first submit, whoever sent the report back (a report the PM rejected after escalation goes back
         // to the Team Lead first); markSubmitted below restarts the clock and clears the escalation.
@@ -278,8 +282,9 @@ public class StatusReportService {
             throw StatusReportRejection.conflict("NO_APPROVER", "This project has no active Team Lead or Project Manager who can approve the report. Ask an administrator to fix the project.");
         }
         // "Prepared by" and "Reviewed by" are the people on the report, so they are set again now, from the approver just chosen.
-        DailyReportBody stamped = r.body().withPeople(user.getFullName(), approver.getFullName());
-        if (!java.util.Objects.equals(stamped.preparedBy(), r.body().preparedBy()) || !java.util.Objects.equals(stamped.reviewedBy(), r.body().reviewedBy())) {
+        DailyReportBody stamped = withPlannedSprint(project, r.body().withPeople(user.getFullName(), approver.getFullName()));
+        if (!java.util.Objects.equals(stamped.preparedBy(), r.body().preparedBy()) || !java.util.Objects.equals(stamped.reviewedBy(), r.body().reviewedBy())
+                || !java.util.Objects.equals(stamped.sprintStart(), r.body().sprintStart()) || !java.util.Objects.equals(stamped.sprintEnd(), r.body().sprintEnd())) {
             if (!store.update(id, r.version(), r.title(), stamped, DailyReportContent.hash(stamped))) {
                 throw StatusReportRejection.conflict("STALE_VERSION", "This report was changed or locked since you opened it. Reload it.");
             }
@@ -291,7 +296,6 @@ public class StatusReportService {
 
         LocalDate date = DailyReportValidator.parseDate(r.body().date());
         List<RuleIssue> rules = new ArrayList<>(ruleIssues(user, project, date, id));
-        rules.addAll(sprintIssues(project, r.body().sprint()));
         if (!rules.isEmpty()) throw StatusReportRejection.rules(rules);
 
         // Identical content: see DailyReportContent. Only LIVE, SUBMITTED / APPROVED reports of this project count.
@@ -412,6 +416,20 @@ public class StatusReportService {
         return b.withPeople(user.getFullName(), reviewer == null ? null : reviewer.getFullName());
     }
 
+    /**
+     * The sprint dates are the Project Manager's, never the POC's: they are set from the project's sprint plan for the typed sprint number,
+     * and left empty when the number is not planned (or there is no plan), whatever a client sent for them.
+     */
+    private DailyReportBody withPlannedSprint(Project project, DailyReportBody b) {
+        Integer number = DailyReportValidator.parseSprint(b.sprint());
+        DailyReportDtos.Sprint planned = number == null ? null
+                : store.sprintPlan(project.getId()).stream().filter(s -> s.number() == number).findFirst().orElse(null);
+        String start = planned == null ? null : planned.startDate().toString();
+        String end = planned == null ? null : planned.endDate().toString();
+        return new DailyReportBody(b.projectId(), b.sprint(), start, end, b.date(), b.preparedBy(), b.reviewedBy(), b.status(),
+                b.summary(), b.scope(), b.devSummary(), b.qaSummary(), b.tests(), b.defects(), b.blockers(), b.plan(), b.expectedVersion());
+    }
+
     private static DailyReportBody withProject(DailyReportBody b, long projectId) {
         return new DailyReportBody(projectId, b.sprint(), b.sprintStart(), b.sprintEnd(), b.date(), b.preparedBy(), b.reviewedBy(), b.status(),
                 b.summary(), b.scope(), b.devSummary(), b.qaSummary(), b.tests(), b.defects(), b.blockers(), b.plan(), b.expectedVersion());
@@ -436,16 +454,26 @@ public class StatusReportService {
         return holidays.findByHolidayDateBetween(from, to).stream().map(Holiday::getHolidayDate).collect(Collectors.toSet());
     }
 
+    public static final String SPRINT_PLAN_MISSING_MESSAGE = "Sprint details have not been configured for this project. "
+            + "Please contact your Project Manager to configure the sprint details before submitting your daily status report.";
+
+    /** SYNC-755: a project whose Project Manager has not set up any sprint cannot have a daily report submitted ({@code sprint_plan_missing}). */
+    List<RuleIssue> sprintPlanMissing(Project project) {
+        return store.sprintPlan(project.getId()).isEmpty() ? List.of(RuleIssue.of("sprint_plan_missing", SPRINT_PLAN_MISSING_MESSAGE)) : List.of();
+    }
+
     /**
-     * The sprint number must be one the Project Manager planned, once the project has a sprint plan (then {@code sprint_unknown}, a 409
-     * that refuses the SUBMIT; a draft may still be saved while the number is being typed). A project with no plan accepts any number,
-     * and a sprint field that is not a number is the validator's business, not this rule's.
+     * Submit needs a sprint plan ({@link #sprintPlanMissing}), and the sprint number must be one the Project Manager planned
+     * ({@code sprint_unknown}); both are a 409 that refuses the SUBMIT, while a draft may still be saved. A sprint field that is not a
+     * number is the validator's business, not this rule's.
      */
     List<RuleIssue> sprintIssues(Project project, String sprint) {
+        List<RuleIssue> noPlan = sprintPlanMissing(project);
+        if (!noPlan.isEmpty()) return noPlan;
         Integer number = DailyReportValidator.parseSprint(sprint);
         if (number == null) return List.of();
         List<DailyReportDtos.Sprint> plan = store.sprintPlan(project.getId());
-        if (plan.isEmpty() || plan.stream().anyMatch(p -> p.number() == number)) return List.of();
+        if (plan.stream().anyMatch(p -> p.number() == number)) return List.of();
         String planned = plan.stream().map(p -> String.valueOf(p.number())).collect(Collectors.joining(", "));
         return List.of(RuleIssue.of("sprint_unknown", "Sprint " + number + " has not been added to the sprint plan for " + project.getName()
                 + " (planned: " + planned + "). Please request your Project Manager to add it."));

@@ -164,8 +164,15 @@ function ReportEditor({ reportId, report, initial, projects, canClone, carriedNo
   // Prepared by and Reviewed by (and the sprint plan) come from the server for the chosen project; the person never types them.
   const context = useReportContext(typed.projectId ? Number(typed.projectId) : null, canEdit).data;
   const values = useMemo<FormValues>(
-    () => (canEdit && context && String(context.projectId) === typed.projectId
-      ? { ...typed, preparedBy: context.preparedBy ?? '', reviewedBy: context.reviewedBy ?? '' } : typed),
+    () => {
+      if (!(canEdit && context && String(context.projectId) === typed.projectId)) return typed;
+      // The sprint dates are the Project Manager's: whatever sprint number is on the form, they follow the plan (empty when it is not planned),
+      // whether the number was just typed, the plan loaded afterwards, the project changed, or a saved draft was opened.
+      const n = parseSprint(typed.sprint);
+      const planned = n === null ? undefined : context.sprints.find(s => s.number === n);
+      return { ...typed, preparedBy: context.preparedBy ?? '', reviewedBy: context.reviewedBy ?? '',
+        sprintStart: planned ? planned.startDate : '', sprintEnd: planned ? planned.endDate : '' };
+    },
     [typed, context, canEdit]);
   const dirty = canEdit && fingerprint(values) !== baseline;
   const { dialog: leaveDialog } = useUnsavedChangesGuard(dirty);
@@ -189,7 +196,10 @@ function ReportEditor({ reportId, report, initial, projects, canClone, carriedNo
   const unplannedSprint = useMemo(() => {
     const plan = context?.sprints;
     const n = parseSprint(values.sprint);
-    if (!canEdit || !plan || plan.length === 0 || n === null || plan.some(s => s.number === n)) return null;
+    if (!canEdit || !plan) return null;
+    // No sprint plan at all: the Project Manager has to set one up before any daily report can be submitted (a draft still saves).
+    if (plan.length === 0) return 'Sprint details have not been configured for this project. Please contact your Project Manager to configure the sprint details before submitting your daily status report.';
+    if (n === null || plan.some(s => s.number === n)) return null;
     return `Sprint ${n} has not been added to the sprint plan for this project. Please request your Project Manager to add it.`;
   }, [context, values.sprint, canEdit]);
   const issues = useMemo(() => {

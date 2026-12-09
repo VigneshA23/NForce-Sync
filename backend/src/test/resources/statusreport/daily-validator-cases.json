@@ -1985,6 +1985,59 @@
       ]
     },
     {
+      "name": "report dated after the sprint ends (SYNC-766)",
+      "body": {
+        "projectId": 10,
+        "sprint": "3",
+        "sprintStart": "2026-11-01",
+        "sprintEnd": "2026-11-10",
+        "date": "2026-12-07",
+        "preparedBy": "Dev Emp A",
+        "reviewedBy": "Dev Lead",
+        "status": "Green",
+        "summary": "Summary",
+        "scope": "Scope",
+        "devSummary": "Dev",
+        "qaSummary": "QA",
+        "tests": [
+          {
+            "module": "Login",
+            "planned": "10",
+            "executed": "8",
+            "passed": "6",
+            "failed": "1",
+            "blocked": "1",
+            "remarks": "On track"
+          }
+        ],
+        "defects": {
+          "raised": "2",
+          "closed": "1",
+          "open": "3",
+          "critHigh": "1",
+          "comments": "Two new"
+        },
+        "blockers": [],
+        "plan": [
+          "Continue"
+        ]
+      },
+      "total": 1,
+      "formatCount": 0,
+      "bySection": {
+        "Details": 1
+      },
+      "issues": [
+        {
+          "path": "details.date",
+          "section": "Details",
+          "label": "Date",
+          "message": "This report is dated after the sprint ends. Check the sprint number and dates",
+          "format": false
+        }
+      ]
+    },
+    {
       "name": "bad sprint start and end",
       "body": {
         "projectId": 10,

@@ -119,7 +119,7 @@ describe('Report Review (native): follows only the server\'s statusReviewVisible
 
   it('an old POC (still a POC on paper, pocProjectIds empty now) gets neither Status Report nor Report Review', () => {
     const c = caps({ pocProjectIds: [], statusReviewVisible: false, statusAppConfigured: true });
-    expect(labels('employee', c)).toEqual(['Project Workspace']);
+    expect(labels('employee', c)).toEqual([]);
     expect(getNavPaths('employee', c)).not.toContain(REPORT_REVIEW_PATH);
   });
 
@@ -143,35 +143,19 @@ describe('Report Review (native): follows only the server\'s statusReviewVisible
     expect(labels('pm', caps({ statusReviewVisible: false, statusAppConfigured: true }))).not.toContain('Report Review');
   });
 
-  it('is ONE item, between Status Report and Project Workspace', () => {
-    expect(labels('superadmin', caps({ statusAppConfigured: true, pocProjectIds: [1], statusReviewVisible: true }))).toEqual(['Status Report', 'Report Review', 'Project Workspace']);
-    expect(labels('employee', caps({ statusAppConfigured: true, pocProjectIds: [1], statusReviewVisible: true }))).toEqual(['Status Report', 'Report Review', 'Project Workspace']);
+  it('is ONE item, right after Status Report', () => {
+    expect(labels('superadmin', caps({ statusAppConfigured: true, pocProjectIds: [1], statusReviewVisible: true }))).toEqual(['Status Report', 'Report Review']);
+    expect(labels('employee', caps({ statusAppConfigured: true, pocProjectIds: [1], statusReviewVisible: true }))).toEqual(['Status Report', 'Report Review']);
   });
 });
 
-describe('Project Workspace (still the legacy frame): unchanged rule, still needs the connection', () => {
-  const cases: { role: Role; expected: string[] }[] = [
-    { role: 'employee',   expected: ['Project Workspace'] },
-    { role: 'pm',         expected: [] },
-    { role: 'admin',      expected: [] },
-    { role: 'superadmin', expected: ['Project Workspace'] },
-  ];
-  it.each(cases)('$role, connected, not a POC, nothing to review: $expected', ({ role, expected }) => {
-    expect(labels(role, caps({ statusAppConfigured: true }))).toEqual(expected);
-  });
-
-  it.each(ROLES)('%s: not connected means no Project Workspace, whatever the POC state', (role) => {
-    for (const poc of [[1], []]) expect(labels(role, caps({ statusAppConfigured: false, pocProjectIds: poc }))).not.toContain('Project Workspace');
-    expect(getNavPaths(role, caps({ pocProjectIds: [1] }))).not.toContain(PROJECT_WORKSPACE_PATH);
-  });
-
-  it('Workspace ignores the POC state and the review answer', () => {
-    for (const role of ROLES) {
+describe('Project Workspace: removed from the menu', () => {
+  it.each(ROLES)('%s never gets a Project Workspace item or path, connected or not, POC or not', (role) => {
+    for (const connected of [true, false]) {
       for (const poc of [[1], []]) {
-        for (const review of [true, false]) {
-          const l = labels(role, caps({ statusAppConfigured: true, pocProjectIds: poc, statusReviewVisible: review }));
-          expect(l.includes('Project Workspace')).toBe(role === 'employee' || role === 'superadmin');
-        }
+        const c = caps({ statusAppConfigured: connected, pocProjectIds: poc, statusReviewVisible: true });
+        expect(labels(role, c)).not.toContain('Project Workspace');
+        expect(getNavPaths(role, c)).not.toContain(PROJECT_WORKSPACE_PATH);
       }
     }
   });
@@ -195,8 +179,8 @@ describe('the section is hidden when it has nothing to show', () => {
     }
   });
 
-  it('an employee who is not a POC keeps the section only for the Project Workspace, and only when connected', () => {
-    expect(labels('employee', caps({ statusAppConfigured: true }))).toEqual(['Project Workspace']);
+  it('an employee who is not a POC has no Project Status section at all', () => {
+    expect(section('employee', caps({ statusAppConfigured: true }))).toBeUndefined();
     expect(section('employee', caps({ statusAppConfigured: false }))).toBeUndefined();
   });
 
@@ -255,26 +239,12 @@ describe('the route guard (the Shell allows a path only when it is one of the us
   });
 });
 
-describe('Project Workspace: its own item, its own rule (unchanged)', () => {
-  const allowed = (role: Role, c: ServerUserCapabilities, path: string) => getNavPaths(role, c).includes(navPathFor(path));
-  const items = (role: Role, c: ServerUserCapabilities) => (section(role, c)?.items ?? []) as NavItem[];
-
-  it('has the checkpoint\'s label, path and key, distinct from the two Status items', () => {
-    const item = items('employee', caps({ statusAppConfigured: true }))[0];
-    expect([item.label, item.path, item.key]).toEqual(['Project Workspace', '/project-workspace', 'project-workspace']);
-    expect(new Set([PROJECT_WORKSPACE_PATH, STATUS_REPORT_PATH, REPORT_REVIEW_PATH]).size).toBe(3);
-    const all = getNavSections('superadmin', caps({ statusAppConfigured: true, pocProjectIds: [1] }))
+describe('Status items: keys stay unique', () => {
+  it('no two items in the Project Status section share a key', () => {
+    const all = getNavSections('superadmin', caps({ statusAppConfigured: true, pocProjectIds: [1], statusReviewVisible: true }))
       .flatMap(s => s.items.flatMap(e => (isNavGroup(e) ? e.children : [e])));
     expect(new Set(all.map(i => i.key)).size).toBe(all.length);
-  });
-
-  it('the route guard lets in only Employee and Super Admin, and only when connected', () => {
-    const on = caps({ statusAppConfigured: true });
-    expect(allowed('employee', on, '/project-workspace')).toBe(true);
-    expect(allowed('superadmin', on, '/project-workspace')).toBe(true);
-    expect(allowed('pm', on, '/project-workspace')).toBe(false);
-    expect(allowed('admin', on, '/project-workspace')).toBe(false);
-    expect(allowed('employee', caps({ statusAppConfigured: false }), '/project-workspace')).toBe(false);
+    expect(new Set([PROJECT_WORKSPACE_PATH, STATUS_REPORT_PATH, REPORT_REVIEW_PATH]).size).toBe(3);
   });
 });
 

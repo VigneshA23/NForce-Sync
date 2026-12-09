@@ -208,6 +208,9 @@ public final class DailyReportValidator {
         }
         if (start != null && date != null && date.isBefore(start)) {
             add(out, "details.date", S_DETAILS, "Date", "This report is dated before the sprint starts. Check the sprint number and dates", false);
+        } else if (end != null && date != null && date.isAfter(end) && (start == null || !end.isBefore(start))) {
+            // SYNC-766: the report's day must fall inside the sprint (both ends included). Skipped when the range itself is already refused.
+            add(out, "details.date", S_DETAILS, "Date", "This report is dated after the sprint ends. Check the sprint number and dates", false);
         }
     }
 
