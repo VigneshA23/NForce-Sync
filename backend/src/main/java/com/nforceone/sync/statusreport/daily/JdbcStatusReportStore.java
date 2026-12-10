@@ -202,7 +202,7 @@ public class JdbcStatusReportStore implements StatusReportStore {
             }
             if (approverId != null) {
                 if (!projectIds.isEmpty()) sql.append(" OR ");
-                sql.append("(r.approver_id = ? AND r.state = 'SUBMITTED')");
+                sql.append("r.approver_id = ?");   // any listed state: the base above already leaves drafts out
                 args.add(approverId);
             }
             sql.append(")");
@@ -222,7 +222,7 @@ public class JdbcStatusReportStore implements StatusReportStore {
     @Override
     public java.util.Set<Long> approverPendingProjectIds(long approverId, String reportType) {
         return new java.util.HashSet<>(jdbc.queryForList("SELECT DISTINCT project_id FROM status_report WHERE report_type = ? AND approver_id = ? "
-                + "AND state = 'SUBMITTED' AND superseded_at IS NULL", Long.class, typeOf(reportType), approverId));
+                + "AND state <> 'DRAFT' AND superseded_at IS NULL", Long.class, typeOf(reportType), approverId));
     }
 
     /* ----------------------------------------------------------------------------------- earlier versions (V124) */

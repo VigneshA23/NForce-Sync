@@ -1130,7 +1130,14 @@ public class EodService {
                         "This date (" + date + ") falls in a period when you were on the bench "
                                 + "(no active project allocation). Use the Daily Log form for this date.");
             }
-            if (!bench && requested == EodEntry.EntryForm.PLAIN_LOG) {
+            // Not on the bench but allocated to no ACTIVE project on the date (a Team Lead / Reporting Manager between projects): the Daily Log,
+            // the same form the login capability offers them; the entry is not bench mode, so it keeps the management categories.
+            boolean allocated = allocationRepository.existsActiveProjectAllocationOn(employee.getId(), entryDate);
+            if (!bench && !allocated && requested == EodEntry.EntryForm.PROJECT_GROUPED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "You have no active project allocation on " + date + ". Use the Daily Log form for this date.");
+            }
+            if (!bench && allocated && requested == EodEntry.EntryForm.PLAIN_LOG) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "This date (" + date + ") falls in a period when you were on a project. "
                                 + "Use the Submit EOD form for this date.");

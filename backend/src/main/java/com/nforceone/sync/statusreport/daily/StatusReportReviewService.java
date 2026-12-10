@@ -113,7 +113,9 @@ public class StatusReportReviewService {
         Map<Long, Integer> kept = store.versionCounts(found.stream().map(StatusReportStore.Row::id).toList());   // earlier versions kept at each rejection
         return found.stream().map(r -> {
             Project p = cache.computeIfAbsent(r.projectId(), id -> projects.findById(id).orElse(null));
-            boolean can = p != null && policy.canDecide(actor, p, r.ownerId(), r.approverId(), r.escalatedAt() != null, reportType);
+            // only a report that is still waiting can be decided: a decided one never offers the actions, to either Team Lead
+            boolean can = p != null && "SUBMITTED".equals(r.state())
+                    && policy.canDecide(actor, p, r.ownerId(), r.approverId(), r.escalatedAt() != null, reportType);
             // a Weekly row's periodDate is its Friday; its Monday is four days earlier
             return new ReviewRow(r.id(), r.projectId(), r.projectName(), r.ownerId(), r.ownerName(), r.state(), r.periodDate(), r.title(), r.updatedAt(), can,
                     reportType, weekly && r.periodDate() != null ? r.periodDate().minusDays(4) : r.periodDate(),

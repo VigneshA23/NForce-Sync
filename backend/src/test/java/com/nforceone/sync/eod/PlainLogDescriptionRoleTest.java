@@ -208,13 +208,13 @@ class PlainLogDescriptionRoleTest {
     }
 
     @Test
-    void employeeWithDirectReports_stillGetsProjectGrouped_whateverTheirAllocation() {
+    void employeeWithDirectReports_getsTheDailyLogWithNoAllocation_andTheProjectFormOnceAllocated() {
         AppUser employeeWhoManagesSomeone = withManager(user(4L, AppUser.Role.EMPLOYEE));
         AppUser report = user(51L, AppUser.Role.EMPLOYEE);
         report.setManager(employeeWhoManagesSomeone);
         when(reportingScope.hasDirectReports(4L)).thenReturn(true);
         allocatedToday(false);
-        assertEquals("PROJECT_GROUPED", eodFormFor(employeeWhoManagesSomeone));
+        assertEquals("PLAIN_LOG", eodFormFor(employeeWhoManagesSomeone));       // nothing to log tasks against
         allocatedToday(true);
         assertEquals("PROJECT_GROUPED", eodFormFor(employeeWhoManagesSomeone));
     }
@@ -229,11 +229,30 @@ class PlainLogDescriptionRoleTest {
     }
 
     @Test
-    void employeeWhoLeadsAnActiveProject_isNeverOnTheBench() {
+    void employeeWhoLeadsAnActiveProject_isNeverOnTheBench_butWithNoAllocationGetsTheDailyLogNotSubmitEod() {
         AppUser lead = withManager(user(8L, AppUser.Role.EMPLOYEE));
         when(projectRepository.existsByLeadIdAndStatus(8L, com.nforceone.sync.project.Project.Status.ACTIVE)).thenReturn(true);
         allocatedToday(false);
-        assertEquals("PROJECT_GROUPED", eodFormFor(lead));
+        assertEquals("PLAIN_LOG", eodFormFor(lead));
+        assertFalse(benchPolicy.isBenchMode(lead, java.time.LocalDate.now()));    // still not bench: management categories, not the bench ones
+        allocatedToday(true);
+        assertEquals("PROJECT_GROUPED", eodFormFor(lead));                         // allocated again: Submit EOD
+    }
+
+    @Test
+    void backendRejectsTheProjectFormFromALeadWithNoAllocationAndPointsAtTheDailyLog() {
+        AppUser lead = withManager(user(8L, AppUser.Role.EMPLOYEE));
+        when(projectRepository.existsByLeadIdAndStatus(8L, com.nforceone.sync.project.Project.Status.ACTIVE)).thenReturn(true);
+        allocatedToday(false);
+        when(userRepository.findByEmailAndDeletedAtIsNull(anyString())).thenReturn(Optional.of(lead));
+        when(entryRepository.findByEmployeeIdAndEntryDate(any(), any())).thenReturn(Optional.empty());
+
+        SaveEodRequest req = new SaveEodRequest(PAST, EodEntry.DayType.WORKING_DAY, null, null, "Office",
+                null, "plan", null, List.of(), List.of(), EodEntry.EntryForm.PROJECT_GROUPED, null, null, null, null);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service.saveDraft(req, "e@y.z"));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertTrue(ex.getReason().contains("Daily Log"), ex.getReason());
     }
 
     @Test
@@ -242,6 +261,7 @@ class PlainLogDescriptionRoleTest {
         AppUser report = user(51L, AppUser.Role.EMPLOYEE);
         report.setManager(employeeWhoManagesSomeone);
         when(reportingScope.hasDirectReports(4L)).thenReturn(true);
+        allocatedToday(true);                                                      // on a project: the Daily Log is not for them
         when(userRepository.findByEmailAndDeletedAtIsNull(anyString())).thenReturn(Optional.of(employeeWhoManagesSomeone));
         when(entryRepository.findByEmployeeIdAndEntryDate(any(), any())).thenReturn(Optional.empty());
 

@@ -288,7 +288,7 @@ public class AuthController {
         boolean approvalsPending = holdsPendingApprovals(user);
         return UserDto.from(user, led, managed, hasDirectReports, eodForm, benchMode,
                 poc.pocProjectIds(), poc.statusReportMenuVisible(), statusAppSettings.configured(),
-                reviewVisible(user, ledAll, managedAll) || approvalsPending, approvalsPending);
+                reviewVisible(user, ledAll, managedAll) || approvalsPending, approvalsPending, holdsEodApprovals(user));
     }
 
     /** Optional on purpose (a field, not a constructor argument): a deployment without the Status Report store simply has nothing pending. */
@@ -303,6 +303,21 @@ public class AuthController {
         if (statusReportStore == null || user.getDeletedAt() != null || user.getStatus() != AppUser.Status.ACTIVE) return false;
         try {
             return !statusReportStore.approverPendingProjectIds(user.getId(), "DAILY").isEmpty();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Optional on purpose, like the store above: a context without the EOD piece repository simply has none. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.nforceone.sync.approval2.EodProjectApprovalRepository eodPieceRepository;
+
+    /** SYNC-773 (EOD): this user was routed at least one EOD piece as Team Lead, in any status. Never allowed to break a login. */
+    private boolean holdsEodApprovals(AppUser user) {
+        if (eodPieceRepository == null || user.getDeletedAt() != null || user.getStatus() != AppUser.Status.ACTIVE) return false;
+        try {
+            return eodPieceRepository.existsByApprover_IdAndApproverTypeAndSupersededAtIsNull(
+                    user.getId(), com.nforceone.sync.approval2.EodProjectApproval.ApproverType.LEAD);
         } catch (RuntimeException e) {
             return false;
         }
@@ -339,7 +354,11 @@ public class AuthController {
      */
     private String computeEodForm(AppUser user) {
         if (user.getRole() == AppUser.Role.EMPLOYEE) {
-            return benchModePolicy.isBenchMode(user, java.time.LocalDate.now()) ? "PLAIN_LOG" : "PROJECT_GROUPED";
+            java.time.LocalDate day = java.time.LocalDate.now();
+            if (benchModePolicy.isBenchMode(user, day)) return "PLAIN_LOG";
+            // Not on the bench because they lead a project or have direct reports, yet allocated to no ACTIVE project: nothing to log
+            // tasks against, so the Daily Log (with the normal management categories), not the project-based Submit EOD.
+            return allocationRepository.existsActiveProjectAllocationOn(user.getId(), day) ? "PROJECT_GROUPED" : "PLAIN_LOG";
         }
         if (user.getManager() == null) {
             return null;

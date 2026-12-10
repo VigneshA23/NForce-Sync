@@ -44,6 +44,7 @@ class EodWeekendTest {
     @Mock HolidayRepository holidayRepository;
     @Mock EodEntryRepository entryRepository;
     @Mock AppUserRepository userRepository;
+    @Mock com.nforceone.sync.project.AllocationRepository allocationRepository;
 
     private EodService service;
     private BusinessRuleConfig config;
@@ -55,8 +56,10 @@ class EodWeekendTest {
         // approvalPieceRouter, projectApprovalRepo, accessPolicy, leadAccess, allocationRepo,
         // auditLogRepo, logLineRepo
         service = new EodService(entryRepository, null, userRepository, null, null, null,
-                configRepository, null, holidayRepository, null, null, null, null, null, null, null,
+                configRepository, null, holidayRepository, null, null, null, null, null, null, allocationRepository,
                 null, null, org.mockito.Mockito.mock(BenchModePolicy.class));
+        // on a project, so the form check passes and these tests reach the day-type rule they are about
+        org.mockito.Mockito.lenient().when(allocationRepository.existsActiveProjectAllocationOn(any(), any())).thenReturn(true);
         config = new BusinessRuleConfig();
         config.setWeekendRule(BusinessRuleConfig.WeekendRule.SAT_SUN);
         when(configRepository.findById(1L)).thenReturn(Optional.of(config));

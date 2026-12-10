@@ -110,6 +110,7 @@ export const PROJECT_WORKSPACE_PATH = '/project-workspace';
 export const PROJECT_STATUS_SECTION = 'Project Status';
 const STATUS_REPORT_ITEM: NavItem = { key: 'status-report', label: 'Status Report', path: STATUS_REPORT_PATH, icon: ClipboardList };
 const POC_HISTORY_ITEM: NavItem = { key: 'status-history', label: 'Daily Project Status History', path: POC_STATUS_HISTORY_PATH, icon: FileText };
+const REPLACED_LEAD_STATUS_REPORTS_ITEM: NavItem = { key: 'lead-status-reports', label: 'Status Reports', path: TEAM_STATUS_REPORTS_PATH, icon: FileText };
 const REPORT_REVIEW_ITEM: NavItem = { key: 'report-review', label: 'Report Review', path: REPORT_REVIEW_PATH, icon: ClipboardCheck };
 
 /** The Project Status section for this user, or null when it has nothing to show (not connected, or no item applies). */
@@ -123,6 +124,10 @@ export function projectStatusSection(role: Role, capabilities: ServerUserCapabil
   // so the same reports are not offered twice. A PM, an Admin or a Super Admin keeps this one.
   const hasOwnApprovalsPage = capabilities.leadsProjectIds.length > 0 && capabilities.managesProjectIds.length === 0 && role !== 'admin' && role !== 'superadmin';
   if (capabilities.statusReviewVisible && !hasOwnApprovalsPage) items.push(REPORT_REVIEW_ITEM);
+  // SYNC-773: a report was routed to this person as the approver but they lead no project any more (a replaced Team Lead), so the Team Lead
+  // section that normally holds "Status Reports" is not built for them: offer that list here, or they could not see the reports they own.
+  if (capabilities.statusApprovalsPending && capabilities.leadsProjectIds.length === 0 && capabilities.managesProjectIds.length === 0
+    && role !== 'admin' && role !== 'superadmin') items.push(REPLACED_LEAD_STATUS_REPORTS_ITEM);
   // "Project Workspace" is no longer offered in the menu (removed on request); its route and page still exist.
   return items.length > 0 ? { section: PROJECT_STATUS_SECTION, items } : null;
 }
@@ -452,6 +457,13 @@ export function getNavSections(role: Role, capabilities: ServerUserCapabilities)
       ...s,
       items: s.items.filter(e => !('path' in e) || ((e as NavItem).path !== '/projects/approvals' && (e as NavItem).path !== PM_STATUS_REPORTS_PATH)),
     }));
+  }
+
+  // SYNC-773 (EOD): a Team Lead who was replaced and now leads nothing still owns the EOD entries routed to them, so the Team Lead section
+  // (which only exists while leading a project) is not there to hold "Approvals": offer that one page, unless the role's own menu has it.
+  if (capabilities.eodApprovalsHeld && !hasLeadCaps
+    && !sections.some(s => s.items.some(e => !isNavGroup(e) && (e as NavItem).path === '/team/approvals'))) {
+    sections.push({ section: 'Team Lead', items: [{ key: 'approvals', label: 'Approvals', path: '/team/approvals', icon: ClipboardCheck }] });
   }
 
   if (capabilities.hasDirectReports) {

@@ -141,42 +141,55 @@ class StatusReportReviewServiceTest {
     }
 
     @Test
-    void theNewTeamLeadAndThePmSeeItButCannotDecideItUntilItEscalates() {
+    void bothTeamLeadsCanDecideAReportRoutedToTheReplacedOne_thePmWaitsUntilItEscalates() {
         long id = submitted("2026-11-23");
         replaceLead1WithLead2();
-        for (AppUser viewer : new AppUser[]{w.lead2, w.pm1}) {
+        // the PM sees it but may not decide it before it escalates
+        ReviewRow pmRow = w.review.queue(w.pm1.getEmail(), null, null, null).get(0);
+        assertEquals(id, pmRow.id());
+        assertFalse(pmRow.canDecide());
+        assertStatus(403, () -> w.review.approve(w.pm1.getEmail(), id, (long) version(id)));
+        // SYNC-773: the NEW Team Lead sees it with the actions, as does the replaced one
+        for (AppUser viewer : new AppUser[]{w.lead2, w.lead1}) {
             ReviewRow row = w.review.queue(viewer.getEmail(), null, null, null).get(0);
             assertEquals(id, row.id());
-            assertFalse(row.canDecide(), viewer.getFullName());
-            assertStatus(403, () -> w.review.approve(viewer.getEmail(), id, (long) version(id)));
+            assertTrue(row.canDecide(), viewer.getFullName());
         }
         w.store.recs.get(id).escalatedAt = java.time.Instant.parse("2026-11-25T05:00:00Z");   // 48 hours without a decision: the PM may now
         assertTrue(w.review.queue(w.pm1.getEmail(), null, null, null).get(0).canDecide());
-        assertFalse(w.review.queue(w.lead2.getEmail(), null, null, null).get(0).canDecide());
+        assertTrue(w.review.queue(w.lead2.getEmail(), null, null, null).get(0).canDecide());
+        // the first decision wins: the new Team Lead approves, the replaced one then gets the stale-state answer
+        long v = version(id);
+        w.review.approve(w.lead2.getEmail(), id, v);
+        assertEquals("APPROVED", state(id));
+        assertEquals("BAD_STATE", rejection(() -> w.review.approve(w.lead1.getEmail(), id, v + 1)).getCode());
     }
 
     @Test
-    void theReplacedTeamLeadSeesOnlyWhatIsWaitingOnThemNotTheRestOfTheProject() {
+    void theReplacedTeamLeadSeesEveryReportRoutedToThemPendingOrDecidedButNotTheRestOfTheProject() {
         long mine = submitted("2026-11-23");
         long decided = submitted("2026-11-24");
-        w.review.approve(w.lead1.getEmail(), decided, (long) version(decided));          // decided before the change: no longer waiting
+        w.review.approve(w.lead1.getEmail(), decided, (long) version(decided));          // decided before the change: still theirs to see
         DailyReportBody b = DailyFixtures.valid(10L, "2026-11-25");
         long routedToLead2 = w.store.insert(10, w.a.getId(), "Daily - P1 - 25-11-2026", b, "h-lead2");
         w.store.force(routedToLead2, "SUBMITTED");
         w.store.recs.get(routedToLead2).approverId = w.lead2.getId();                       // routed to somebody else
         replaceLead1WithLead2();
 
-        assertEquals(List.of(mine), w.review.queue(w.lead1.getEmail(), null, null, null).stream().map(ReviewRow::id).toList());
+        assertEquals(List.of(mine, decided), w.review.queue(w.lead1.getEmail(), null, null, null).stream().map(ReviewRow::id).toList());
         assertStatus(403, () -> w.review.history(w.lead1.getEmail(), routedToLead2));
         assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), routedToLead2, 0L));
     }
 
     @Test
-    void onceTheReplacedTeamLeadHasDecidedItTheReportLeavesTheirQueueAndTheyAreRefusedAgain() {
+    void onceTheReplacedTeamLeadHasDecidedItTheReportStaysInTheirListWithoutActions() {
         long id = submitted("2026-11-23");
         replaceLead1WithLead2();
         w.review.approve(w.lead1.getEmail(), id, (long) version(id));
-        assertStatus(403, () -> w.review.queue(w.lead1.getEmail(), null, null, null));
+        ReviewRow row = w.review.queue(w.lead1.getEmail(), null, null, null).get(0);
+        assertEquals(id, row.id());
+        assertEquals("APPROVED", row.state());
+        assertFalse(row.canDecide());
     }
 
     @Test
@@ -237,11 +250,11 @@ class StatusReportReviewServiceTest {
     }
 
     @Test
-    void theApproverIsFixedAtSubmitSoALaterTeamLeadChangeDoesNotMoveAPendingReport() {
+    void theApproverIsFixedAtSubmitSoALaterTeamLeadChangeDoesNotTakeAPendingReportFromThem() {
         long id = submitted("2026-11-23");
         w.p1.setLead(w.b);                                             // the project gets a new Team Lead after the submit
-        assertStatus(403, () -> w.review.approve(w.b.getEmail(), id, (long) version(id)));
-        w.review.approve(w.lead1.getEmail(), id, (long) version(id));   // the original approver still decides it
+        assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);   // still routed to the original approver
+        w.review.approve(w.lead1.getEmail(), id, (long) version(id));   // who still decides it (the new Team Lead may too: SYNC-773)
         assertEquals("APPROVED", state(id));
     }
 

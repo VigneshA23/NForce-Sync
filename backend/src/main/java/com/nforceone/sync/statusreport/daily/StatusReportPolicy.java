@@ -130,7 +130,8 @@ public class StatusReportPolicy {
      * May this person approve or send back the report?
      * <ul>
      *   <li>Never the report's owner, never an inactive person, and never an Admin or Super Admin (they only view).</li>
-     *   <li>The stored approver (the Team Lead, or the PM when the report was routed to them), always.</li>
+     *   <li>The stored approver (the Team Lead, or the PM when the report was routed to them), always; and (SYNC-773) the project's
+ *       CURRENT Team Lead too when the report was routed to a Team Lead who has since been replaced.</li>
      *   <li>The project's PM once the report has escalated (48 hours without a decision), alongside the Team Lead; the first
      *       decision wins and the other gets a 409 from the state / version guard.</li>
      *   <li>A report submitted before V123 has no stored approver: then the project's current Team Lead or PM may decide it, so
@@ -141,6 +142,10 @@ public class StatusReportPolicy {
         if (!isActive(actor) || actor.getId().equals(ownerId)) return false;
         if (approverId == null) return leadsProject(actor, project) || isProjectPm(actor, project);
         if (actor.getId().equals(approverId)) return true;
+        // SYNC-773: after the Team Lead was replaced, the CURRENT Team Lead may decide what was routed to the previous one as well (both
+        // may act; the first decision wins, the other gets a 409). A report routed to the PM (its filer was the Team Lead) stays the PM's.
+        boolean routedToPm = project.getPm() != null && project.getPm().getId().equals(approverId);
+        if (leadsProject(actor, project) && !routedToPm) return true;
         return escalated && isProjectPm(actor, project);
     }
 

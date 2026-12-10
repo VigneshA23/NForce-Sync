@@ -247,7 +247,7 @@ class StatusReportReviewDbTest {
     /* ---------------------------------------------------------------------- SYNC-773: Team Lead replaced after submit */
 
     @Test
-    void aReportPendingOnAReplacedTeamLeadStaysInTheirQueueAndTheyApproveIt_whileTheNewLeadAndThePmCannot() {
+    void aReportPendingOnAReplacedTeamLeadStaysInTheirQueueAndBothTeamLeadsMayDecideIt_whileThePmCannot() {
         long pm = user("PM"), oldLead = user("EMPLOYEE"), newLead = user("EMPLOYEE"), e1 = user("EMPLOYEE"), p = project(pm);
         allocate(p, e1);
         writer.change(p, 0, e1, load(pm), PocChangeReason.MANUAL);                    // e1 is the POC
@@ -264,15 +264,18 @@ class StatusReportReviewDbTest {
         assertTrue(oldQueue.get(0).canDecide());
         assertEquals(pending, service.get(email(oldLead), pending).id());
 
-        // the new Team Lead and the PM see it but may not decide it (the PM only once it has escalated)
+        // the PM sees it but may not decide it (only once it has escalated); the new Team Lead has the actions too (SYNC-773 QA)
         long version = jdbc.queryForObject("SELECT version FROM status_report WHERE id = ?", Long.class, pending);
-        for (long viewer : new long[]{newLead, pm}) assertStatus(403, () -> review.approve(email(viewer), pending, version));
+        assertStatus(403, () -> review.approve(email(pm), pending, version));
+        assertTrue(review.queue(email(newLead), null, null, null).get(0).canDecide());
 
         review.approve(email(oldLead), pending, version);
         assertEquals("APPROVED", jdbc.queryForObject("SELECT state FROM status_report WHERE id = ?", String.class, pending));
         assertEquals(oldLead, jdbc.queryForObject("SELECT decided_by FROM status_report WHERE id = ?", Long.class, pending));
         assertEquals(1, count("SELECT count(*) FROM status_report_event WHERE report_id = ? AND action = 'APPROVE' AND capacity = 'tl'", pending));
-        assertStatus(403, () -> review.queue(email(oldLead), null, null, null));      // decided: nothing waits on them any more
+        var after = review.queue(email(oldLead), null, null, null);                    // decided: it stays in their list, without actions
+        assertEquals(List.of(pending), after.stream().map(DailyReportDtos.ReviewRow::id).toList());
+        assertTrue(!after.get(0).canDecide());
     }
 
     @Test

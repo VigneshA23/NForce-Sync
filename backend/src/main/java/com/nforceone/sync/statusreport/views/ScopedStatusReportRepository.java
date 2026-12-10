@@ -58,9 +58,9 @@ public class ScopedStatusReportRepository {
     }
 
     /**
-     * The caller's projects, OR (SYNC-773) a report still waiting on the caller as the approver fixed at submit time, so a Team Lead who was
-     * replaced keeps the reports routed to them - and only those, not the rest of a project they no longer lead. {@code approverId} null = no
-     * such grant. Needs a non-empty {@code projectIds} or a non-null {@code approverId}.
+     * The caller's projects, OR (SYNC-773) any report routed to the caller as the approver fixed at submit time - pending, approved or
+     * rejected - so a Team Lead who was replaced keeps the reports routed to them, and only those, not the rest of a project they no longer
+     * lead. {@code approverId} null = no such grant. Needs a non-empty {@code projectIds} or a non-null {@code approverId}.
      */
     private static void scope(Collection<Long> projectIds, Long approverId, StringBuilder sql, List<Object> args) {
         sql.append(" AND (");
@@ -72,7 +72,7 @@ public class ScopedStatusReportRepository {
         }
         if (approverId != null) {
             if (!projectIds.isEmpty()) sql.append(" OR ");
-            sql.append("(r.approver_id = ? AND r.state = 'SUBMITTED')");
+            sql.append("r.approver_id = ?");   // any state: base() already leaves drafts out
             args.add(approverId);
         }
         sql.append(")");
@@ -129,7 +129,7 @@ public class ScopedStatusReportRepository {
         }
         if (approverId != null) {
             if (!projectIds.isEmpty()) projects.append(" OR ");
-            projects.append("p.id IN (SELECT w.project_id FROM status_report w WHERE w.approver_id = ? AND w.state = 'SUBMITTED' AND w.superseded_at IS NULL AND w.report_type = 'DAILY')");
+            projects.append("p.id IN (SELECT w.project_id FROM status_report w WHERE w.approver_id = ? AND w.state <> 'DRAFT' AND w.superseded_at IS NULL AND w.report_type = 'DAILY')");
             a1.add(approverId);
         }
         projects.append(") ORDER BY p.name");

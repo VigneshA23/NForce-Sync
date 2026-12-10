@@ -100,12 +100,12 @@ class ScopedStatusReportServiceTest {
     }
 
     @Test
-    void theNewTeamLeadAndThePmCannotDecideAPendingReportRoutedToThePreviousLead() {
+    void bothTheNewAndThePreviousTeamLeadCanDecideAPendingReport_thePmWaitsForEscalation() {
         long id = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
         w.service.submit(w.a.getEmail(), id);
         w.p1.setLead(w.lead2);
         repoReturns(row(1, 10, "PENDING_TL", w.lead1.getId(), false, w.a.getId()));
-        assertFalse(service.list(w.lead2.getEmail(), "tl", new Filters(null, null, null, null, null)).rows().get(0).canDecide());
+        assertTrue(service.list(w.lead2.getEmail(), "tl", new Filters(null, null, null, null, null)).rows().get(0).canDecide());   // SYNC-773: both TLs
         assertFalse(service.list(w.pm1.getEmail(), "pm", new Filters(null, null, null, null, null)).rows().get(0).canDecide());
         assertTrue(service.list(w.lead1.getEmail(), "tl", new Filters(null, null, null, null, null)).rows().get(0).canDecide());
     }

@@ -118,8 +118,10 @@ public class ApprovalPieceService {
             boolean isApprover = pieces.stream()
                     .anyMatch(p -> p.getApprover() != null &&
                                    p.getApprover().getId().equals(caller.getId()));
+            // SYNC-773: the project's current Team Lead may open a piece routed to the Team Lead it replaced
+            boolean leadsAPieceProject = pieces.stream().anyMatch(p -> currentLeadOf(caller, p));
 
-            if (!isOwner && !isApprover) {
+            if (!isOwner && !isApprover && !leadsAPieceProject) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                         "Access denied: not the entry owner, an approver, or a Super Admin");
             }
@@ -141,8 +143,17 @@ public class ApprovalPieceService {
         if (actor.getRole() == AppUser.Role.SUPERADMIN || actor.getRole() == AppUser.Role.ADMIN) {
             return getPendingForActor(actorEmail);
         }
-        List<EodProjectApproval> pieces = pieceRepository.findByApproverIdAndApproverTypeAndStatus(
-                actor.getId(), EodProjectApproval.ApproverType.LEAD, EodProjectApproval.Status.PENDING);
+        List<EodProjectApproval> pieces = new java.util.ArrayList<>(pieceRepository.findByApproverIdAndApproverTypeAndStatus(
+                actor.getId(), EodProjectApproval.ApproverType.LEAD, EodProjectApproval.Status.PENDING));
+        // SYNC-773: plus the pending pieces of the projects he leads NOW that were routed to a Team Lead since replaced - both may act
+        java.util.Set<Long> ledNow = leadTeamPolicy.ledProjectIds(actor.getId());
+        if (!ledNow.isEmpty()) {
+            java.util.Set<Long> have = new java.util.HashSet<>();
+            pieces.forEach(p -> have.add(p.getId()));
+            for (EodProjectApproval p : pieceRepository.findPendingLeadPiecesOnProjects(ledNow, actor.getId())) {
+                if (have.add(p.getId())) pieces.add(p);
+            }
+        }
         if (from != null && to != null) {
             pieces = pieces.stream()
                     .filter(p -> !p.getEodEntry().getEntryDate().isBefore(from)
@@ -168,9 +179,26 @@ public class ApprovalPieceService {
         }
         java.util.Set<Long> ledProjects = leadTeamPolicy.ledProjectIds(actor.getId());
         return entryRepository.findByLeadApproverPieceStatus(actor.getId(), status).stream()
-                .map(e -> EodEntryDto.from(e).scopedToProjects(ledProjects)
+                // SYNC-773: a replaced Team Lead no longer leads the project but still sees its tasks on the pieces he was the approver of
+                .map(e -> EodEntryDto.from(e).scopedToProjects(withProjectsOfPiecesHeld(ledProjects, e, actor))
                         .withLeadDecision(status.name(), otherProjectStatuses(e, actor)))
                 .toList();
+    }
+
+    /** The led projects plus those of the current-cycle pieces on this entry that {@code actor} is the approver of. */
+    private java.util.Set<Long> withProjectsOfPiecesHeld(java.util.Set<Long> ledProjects, EodEntry entry, AppUser actor) {
+        java.util.Set<Long> ids = new java.util.HashSet<>(ledProjects);
+        for (EodProjectApproval p : pieceRepository.findByEodEntryId(entry.getId())) {
+            if (p.getProject() != null && p.getApprover() != null && p.getApprover().getId().equals(actor.getId())) ids.add(p.getProject().getId());
+        }
+        return ids;
+    }
+
+    /** The actor is the project's CURRENT Team Lead and this is a LEAD piece on it (so it may have been routed to a Team Lead since replaced). */
+    private static boolean currentLeadOf(AppUser actor, EodProjectApproval piece) {
+        return piece.getApproverType() == EodProjectApproval.ApproverType.LEAD
+                && piece.getProject() != null && piece.getProject().getLead() != null
+                && piece.getProject().getLead().getId().equals(actor.getId());
     }
 
     /**
@@ -394,6 +422,8 @@ public class ApprovalPieceService {
     private boolean canActOn(AppUser actor, EodProjectApproval piece) {
         if (actor.getRole() == AppUser.Role.SUPERADMIN) return true;
         if (piece.getApprover() != null && piece.getApprover().getId().equals(actor.getId())) return true;
+        // SYNC-773: both the Team Lead the piece was routed to AND the project's current Team Lead may decide it (first decision wins).
+        if (currentLeadOf(actor, piece)) return true;
         // Admin can act on ADMIN_GROUP pieces (no specific approver assigned).
         if (actor.getRole() == AppUser.Role.ADMIN
                 && piece.getApproverType() == EodProjectApproval.ApproverType.ADMIN_GROUP) return true;

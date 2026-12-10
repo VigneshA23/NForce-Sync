@@ -71,6 +71,21 @@ public interface EodProjectApprovalRepository extends JpaRepository<EodProjectAp
             @Param("approverType") EodProjectApproval.ApproverType approverType,
             @Param("status") EodProjectApproval.Status status);
 
+    /**
+     * SYNC-773: PENDING LEAD pieces on the given projects that were routed to somebody OTHER than {@code notApproverId} - the work of a
+     * Team Lead who has since been replaced, which the project's current Team Lead may also act on.
+     */
+    @Query("SELECT p FROM EodProjectApproval p JOIN FETCH p.eodEntry e JOIN FETCH e.employee " +
+           "LEFT JOIN FETCH p.project LEFT JOIN FETCH p.approver " +
+           "WHERE p.project.id IN :projectIds AND p.approverType = com.nforceone.sync.approval2.EodProjectApproval.ApproverType.LEAD " +
+           "AND (p.approver IS NULL OR p.approver.id <> :notApproverId) " +
+           "AND p.status = com.nforceone.sync.approval2.EodProjectApproval.Status.PENDING AND p.supersededAt IS NULL")
+    List<EodProjectApproval> findPendingLeadPiecesOnProjects(@Param("projectIds") java.util.Collection<Long> projectIds,
+                                                            @Param("notApproverId") Long notApproverId);
+
+    /** SYNC-773: this person was the approver of at least one current-cycle LEAD piece, in any status (the replaced Team Lead's reports). */
+    boolean existsByApprover_IdAndApproverTypeAndSupersededAtIsNull(Long approverId, EodProjectApproval.ApproverType approverType);
+
     /** ADMIN_GROUP pieces — no specific approver assigned; any Admin can act on these. */
     @Query("SELECT p FROM EodProjectApproval p JOIN FETCH p.eodEntry e JOIN FETCH e.employee " +
            "LEFT JOIN FETCH p.project LEFT JOIN FETCH p.approver " +

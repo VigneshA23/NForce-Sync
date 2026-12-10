@@ -210,7 +210,7 @@ final class InMemoryStatusReportStore implements StatusReportStore {
             if (from != null && (r.period == null || r.period.isBefore(from))) continue;
             if (to != null && (r.period == null || r.period.isAfter(to))) continue;
             if (projectIds != null && !projectIds.contains(r.projectId)
-                    && !(approverId != null && approverId.equals(r.approverId) && r.state.equals("SUBMITTED"))) continue;
+                    && !(approverId != null && approverId.equals(r.approverId))) continue;
             if (projectFilter != null && r.projectId != projectFilter) continue;
             String pn = projectNames.getOrDefault(r.projectId, "P" + r.projectId);
             String un = userNames.getOrDefault(r.ownerId, "User " + r.ownerId);
@@ -227,7 +227,7 @@ final class InMemoryStatusReportStore implements StatusReportStore {
     public java.util.Set<Long> approverPendingProjectIds(long approverId, String reportType) {
         java.util.Set<Long> out = new java.util.HashSet<>();
         for (Rec r : recs.values()) {
-            if (!r.superseded && r.type.equals(reportType) && r.state.equals("SUBMITTED") && Long.valueOf(approverId).equals(r.approverId)) out.add(r.projectId);
+            if (!r.superseded && r.type.equals(reportType) && !r.state.equals("DRAFT") && Long.valueOf(approverId).equals(r.approverId)) out.add(r.projectId);
         }
         return out;
     }

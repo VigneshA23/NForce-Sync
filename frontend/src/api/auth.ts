@@ -33,6 +33,8 @@ export interface ServerUserCapabilities {
   statusReviewVisible?: boolean;
   /** SYNC-773: a daily report is still waiting on this person as the approver fixed at submit time, even if they no longer lead its project (a replaced Team Lead). The server also sets statusReviewVisible for them, so Report Review is offered. Optional for older servers. */
   statusApprovalsPending?: boolean;
+  /** SYNC-773 (EOD): this person was the approver of at least one EOD piece, in any status, and may no longer lead the project (a replaced Team Lead). Keeps "Approvals" in their menu. Optional for older servers. */
+  eodApprovalsHeld?: boolean;
 }
 
 export interface ServerUser {

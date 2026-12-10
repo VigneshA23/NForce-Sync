@@ -65,6 +65,7 @@ const EMPTY_CAPABILITIES: ServerUserCapabilities = {
   statusAppConfigured: false,
   statusReviewVisible: false,
   statusApprovalsPending: false,
+  eodApprovalsHeld: false,
 };
 
 export function buildAuthUser(serverUser: ServerUser, mustChangePassword?: boolean): AuthUser {

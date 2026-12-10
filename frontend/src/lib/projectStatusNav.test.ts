@@ -119,8 +119,18 @@ describe('Report Review (native): follows only the server\'s statusReviewVisible
 
   it('SYNC-773: a replaced Team Lead who leads nothing now still gets Report Review while a report waits on them', () => {
     const c = caps({ leadsProjectIds: [], statusReviewVisible: true, statusApprovalsPending: true });
-    expect(labels('employee', c)).toEqual(['Report Review']);
+    // and the Team Lead "Status Reports" list, since their Team Lead section is not built (they lead nothing)
+    expect(labels('employee', c)).toEqual(['Report Review', 'Status Reports']);
     expect(getNavPaths('employee', c)).toContain(REPORT_REVIEW_PATH);
+    expect(getNavPaths('employee', c)).toContain('/team/status-reports');
+  });
+
+  it('SYNC-773 (EOD): a replaced Team Lead who leads nothing keeps Approvals while EOD pieces were routed to them, and only then', () => {
+    expect(getNavPaths('employee', caps({ leadsProjectIds: [], eodApprovalsHeld: true }))).toContain('/team/approvals');
+    expect(getNavPaths('employee', caps({ leadsProjectIds: [], eodApprovalsHeld: false }))).not.toContain('/team/approvals');
+    // someone who still leads a project already has it once (the Team Lead section), never twice
+    const withLead = getNavPaths('employee', caps({ leadsProjectIds: [1], eodApprovalsHeld: true })).filter(p => p === '/team/approvals');
+    expect(withLead).toHaveLength(1);
   });
 
   it('an old POC (still a POC on paper, pocProjectIds empty now) gets neither Status Report nor Report Review', () => {
