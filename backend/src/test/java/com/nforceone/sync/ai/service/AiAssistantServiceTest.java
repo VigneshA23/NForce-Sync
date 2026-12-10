@@ -186,6 +186,66 @@ class AiAssistantServiceTest {
     }
 
     @Test
+    void standaloneGreetingNeverTouchesRetrievalOrTheModelButIsRecorded() {
+        AppUser user = activeEmployee();
+        user.setFullName("Priya Sharma");
+        when(appUserRepository.findByEmailAndDeletedAtIsNull(anyString())).thenReturn(Optional.of(user));
+        AiConversation conv = conversation();
+        when(conversationService.resolve(any(), eq(1L))).thenReturn(conv);
+        when(conversationService.recordTurn(eq(conv), anyString(), anyString(), eq("EXPLANATION"))).thenReturn(7L);
+
+        AssistantResponse response = service.chat("employee@nforceone.com", "hi", null, null, "Asia/Kolkata");
+
+        assertTrue(response.answer().matches("Good (morning|afternoon|evening), Priya! How can I help you today\\?"),
+                response.answer());
+        assertEquals(7L, response.messageId());
+        assertNotNull(response.conversationId());
+        verifyNoInteractions(retriever, llmProvider);
+        verify(conversationService).recordTurn(eq(conv), eq("hi"), anyString(), eq("EXPLANATION"));
+        verify(interactionLogger).record(argThat(t -> t.success() && t.errorCode() == null));
+    }
+
+    @Test
+    void greetingWithoutATimeZoneIsAPlainHi() {
+        AppUser user = activeEmployee();
+        user.setFullName("Priya Sharma");
+        when(appUserRepository.findByEmailAndDeletedAtIsNull(anyString())).thenReturn(Optional.of(user));
+        when(conversationService.resolve(any(), eq(1L))).thenReturn(conversation());
+
+        // The 4-argument overload is what existing callers use: no zone, so no time of day.
+        AssistantResponse response = service.chat("employee@nforceone.com", "good morning", null, null);
+
+        assertEquals("Hi, Priya! How can I help you today?", response.answer());
+        verifyNoInteractions(retriever, llmProvider);
+    }
+
+    @Test
+    void thanksAndHowAreYouAreAlsoAnsweredWithoutTheModel() {
+        AppUser user = activeEmployee();
+        user.setFullName("Priya Sharma");
+        when(appUserRepository.findByEmailAndDeletedAtIsNull(anyString())).thenReturn(Optional.of(user));
+        when(conversationService.resolve(any(), eq(1L))).thenReturn(conversation());
+
+        AssistantResponse thanks = service.chat("employee@nforceone.com", "thank you", null, null, "UTC");
+        AssistantResponse how = service.chat("employee@nforceone.com", "how are you?", null, null, "bogus-zone");
+
+        assertEquals("You're welcome, Priya! Let me know if there's anything else I can help with.", thanks.answer());
+        assertEquals("Hi, Priya! I'm doing well, thanks for asking. How can I help you today?", how.answer());
+        verifyNoInteractions(retriever, llmProvider);
+    }
+
+    @Test
+    void greetingFollowedByARealQuestionStillGoesThroughRetrieval() {
+        when(appUserRepository.findByEmailAndDeletedAtIsNull(anyString())).thenReturn(Optional.of(activeEmployee()));
+        when(conversationService.resolve(any(), eq(1L))).thenReturn(conversation());
+        when(retriever.retrieve(any(), any())).thenReturn(List.of());
+
+        service.chat("employee@nforceone.com", "hi, how do I submit my EOD", null, null, "Asia/Kolkata");
+
+        verify(retriever).retrieve(any(), any());
+    }
+
+    @Test
     void emptyRetrievalSkipsTheLlmButStillRecordsTheTurn() {
         when(appUserRepository.findByEmailAndDeletedAtIsNull(anyString())).thenReturn(Optional.of(activeEmployee()));
         AiConversation conv = conversation();

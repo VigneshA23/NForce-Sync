@@ -2,119 +2,124 @@ knowledge:
   - knowledgeId: role.employee
     type: ROLE
     module: roles
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: The Employee role
     synonyms:
       - what can an employee do
       - employee permissions
+      - what is my role as an employee
     body: |
       Employee is the base role every working person in Sync has. An Employee can:
-      - Submit and edit their own EOD entries (while in DRAFT or REJECTED status).
-      - View their own EOD history, filtered by status.
-      - View their own utilization.
-      - View the projects they are currently allocated to.
-      - Raise and follow up on blockers for their own tasks.
-      - Respond to EOD clarifications their Team Lead has opened with them.
+      - Submit and edit their own EOD entries (while in Draft or Rejected status), view their own
+        EOD history by status, and answer EOD clarifications a reviewer opens on their entries.
+      - View their own utilization and the projects they are allocated to.
+      - Raise blockers on their own tasks and follow the replies.
       - View their own notifications, profile and preferences.
-      An Employee cannot approve anyone's EOD, cannot see another employee's EOD or utilization,
-      and has no administration access.
+      An Employee who has no reporting manager has no EOD form (Submit EOD needs a reporting
+      manager). An Employee cannot approve anyone's EOD, cannot see another employee's EOD or
+      utilization, and has no administration access. If the Employee also leads a project, see
+      "The Team Lead capability".
 
   - knowledgeId: role.manager
     type: ROLE
     module: roles
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: The Team Lead capability
     synonyms:
       - team lead
       - what can my manager do
       - what can a team lead do
+      - team lead permissions
     body: |
-      A Team Lead is any active employee who has been assigned as the lead of at least one project.
-      The role in the system is EMPLOYEE — the Team Lead distinction comes from project assignment,
-      not a separate role. A Team Lead can:
+      A Team Lead is an active user who is the assigned lead of at least one project. It is a
+      project assignment, not a separate role: a typical Team Lead has the EMPLOYEE role. A Team
+      Lead sees a "Team Lead" sidebar section next to their "My Work" section. A Team Lead can:
       - Do everything an Employee can for their own EOD.
-      - See their direct reports' submitted EODs and approve or reject them.
-      - Open, reply to and resolve EOD clarifications with their reports.
-      - See a team dashboard, team utilization, and team blockers.
-      - Run team reports (EOD-by-employee, missing EOD).
-      A Team Lead's approval authority is over their own direct reports specifically, not the
-      whole organization. A Team Lead does not have Project Manager, Admin or Super Admin access
-      unless they separately hold one of those roles.
+      - Approve or reject the per-project pieces of EOD entries for the projects they lead
+        (Approvals, /team/approvals). Each project in an EOD entry is reviewed separately.
+      - Open, reply to and resolve clarifications on a pending piece they review (Team Inbox,
+        /team/eod-inbox).
+      - See the team dashboard, team utilization, team blockers and team reports (EOD by employee,
+        Missing EOD).
+      A Team Lead cannot approve or reject their own EOD piece. A Team Lead's own EOD for a project
+      they lead goes to their own reporting manager, not to themself. Being a Team Lead does not
+      give PM, Admin or Super Admin access. A person who is a reporting manager (has direct reports)
+      also gets a separate "My Reporting Team" section with its own Pending Approvals and EOD Inbox.
 
   - knowledgeId: role.pm
     type: ROLE
     module: roles
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: The Project Manager role
     synonyms:
       - pm role
       - what can a project manager do
+      - pm permissions
     body: |
-      A Project Manager owns one or more projects. A Project Manager can:
-      - Create and update the projects they manage, and allocate employees to them.
-      - Approve or reject EOD entries that touch their projects (in addition to each employee's
-        own Team Lead being able to).
-      - See a project dashboard, projects utilization, project blockers and an EOD inbox scoped to
-        their projects.
-      - Run project reports.
-      A Project Manager is a distinct role from a Team Lead: a Team Lead is someone's direct
-      reporting manager; a Project Manager owns the projects that person may be allocated to.
-      The same person can hold either role, but the two are not the same thing.
+      A Project Manager (PM) owns one or more projects. A PM can:
+      - Create and update the projects they manage and allocate employees to them.
+      - See a project dashboard, projects utilization, project blockers, an EOD inbox and project
+        reports (including Missing EOD) scoped to their projects.
+      - Approve or reject only the EOD pieces that were escalated to them (Escalated Approvals,
+        /projects/approvals), or pieces of a project that has no Team Lead. A PM cannot approve
+        other pieces; the app says "Project Managers can approve or reject only the pieces
+        escalated to them".
+      - Read clarification threads on their projects, but not open, reply to or resolve them as a
+        reviewer; that is for the piece's Team Lead or reporting manager.
+      A PM submits their own EOD only if they have a reporting manager (Submit EOD, or Daily Log
+      when they have no active project allocation). A PM is a different thing from a Team Lead: the
+      Team Lead is the project's first-level reviewer, the PM sees escalations and oversight.
 
   - knowledgeId: role.admin
     type: ROLE
     module: roles
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: The Admin role
     synonyms:
       - what can an admin do
       - admin permissions
+      - admin role
     body: |
       Admin is Sync's user-and-configuration administration role. An Admin can:
-      - Create, edit, deactivate and search user accounts (User Management).
-      - Maintain Organization Masters (departments, designations, locations, project types) and
-        Business Rules (shift definitions, holidays, configurable thresholds), alongside Super
-        Admin.
-      - View Roles & Access and the Audit Log.
-      Admin does not have Super Admin's executive dashboard, reportee views, or AI/operational
-      controls.
+      - Create, edit, deactivate and search user accounts and reset a user's password (User
+        Management). Only Admin has User Management.
+      - Maintain Organization Masters and Business Rules (shifts, holidays, thresholds, EOD cut-off
+        and time-adjustment limits), alongside Super Admin.
+      - View Roles & Access and the Audit Log; use Projects & Allocation.
+      - Submit their own EOD (or Daily Log) if they have a reporting manager.
+      An Admin has no Approvals page in the sidebar. The only EOD pieces an Admin can act on are
+      "admin-group" pieces (an employee with no reporting manager), and only through the API, plus
+      clarification review on those pieces. An Admin can pick any role (including Super Admin) when
+      creating or editing a user. An Admin does not get the Executive Dashboard, Reportee Views or
+      AI & Automation; those are Super Admin only.
 
   - knowledgeId: role.superadmin
     type: ROLE
     module: roles
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: The Super Admin role
     synonyms:
       - what can a super admin do
       - super admin permissions
+      - can super admin approve eod
     body: |
-      Super Admin is Sync's highest-privilege role. A Super Admin can:
-      - See an organization-wide Executive Dashboard.
+      Super Admin is Sync's highest-privilege role, focused on read-only oversight and
+      configuration. A Super Admin can:
+      - See the organization-wide Executive Dashboard.
       - Maintain Organization Masters and Business Rules, alongside Admin.
-      - See read-only reportee views into any Project Manager's projects, EOD activity and
-        utilization (Reportee Views in the sidebar — EOD, Projects, Utilization), each reusing the
-        Project Manager's own reporting pages with organization-wide data.
-      - See the organization-wide pending-approvals and approval-history lists, narrowed to a
-        specific Team Lead or Project Manager.
-      - Administer AI assistant operational settings (re-index, rate limits, usage, billing) once
-        that page ships.
-      There is no page or button anywhere in Super Admin's sidebar to approve or reject an EOD entry
-      themselves — Reportee Views' EOD page is read-only (it reuses the Project Manager's reporting
-      view, not the approvals inbox), and Approvals is not in the Super Admin sidebar at all. If
-      asked how to approve an entry as a Super Admin, say this isn't available through the app today
-      rather than describing steps — Sync doesn't currently give Super Admin an approve/reject
-      action anywhere in the UI, even though it can review the same pending/history lists Team
-      Leads and Project Managers see.
-      A Super Admin does not submit their own EOD entries — Submit EOD is only in the sidebar for
-      Employee and Team Lead. A Super Admin also does not receive a notification when someone else
-      submits, approves, or rejects an EOD entry; those notifications go only to the employee's own
-      Team Lead (on submit) and to the employee themself (on approve or reject). Even for an
-      employee with no manager assigned — whose submission only a Super Admin can act on — no
-      notification is sent; a Super Admin finds that entry by checking the Approvals list directly.
-      Super Admin does not have Admin's User Management page in their own sidebar — that is
-      Admin-only.
+      - See read-only Reportee Views (Projects & Allocation, EOD Reports, Project Utilization,
+        Unallocated Resources) with organization-wide data, reusing the PM's pages.
+      - Use AI & Automation (assistant operational settings).
+      - Read EOD history and clarification threads organization-wide.
+      A Super Admin has NO Approvals item in the sidebar and no approve or reject button anywhere in
+      the UI (the API technically lets Super Admin act on a piece, but the app does not offer it, so
+      do not describe steps). A Super Admin cannot add or edit users, reset passwords or open the
+      Audit Log: those are Admin only. A Super Admin receives no notifications when EODs are
+      submitted, approved or rejected. A Super Admin submits their own EOD only if they have a
+      reporting manager; a top-level Super Admin with no manager has no EOD form. If the Super
+      Admin also leads a project they get the Team Lead section for that project.

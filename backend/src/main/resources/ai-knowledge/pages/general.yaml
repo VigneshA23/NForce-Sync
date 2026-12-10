@@ -1,0 +1,251 @@
+knowledge:
+  - knowledgeId: general.forgot-password
+    type: WORKFLOW
+    module: shared
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: I forgot my password - temporary password and expiry
+    synonyms:
+      - forgot password
+      - forgot my password
+      - reset my password
+      - i cannot log in
+      - temporary password
+      - password reset link expired
+      - request new link
+      - force change password
+    sources:
+      - backend/src/main/java/com/nforceone/sync/auth/AuthController.java
+      - backend/src/main/java/com/nforceone/sync/auth/PasswordResetPolicy.java
+      - frontend/src/pages/auth/Forgot.tsx
+      - frontend/src/pages/auth/LinkExpired.tsx
+      - frontend/src/pages/auth/ForceChangePassword.tsx
+      - frontend/src/App.tsx
+    body: |
+      If you cannot sign in because you forgot your password (any role):
+      1. On the login page click "Forgot password?" (/forgot), enter your email and click "Send
+         temporary password".
+      2. The screen always gives the same generic answer ("If this email is registered...") whether
+         or not the email exists. If it is registered you get an email with a temporary password
+         (it starts with NFSync@ followed by digits) and a sign-in link.
+      3. The temporary password expires after 10 minutes. If it has expired, use "Request new link"
+         (/request-new-link) to get a fresh one. Too many requests in a short time are throttled;
+         wait a few minutes.
+      4. Sign in with the temporary password. Sync then forces you to set a new password
+         (/force-change-password) before you can use the app; the current password is not asked.
+         New passwords need 8+ characters with upper, lower, digit and symbol.
+      If you are signed in and just want a new password, use Change Password in the avatar menu
+      instead. If no email arrives or your account is deactivated, contact your Admin.
+
+  - knowledgeId: general.admin-reset-password
+    type: WORKFLOW
+    module: shared
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Resetting someone else's password (Admin only)
+    synonyms:
+      - reset a user's password
+      - admin reset password
+      - how do i reset an employee's password
+      - user cannot login reset password
+    sources:
+      - backend/src/main/java/com/nforceone/sync/admin/UserController.java
+      - backend/src/main/java/com/nforceone/sync/admin/UserService.java
+    body: |
+      Only an Admin can reset another person's password: User Management > find the user > the
+      Reset Password row action. It works for ACTIVE users only. Sync emails the user a temporary
+      password, forces them to choose a new password at their next sign-in, and clears any lockout.
+      Super Admin, PM, Team Leads and Employees cannot reset someone else's password; they should
+      ask an Admin. Users can always reset their own via "Forgot password?" on the login page.
+
+  - knowledgeId: general.account-locked
+    type: ERROR
+    module: shared
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: My account is locked
+    synonyms:
+      - account locked
+      - too many failed login attempts
+      - i am locked out
+      - cannot sign in locked
+    errorMessages:
+      - Account temporarily locked
+    sources:
+      - backend/src/main/java/com/nforceone/sync/auth/AccountLockoutService.java
+      - backend/src/main/java/com/nforceone/sync/auth/AuthController.java
+      - frontend/src/pages/auth/Locked.tsx
+    body: |
+      After too many wrong passwords in a row, Sync temporarily locks that account. The number of
+      attempts and the lock duration come from Business Rules (editable by Admin and Super Admin).
+      The lock is per account, not per browser, and ends by itself when the time runs out.
+      You will see a locked screen at /locked with a "Reset password" button. Using it, or having an
+      Admin reset your password, or changing your password, clears the lock straight away. See
+      "I forgot my password" for the reset steps.
+
+  - knowledgeId: general.change-theme
+    type: WORKFLOW
+    module: shared
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: How do I switch to dark mode or change the theme colour
+    synonyms:
+      - dark mode
+      - light mode
+      - change theme
+      - change colour
+      - change color
+      - night mode
+      - how do i turn on dark mode
+      - change accent color
+    sources:
+      - frontend/src/pages/Preferences.tsx
+      - frontend/src/lib/theme.tsx
+      - frontend/src/lib/accentColor.tsx
+      - frontend/src/components/Shell.tsx
+    body: |
+      Open the avatar menu in the top bar > Preferences > Appearance tab > Display mode, and pick
+      Light, Dark or Auto (Auto follows your computer's setting). On the same tab, Theme color
+      changes the accent colour and Density changes spacing.
+      The choice is stored only in your browser on that device, so you set it again on another
+      browser or computer, and it affects nobody else. It is available to every role.
+
+  - knowledgeId: general.text-size-accessibility
+    type: WORKFLOW
+    module: shared
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: How do I make the text bigger or use accessibility options
+    synonyms:
+      - text size
+      - font size
+      - make text bigger
+      - increase font size
+      - accessibility
+      - high contrast
+      - reduce motion
+      - colour blind mode
+    sources:
+      - frontend/src/pages/Preferences.tsx
+      - frontend/src/lib/fontSize.tsx
+      - frontend/src/lib/accessibility.tsx
+    body: |
+      Open the avatar menu > Preferences > Accessibility tab (not the Appearance tab). There you can
+      set Text size and turn on High contrast, Enhanced focus outline, Reduce motion, Underline
+      links and Color-blind friendly status cues. "Reset accessibility settings" puts them back.
+      These are saved in your browser on that device only. Every role has them.
+
+  - knowledgeId: general.profile-photo-banner
+    type: WORKFLOW
+    module: shared
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: How do I change my profile photo or banner
+    synonyms:
+      - change profile picture
+      - upload photo
+      - profile photo
+      - cover banner
+      - remove my photo
+      - photo too large
+    sources:
+      - frontend/src/pages/Profile.tsx
+      - backend/src/main/java/com/nforceone/sync/profile/ProfileController.java
+    body: |
+      Go to avatar menu > My Profile (/profile). Use the photo circle to add or change your profile
+      photo (up to 2 MB; the server answers "Image must be smaller than 2 MB" otherwise), and you can
+      delete it to go back to your initials. The cover banner is changed with the Add or Change
+      cover button on the banner: JPEG or PNG only, up to 2 MB (you can crop it first, and the
+      cropped result must also be under 2 MB). You can only change your own photo and banner.
+
+  - knowledgeId: general.sign-out
+    type: WORKFLOW
+    module: shared
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: How do I sign out
+    synonyms:
+      - log out
+      - logout
+      - sign out
+      - how do i log out
+    sources:
+      - frontend/src/components/Shell.tsx
+    body: |
+      Open the avatar menu in the top bar and choose Sign out. It ends your session and returns you
+      to the login page. Every role has it.
+
+  - knowledgeId: general.global-search
+    type: WORKFLOW
+    module: shared
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Using the top bar search box
+    synonyms:
+      - search
+      - global search
+      - find a page
+      - find a project
+      - search this workspace
+    sources:
+      - frontend/src/components/Shell.tsx
+    body: |
+      The "Search this workspace..." box in the top bar finds menu pages you can open, plus people
+      and projects once you type at least two characters. Use the arrow keys and Enter, or click a
+      result. Page results are limited to what your role can open. Picking a person opens User
+      Management, which only an Admin can use, so for other roles it will not show that user's
+      details. Picking a project goes to your usual projects page.
+
+  - knowledgeId: general.add-user
+    type: WORKFLOW
+    module: admin
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: How do I add a user (Admin only)
+    synonyms:
+      - how to add user
+      - add a new user
+      - create employee account
+      - create a user
+      - onboard an employee
+      - can super admin add users
+      - who can add users
+    sources:
+      - backend/src/main/java/com/nforceone/sync/admin/UserController.java
+      - backend/src/main/java/com/nforceone/sync/admin/UserService.java
+      - frontend/src/pages/admin/UserManagement.tsx
+      - frontend/src/lib/nav.ts
+    body: |
+      Only an Admin can add users: Admin sidebar > User Management > Add User. Super Admin does NOT
+      have User Management and cannot add, edit, deactivate or reset users. PMs, Team Leads and
+      Employees cannot either; they should ask an Admin.
+      When adding a user the Admin picks a role: Employee, Project Manager, Admin or Super Admin
+      (an Admin can assign any of these). A Reporting Manager is required for every role except
+      Super Admin, where it is optional. The reporting manager matters because anyone with a
+      reporting manager gets an EOD form, and that manager reviews their Daily Log entries and
+      pieces for projects they lead. Department, designation, location and shift are chosen from
+      Organization Masters. If no Employee ID is entered a placeholder (NF-#####) is assigned.
+      The same page also edits users, deactivates them and resets passwords.
+
+  - knowledgeId: general.get-help
+    type: WORKFLOW
+    module: shared
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Where do I get help
+    synonyms:
+      - help
+      - where can i get help
+      - i need support
+      - contact support
+      - who do i ask
+      - user guide
+    sources:
+      - frontend/src/components/Shell.tsx
+    body: |
+      Ask this assistant how to do things in Sync, such as submitting an EOD, approvals or changing
+      your password. For account problems (no access, wrong role, no reporting manager, deactivated
+      account, password reset for someone else) contact your Admin, who manages users in User
+      Management. For a question about reviewing someone's EOD, ask the person's Team Lead.
+      Do not point users to the "Help & Guidance" link in the avatar menu: it does not open a working
+      page.

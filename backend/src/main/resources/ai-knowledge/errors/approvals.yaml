@@ -2,32 +2,104 @@ knowledge:
   - knowledgeId: error.approvals.validation
     type: ERROR
     module: approvals
-    version: 1
-    audience: [EMPLOYEE, PM, SUPERADMIN]
-    title: Approval action errors
+    version: 2
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Approve and reject errors
     synonyms:
       - why can't I approve this
       - why can't I reject this
       - approval error
+      - cannot approve own eod
+      - already approved by
+      - comment is required when rejecting
+      - approve button disabled
+      - this entry has no pending approval pieces
     sources:
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
       - backend/src/main/java/com/nforceone/sync/approval/ApprovalService.java
       - backend/src/main/java/com/nforceone/sync/approval/dto/RejectRequest.java
+      - backend/src/main/java/com/nforceone/sync/approval2/dto/RejectPieceRequest.java
       - backend/src/main/java/com/nforceone/sync/approval/dto/BatchApproveRequest.java
     errorMessages:
-      - "Entry must be in SUBMITTED status; current: {status}"
-      - "Only the employee's direct manager or a project manager on this entry can perform this action"
+      - "An employee cannot approve or reject their own EOD piece"
+      - "Only the designated approver, an Admin (for admin-group pieces), or a Super Admin can act on this piece"
+      - "Only the designated approver, an Admin (for admin-group pieces), or a Super Admin can act on this entry"
+      - "Project Managers can approve or reject only the pieces escalated to them"
       - "This entry has an open clarification and cannot be approved or rejected until it is resolved"
+      - "already approved by {name}. This piece cannot be acted on again."
+      - "already rejected by {name}. This piece cannot be acted on again."
+      - "This entry has no pending approval pieces; it cannot be approved or rejected"
+      - "Piece must be in PENDING status; current: {status}"
       - "Comment is required when rejecting"
       - "At least one entry ID is required"
       - "from and to must both be supplied, or both omitted"
     body: |
-      Common reasons an approve or reject action is refused:
-      - The entry isn't currently Submitted (it may already be decided, or still a draft) — you
-        can only act on a Submitted entry.
-      - You aren't authorized for this specific entry — only the employee's Team Lead (as of when
-        they submitted), a Project Manager on one of the entry's projects, or a Super Admin can
-        act on it.
-      - The entry has an open clarification thread — resolve that first before approving or
-        rejecting.
-      - Rejecting without a comment — a comment explaining why is always required to reject.
-      - Batch-approving with no entries selected.
+      Approving or rejecting works on one project piece at a time. Refusals and what they mean:
+      - "An employee cannot approve or reject their own EOD piece": nobody can decide their own
+        EOD, whatever their role (Team Lead, PM, Admin or Super Admin).
+      - "Only the designated approver, an Admin (for admin-group pieces), or a Super Admin can act
+        on this piece" (or "...on this entry"): you are not the approver of that piece. The
+        approver is the project's Team Lead, or the reporting manager for the lead's own EOD and
+        for Daily Logs. An Admin can act only on admin-group pieces.
+      - "Project Managers can approve or reject only the pieces escalated to them": a PM cannot
+        decide a piece that is still with the Team Lead; it must first be escalated after the SLA,
+        or belong to a project with no Team Lead.
+      - "This entry has an open clarification and cannot be approved or rejected until it is
+        resolved": resolve that project's clarification first. It blocks only that piece.
+      - "already approved by NAME. This piece cannot be acted on again." (or "already rejected
+        by NAME"): someone else, for example the PM after escalation, decided it first.
+      - "This entry has no pending approval pieces; it cannot be approved or rejected": nothing
+        is left to decide, for example the entry is Draft or fully decided.
+      - "Piece must be in PENDING status; current: X": the piece is not awaiting a decision.
+      - "Comment is required when rejecting": add a reason; approving needs no comment.
+      - Batch API only: "At least one entry ID is required", and the pending-list API needs both
+        from and to dates or neither. Batch approve silently skips entries that are not Submitted
+        or Partially Approved.
+
+  - knowledgeId: error.approvals.clarification-and-history-access
+    type: ERROR
+    module: approvals
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Clarification and approval-history access errors
+    synonyms:
+      - project managers have a read-only view of clarifications
+      - cannot reply to clarification
+      - cannot open clarification
+      - access denied approval history
+      - super admin cannot reply clarification
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationAccessPolicy.java
+      - backend/src/main/java/com/nforceone/sync/auth/PmReadOnlyPolicy.java
+      - backend/src/main/java/com/nforceone/sync/approval/ApprovalService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+    errorMessages:
+      - "Project Managers have a read-only view of clarifications. Replies and changes are handled by Team Leads."
+      - "You cannot manage a clarification as a reviewer on your own EOD entry"
+      - "Only an approver with a pending review on this entry can manage a clarification on it"
+      - "Access denied"
+      - "Only the employee's direct manager or a project manager on this entry can perform this action"
+      - "Access denied: not the entry owner, an approver, or a Super Admin"
+    body: |
+      Clarification rules: only the reviewer who holds a still-pending piece (the project's Team
+      Lead, the reporting manager, or an Admin on an admin-group piece) can open, reply to or
+      resolve a clarification. The employee can reply on their own entry.
+      - "Project Managers have a read-only view of clarifications. Replies and changes are handled
+        by Team Leads.": a PM can read the thread but not open, reply or resolve. A PM still
+        approves or rejects pieces escalated to them.
+      - "You cannot manage a clarification as a reviewer on your own EOD entry": self-review is
+        blocked.
+      - "Only an approver with a pending review on this entry can manage a clarification on it":
+        you are not an approver of a pending piece. A Super Admin gets this too in general, because
+        Super Admin's clarification access is read-only (the one exception in code is a pending
+        admin-group piece); once the piece is decided nobody reviews it.
+      - "Access denied": you are not the owner, an approver, the entry's reporting manager, a PM
+        of the project or a Super Admin, so you cannot even read the thread.
+
+      Approval audit trail: "Only the employee's direct manager or a project manager on this entry
+      can perform this action" is what you get opening the full approve/reject trail of an entry
+      if you are not its reporting manager (as recorded at submission), a PM of one of its
+      projects, or a Super Admin. An ordinary employee, or an Admin who is not that reporting
+      manager, gets it too.
+      "Access denied: not the entry owner, an approver, or a Super Admin" is the same kind of
+      refusal when opening an entry's pieces.

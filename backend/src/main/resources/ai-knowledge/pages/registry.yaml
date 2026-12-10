@@ -56,11 +56,21 @@ pages:
       - roles: [EMPLOYEE]
         label: "EOD Inbox"
         route: /employee/eod-inbox
-        description: "Clarification requests from the employee's Team Lead on their submitted EODs."
+        description: "Clarification requests from the employee's reviewer (Team Lead or reporting manager) on their submitted EODs; the employee replies here."
       - roles: [PM]
         label: "EOD Inbox"
         route: /projects/eod-inbox
-        description: "EOD clarification threads visible to the Project Manager across their projects."
+        description: "EOD clarification threads visible to the Project Manager across their projects (read-only for a PM)."
+
+  # A Team Lead's inbox (Team Lead sidebar section, shown only to someone who leads a project).
+  # Unlike eod-inbox's EMPLOYEE variant above (the employee's own inbox), this is the reviewer side.
+  - pageId: team-eod-inbox
+    module: eod
+    variants:
+      - roles: [EMPLOYEE]
+        label: "Team Inbox"
+        route: /team/eod-inbox
+        description: "Team Lead only: clarification threads on EOD pieces for projects the user leads; open, reply and resolve here."
 
   - pageId: my-projects
     module: projects
@@ -108,11 +118,11 @@ pages:
       - roles: [EMPLOYEE]
         label: "Approvals"
         route: /team/approvals
-        description: "Pending EOD entries awaiting the Team Lead's approve/reject decision, plus approval history."
+        description: "Team Lead only (someone who leads a project): pending EOD pieces for the projects they lead to approve or reject, plus Approved and Rejected tabs."
       - roles: [PM]
-        label: "Approvals"
+        label: "Escalated Approvals"
         route: /projects/approvals
-        description: "Pending EOD entries awaiting approval where the Project Manager is the project's PM, plus history."
+        description: "EOD pieces escalated to the Project Manager after the Team Lead did not act within the SLA, and pieces on projects with no Team Lead, plus Approved and Rejected tabs."
 
   - pageId: reports
     module: reports

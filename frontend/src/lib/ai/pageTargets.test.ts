@@ -13,6 +13,7 @@ const REACHABLE: Array<[string, (typeof ALL_ROLES)[number]]> = [
   ['eod-history', 'employee'],
   ['eod-inbox', 'employee'],
   ['eod-inbox', 'pm'],
+  ['team-eod-inbox', 'employee'],
   ['my-projects', 'employee'],
   ['projects-allocation', 'admin'],
   ['utilization', 'employee'],

@@ -1,183 +1,706 @@
 knowledge:
-  - knowledgeId: action.eod.day-types-and-submission
+  - knowledgeId: action.eod.how-to-submit
+    type: ACTION
+    module: eod
+    actionId: eod.how-to-submit
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: How to submit your EOD, step by step
+    synonyms:
+      - how do I submit my EOD
+      - how to fill the end of day report
+      - where do I log my day
+      - submit eod steps
+      - who has to submit an EOD
+      - can a PM or admin submit EOD
+      - team lead submit eod
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/auth/AuthController.java
+      - frontend/src/lib/nav.ts
+      - frontend/src/pages/employee/SubmitEOD.tsx
+    body: |
+      Who submits: anyone who has a reporting manager - Employee, an Employee who is also a Team
+      Lead, PM, Admin and Super Admin alike. A top-level Super Admin with no reporting manager has
+      no EOD form at all. A Team Lead is an Employee who leads a project, so the form is the same.
+
+      Where: sidebar item "Submit EOD" (route /eod/submit). Employees find it in their main
+      group; PM, Admin and Super Admin get a "My EOD" section with it. If you have no active
+      project allocation today the same item is named "Daily Log" and opens the Daily Log form
+      instead (see the Submit EOD vs Daily Log answer).
+
+      Steps on the Submit EOD form:
+      1. Entry date: today by default. Past dates are allowed, future dates are not.
+      2. Day type: pre-filled from the calendar (company holiday = Holiday, weekend = Weekend,
+         otherwise Working day). Change it for leave days.
+      3. Work location: Office, Remote, Client Site or Field. Not asked on Holiday, Leave or Weekend.
+      4. Optional: tick "Request a time adjustment" (Working day only).
+      5. Tasks: for each row choose project, category, hours and status, add a description, and
+         attach files if needed. A Blocked task also needs a blocker reason.
+      6. Next-day plan (required except on Weekend and Holiday). Remarks are optional.
+      7. "Save draft" any time. "Submit report" when ready. Submit stays disabled with "Log N more
+         hour(s) to submit" until your hours meet the day's minimum.
+
+      After submitting, the entry shows Submitted. Each project in it is reviewed separately by
+      that project's approver, and you are notified when it is approved or rejected. The approval
+      process itself is covered in the approval answers.
+
+      You cannot submit for a future date, and you cannot edit an entry once it is Submitted or
+      Approved.
+
+  - knowledgeId: action.eod.open-submit-page
     type: ACTION
     module: eod
     pageId: eod-submit
-    actionId: eod.submit
+    actionId: eod.open-submit
     version: 1
     audience: [EMPLOYEE]
-    title: Day types and what each requires to submit
+    title: Opening the Submit EOD page (employees)
     synonyms:
-      - how do I submit my EOD
-      - log my day
+      - take me to submit EOD
+      - where is the submit eod page
+      - open my eod form
+      - where do I log my daily update
+    sources:
+      - frontend/src/lib/nav.ts
+      - frontend/src/App.tsx
+    body: |
+      Employees open it from the sidebar item "Submit EOD" (route /eod/submit), which sits next to My
+      EOD History and EOD Inbox. If you have no active project allocation today, the same item is
+      named "Daily Log" and opens the Daily Log form instead. Add ?date=YYYY-MM-DD to the address
+      to open a particular date. For what to fill in, see the step-by-step and day-type answers.
+
+  - knowledgeId: action.eod.day-types-and-submission
+    type: ACTION
+    module: eod
+    actionId: eod.submit
+    version: 2
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Day types and what each requires to submit (Submit EOD form)
+    synonyms:
       - what day type should I pick
       - half day leave
       - full day leave
       - working day entry
+      - what do I need to fill for a working day
+      - holiday day type
+      - weekend day type
+      - First Half Leave Second Half Leave
     sources:
       - backend/src/main/java/com/nforceone/sync/eod/EodEntry.java
       - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - frontend/src/pages/employee/SubmitEOD.tsx
     body: |
-      From Submit EOD, pick a date and a day type, then fill in what that type needs before you
-      can submit (saving a draft never requires any of this).
+      Day types on the Submit EOD form: Working day, First Half Leave, Second Half Leave, Leave,
+      Holiday, Weekend. Saving a draft never requires any of the below; submitting does.
 
-      - Working Day: needs at least one task row, a work location, and a next-day plan. Each task
-        needs a category, hours (0 or more), a status, and — unless it's a Leave category row — a
-        project. A Blocked task also needs a blocker reason. Total hours for the day must reach the
-        Standard Working Hours configured in Business Rules → Time & Attendance (8 hours by
-        default) and cannot exceed 24; the Submit button itself stays disabled with a "log N more
-        hour(s)" hint until that minimum is met, on top of the same check enforced server-side.
-      - Holiday: carries no task rows and no work location at all — nothing to fill in, and every
-        task/hours check is skipped.
-      - Weekend: has no work location and no minimum-hours floor, but you can still log optional
-        task rows — any hours logged there are pure overtime. A next-day plan is not required.
-        Whether a Saturday defaults to Weekend at all depends on the configured Weekend Rule
-        (Saturday+Sunday off, or Sunday only) — Sunday is always non-working.
-      - Leave (full day): no work location required, but a next-day plan is still required. Leave
-        rows cannot have a project set.
-      - First Half Leave / Second Half Leave: the other half of the day is still worked, so these
-        carry task rows, a work location and a next-day plan like a Working Day, but the minimum
-        hours floor is half of the standard day (e.g. 4 hours on an 8-hour standard day) instead
-        of the full Working Day requirement.
+      - Working day: at least one task row, a work location and a next-day plan. Every task needs
+        a category, a status and hours (0 or more), plus a project unless it is a Leave-category
+        row. A Blocked task needs a blocker reason. Total hours must reach Standard Working Hours
+        (Business Rules > Time & Attendance, default 8) and cannot exceed 24. Time-adjustment
+        minutes count toward that minimum.
+      - First Half Leave / Second Half Leave: the other half is still worked, so you need task
+        rows, a work location and a next-day plan, but the minimum is half the standard day
+        (4 hours on an 8-hour day).
+      - Leave (full day): no task rows, no work location, no hours or project. The server still
+        requires the Next-day plan text.
+      - Holiday: nothing to fill in. It is recorded automatically with no submit and no approval
+        (see the holiday answer).
+      - Weekend: no location, no minimum hours, next-day plan optional. By default you record "no
+        work" and submit as-is. Tick "I worked on this day" to log at least one task; every hour
+        then counts as overtime.
 
-      Total hours can never be too high to reject a submission — extra hours are handled as
-      overtime, not blocked.
+      Weekend dates are pinned to the Weekend day type. Sunday is always a weekend day; Saturday
+      only under the Weekend rule "Saturday + Sunday" (Business Rules > Time & Attendance). A date
+      that is also a company holiday stays free, so you can pick Holiday.
+
+      A Leave-category task row on a normal day is for part-day leave: it takes no project and its
+      status is always Completed.
+
+      You cannot pick Weekend on a non-weekend date, and you cannot submit a future date. Bench
+      employees and PM/Admin without an active project use the Daily Log form instead, which has
+      different rules.
+
+  - knowledgeId: action.eod.submit-eod-vs-daily-log
+    type: ACTION
+    module: eod
+    actionId: eod.forms
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Submit EOD vs Daily Log - who gets which form
+    synonyms:
+      - why do I see Daily Log instead of Submit EOD
+      - what is the daily log
+      - bench log
+      - I am on the bench
+      - no project allocation EOD
+      - why must my daily log total 8 hours
+      - exactly 8 hours
+      - leave zero hours daily log
+    sources:
+      - backend/src/main/java/com/nforceone/sync/auth/AuthController.java
+      - backend/src/main/java/com/nforceone/sync/eod/BenchModePolicy.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - frontend/src/lib/nav.ts
+    body: |
+      There are two forms behind the same sidebar item (route /eod/submit). Which one you get is
+      decided by your active project allocation today, not by a setting you can change.
+
+      - Submit EOD (project form): tasks grouped by project, each project reviewed separately.
+      - Daily Log (line-item form): time-breakdown lines with category, hours, description and
+        status, no projects. The sidebar item is then named "Daily Log".
+
+      Who gets which:
+      - Employee with an allocation on an ACTIVE project today: Submit EOD.
+      - Employee with no active-project allocation (on the bench): Daily Log, using the Bench Log
+        categories. An Employee who is a reporting manager or leads an active project is never
+        treated as bench and uses Submit EOD.
+      - PM, Admin or Super Admin who has a reporting manager: Submit EOD if allocated to an
+        active project today, otherwise Daily Log (with the normal Daily Log categories, not the
+        bench ones). A top-level Super Admin with no manager has neither.
+
+      Bench rule: a bench Daily Log on a Working day must total exactly 8.0 hours (a fixed 8, not
+      the configurable Standard Working Hours), less any time-adjustment minutes (7.0 with a
+      1-hour adjustment). Only submit is checked, drafts may be partial. It does not apply to
+      Leave, half leave, Holiday, Weekend, or to PM/Admin Daily Logs (they have no minimum).
+
+      Leave means zero hours: on the Daily Log, mark the day as leave or pick the Leave day type
+      and submit with no lines. It is auto-approved and needs no reviewer.
+
+      Backfilling a past date is judged by your allocation on that date. If it differs from today
+      you are told to use the other form for that date.
+
+      You cannot choose the form yourself, and you cannot submit a bench date on Submit EOD or the
+      reverse.
+
+  - knowledgeId: action.eod.daily-log-rules
+    type: ACTION
+    module: eod
+    actionId: eod.daily-log
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Filling in the Daily Log - line items, statuses and what is checked
+    synonyms:
+      - how do I fill the daily log
+      - daily log hours rules
+      - daily log line item
+      - daily log leave day
+      - daily log weekend
+      - record leave daily log
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/PlainLogValidation.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceRouter.java
+      - frontend/src/pages/employee/DailyLogForm.tsx
+    body: |
+      The Daily Log is for people on the bench and for PM/Admin/Super Admin without an active
+      project. Each "Time breakdown" line has a category, hours, a description and a status.
+
+      Line rules on submit: hours greater than 0 and at most 24 in 15-minute steps (0.25); a
+      description of 3 to 4000 characters; a Status (Completed, In Progress, Blocked, Not Started);
+      a Blocked line needs a blocker reason of up to 300 characters. Total across lines is at most
+      24 and in 15-minute steps. The category must be a Bench Log category for a bench entry, or a
+      Daily Log category otherwise. Working day also needs a work location and a next-day plan.
+
+      Hours: only the bench Working day has the exactly 8.0 hours rule. A PM/Admin Daily Log has no
+      minimum. Half leave days follow the normal Daily Log rules and go to the reviewer.
+
+      Leave: "Mark as leave day" (or day type Leave) submits with no lines, button "Record leave".
+      Zero hours is treated as leave and is auto-approved, with no reviewer notified. Weekend:
+      submit as-is ("Record weekend") for no work, or tick "I worked on this day" and add at
+      least one line; every hour is then overtime. Holiday is recorded automatically.
+
+      Review: a Daily Log goes to your reporting manager, who is notified. A blocked line also goes
+      to the reporting manager, so you need one to submit a Blocked line.
+
+      Saving: the Daily Log autosaves a couple of seconds after you edit, and also has Save
+      draft. A line that already has a blocker conversation cannot be removed, change its status
+      instead. The Daily Log has no file attachments.
+
+      Submit is disabled while the exactly-8.0 message is showing. You cannot submit a future date.
+
+  - knowledgeId: action.eod.save-draft
+    type: ACTION
+    module: eod
+    actionId: eod.draft
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Saving a draft and editing an EOD before it is submitted
+    synonyms:
+      - save draft eod
+      - can I save my eod and finish later
+      - edit my eod
+      - change my eod after saving
+      - draft status
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodEntry.java
+      - frontend/src/pages/employee/SubmitEOD.tsx
+      - frontend/src/pages/employee/DailyLogForm.tsx
+    body: |
+      "Save draft" stores whatever you have entered without running the submit checks, so you can
+      leave tasks, status or hours incomplete and finish later. There is one entry per person per
+      date; reopen it from Submit EOD (pick the date) or from My EOD History.
+
+      Only Draft and Rejected entries can be edited. Submitted, Partially Approved and Approved
+      entries are locked, and trying to change one returns "Entry in status X cannot be edited".
+      They are locked on purpose: once reviewers have the entry, changing it would alter what they
+      are deciding on. The way to change a locked entry is a rejection by the reviewer, which
+      reopens it for editing (see the rejection answer).
+
+      Submit EOD saves only when you press Save draft or Submit report (Submit saves your latest
+      edits first). The Daily Log also autosaves shortly after each change.
+
+      A draft is not a submission: it does not count toward your monthly time-adjustment budget, is
+      not seen by reviewers as pending, and the day is still reminded and counted as owed in the
+      Missing EOD reports until you submit.
+
+      Adding the first attachment on Submit EOD saves a draft for you automatically.
+
+  - knowledgeId: action.eod.resubmit-after-rejection
+    type: ACTION
+    module: eod
+    actionId: eod.resubmit
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: My EOD was rejected - editing and resubmitting
+    synonyms:
+      - my eod was rejected
+      - how do I fix a rejected eod
+      - resubmit eod
+      - what happens to approved projects after reject
+      - why can't I edit my submitted eod
+      - why can't I edit an approved eod
+      - rejection reason
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - frontend/src/pages/employee/SubmitEOD.tsx
+    body: |
+      When a reviewer rejects any project piece of your entry, the whole entry becomes Rejected
+      (a comment is mandatory for a reject). You get an EOD_REJECTED notification, "X rejected your
+      EOD entry for D - Project. Reason: ...", that opens the entry for that date.
+
+      To fix it: open Submit EOD for that date (notification link, or click the row in My EOD
+      History). A red Rejected banner shows the reviewer's reason. Edit anything, then Submit report
+      again. You can also Save draft first; the entry then shows Draft and the rejection banner
+      goes away, so note the reason first.
+
+      What carries forward: projects whose piece was already Approved stay approved and are not
+      reviewed again. Only the rejected (and still pending) pieces are routed to their approvers
+      again, as a new review cycle; old cycles are kept as history. The entry can come back as
+      Partially Approved, or Approved if nothing is left to review. The reporting manager frozen at
+      your first submission stays on the entry even if your manager changes later.
+
+      Why Submitted and Approved cannot be edited: reviewers are deciding on exactly what you
+      submitted. A Submitted entry waits for review; an Approved entry is final. Only a rejection
+      reopens an entry.
+
+      You cannot edit a Submitted, Partially Approved or Approved entry, delete an entry, or change
+      who reviews it. Resubmitting can be done even after the cutoff; it may be flagged late in
+      reports.
+
+  - knowledgeId: action.eod.dates-past-future
+    type: ACTION
+    module: eod
+    actionId: eod.dates
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD for past and future dates
+    synonyms:
+      - submit eod for yesterday
+      - backdate eod
+      - eod for a past date
+      - submit eod for tomorrow
+      - future date eod
+      - forgot to submit last week
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - frontend/src/pages/employee/SubmitEOD.tsx
+    body: |
+      Past dates: allowed. Pick the date in the Entry date field (or open the date from My EOD
+      History or a reminder link such as /eod/submit?date=YYYY-MM-DD) and fill it like any day.
+      The code sets no limit on how far back you can go. A late submission is accepted and is only
+      flagged as late in reports (see the deadline answer). Past dates follow the same day-type,
+      weekend and holiday rules, and the Submit EOD vs Daily Log choice is judged by your
+      allocation on that date.
+
+      Future dates: blocked. The date picker stops at today and the server answers "Cannot log an
+      EOD entry for a future date". "Today" is the business date in the business time zone (default
+      Asia/Kolkata), not your browser's or the server host's date.
+
+      There is one entry per person per date. If two saves race you may see "An entry for this
+      date was just created - reload and try again".
+
+      You cannot log, or record a holiday or leave for, a date that is still in the future.
+
+  - knowledgeId: action.eod.deadline-late-reminders
+    type: ACTION
+    module: eod
+    actionId: eod.deadline
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD deadline, cutoff, business time zone, late and reminders
+    synonyms:
+      - eod deadline
+      - eod cutoff time
+      - when is my eod due
+      - what time zone is the eod cutoff
+      - late eod
+      - eod reminder
+      - why did I get an eod reminder
+      - business zone
+    sources:
+      - backend/src/main/java/com/nforceone/sync/businessrules/ShiftSchedule.java
+      - backend/src/main/java/com/nforceone/sync/config/BusinessClock.java
+      - backend/src/main/java/com/nforceone/sync/notification/EodReminderScheduler.java
+      - backend/src/main/java/com/nforceone/sync/reports/TeamMissingEodReportService.java
+      - frontend/src/pages/admin/BusinessRules.tsx
+    body: |
+      Deadline: for each work date it is your shift's end time plus the shift's "EOD cutoff" hours
+      (Business Rules > Shift Timings, set per shift). A night shift that crosses midnight is handled:
+      a 15:30-00:30 shift with a 3-hour cutoff is due at 03:30 the next morning.
+
+      Time zone: shift times, "today" and the deadline all use the business time zone (default
+      Asia/Kolkata), not your browser or the server host zone.
+
+      No shift, or a shift without a cutoff: there is no deadline, no automatic reminder, and a day
+      only counts as missing once it is before today.
+
+      Late: submitting after the deadline is not blocked. The entry is simply flagged as submitted
+      late in the EOD reports (late = submitted after the shift cutoff). The Daily Log shows a
+      countdown to the cutoff for today and warns that a past-date entry will be marked late.
+
+      Reminders: a job runs every 15 minutes. When a shift's cutoff has just passed, every active
+      user with a reporting manager (any role) who has no Submitted or Approved entry for that day
+      (none, Draft or Rejected) gets an in-app "EOD submission overdue" notification: "Your EOD for D
+      is past the <shift> cutoff. Please submit it." linking to that date. Holidays and weekend days
+      (per the Weekend rule) are skipped, and one reminder per cutoff is enough, including a manual
+      one. Team Leads and managers can also send a manual reminder from the Missing EOD report.
+
+      You cannot change the cutoff yourself; an Admin or Super Admin sets it in Business Rules.
+
+  - knowledgeId: action.eod.missing-eod
+    type: ACTION
+    module: eod
+    actionId: eod.missing
+    version: 2
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: What a "Missing" EOD means and how to resolve it
+    synonyms:
+      - missing eod
+      - missed eod
+      - forgot to log a day
+      - didn't submit yesterday
+      - how do I clear a missing eod
+      - missing eod 180 days
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/businessrules/ShiftSchedule.java
+      - backend/src/main/java/com/nforceone/sync/reports/TeamMissingEodReportService.java
+      - frontend/src/pages/employee/EodHistory.tsx
+    body: |
+      A "Missing" EOD is not a saved entry; nothing is stored for it. My EOD History (status filter
+      "Missing") and the Missing EOD reports compute it on the fly: a working day with no entry
+      whose deadline has already passed.
+
+      A day is skipped when it is a weekend or a company holiday. Weekends in My EOD History follow
+      the configured Weekend rule, but the Missing EOD reports always treat Saturday and Sunday as
+      weekend. Today is never missing before its deadline. The deadline is shift end plus the shift's
+      EOD cutoff hours in the business time zone; with no shift or no cutoff, only dates before today
+      count.
+
+      Look-back: when no date range is chosen, My EOD History looks back at most 180 days, starting
+      from the later of your joining date and your first entry.
+
+      How to resolve it: open that date (click the Missing row in My EOD History, or the reminder
+      link) and submit a real EOD for it. Past dates are allowed and it then replaces the Missing
+      flag. A day recorded as Holiday, or a no-work Weekend or Leave submission, also fills the gap.
+      In the reports a day also counts as still owed while the entry is only a Draft or Rejected.
+
+      You cannot "open" or delete a Missing row itself, and you cannot mark a day missing or not
+      missing by any other means than submitting. Reminders for these days are covered in the
+      deadline answer.
 
   - knowledgeId: action.eod.time-adjustment
     type: ACTION
     module: eod
-    pageId: eod-submit
     actionId: eod.time-adjustment
-    version: 1
-    audience: [EMPLOYEE]
+    version: 2
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: Time adjustment (late arrival, early leave, intervening time-off)
     synonyms:
       - came in late
       - left early
       - short break during the day
       - time adjustment budget
+      - does a time adjustment lower my required hours
+      - request a time adjustment
     sources:
       - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - frontend/src/components/timeAdjustment/TimeAdjustmentSection.tsx
     body: |
-      A time adjustment is only available on a Working Day. It records a partial-day schedule
-      shift, not an absence — for an absence, use a Leave day type instead. There are three
-      types: Late Arrival, Intervening (a short break during the day) and Leaving Early.
+      On the form, tick "Request a time adjustment" (Working day only; it is cleared for Leave,
+      half leave, Holiday and Weekend). It records a partial-day shift, not an absence; for an
+      absence use a Leave day type. Types: Late arrival, Intervening time-off (time away during the
+      shift), Leaving early. It is on both Submit EOD and the Daily Log.
 
-      Rules:
-      - The duration must be a multiple of 15 minutes, up to 2 hours (and no more than what is left of the monthly allowance).
-      - You need an assigned shift to use this at all — without one, it's blocked with a message
-        to contact your administrator.
-      - The duration cannot exceed your shift's own length.
-      - There is a shared monthly minutes budget across all three adjustment types combined
-        (configured by an administrator). Going over it blocks the submission with how much you
-        have left this month. Draft and rejected entries never count against this budget, and
-        resubmitting an entry you're editing doesn't double-count its own prior usage.
-      - Adjustment minutes are added on top of your expected hours for the day, not subtracted —
-        the time away is expected to be made up, so it raises the bar for what counts as overtime
-        rather than lowering your hour requirement.
+      Rules: whole 15-minute steps, at most 2 hours, and no longer than your shift. You need an
+      assigned shift; without one it is blocked with "contact your administrator". All three types
+      share one monthly minutes budget (Business Rules, set by an Admin or Super Admin). The form
+      shows your used and remaining balance. Draft and Rejected entries do not count, and an entry
+      you are resubmitting does not count against itself. The month is the calendar month of the
+      entry date.
+
+      Hours: the adjustment minutes count toward the day's minimum. If the standard day is 8 and you
+      take a 2-hour adjustment, 6 task hours meet the minimum. On the bench Daily Log the lines must
+      total 8.0 minus the adjustment. For overtime on Submit EOD, the same minutes are added to the
+      expected hours, so overtime only starts after standard hours plus the adjustment.
+
+      A time adjustment is not an approval step: no reviewer approves or rejects it separately; it is
+      part of the entry and is reviewed with it. A Daily Log time adjustment needs hours logged.
+
+      You cannot exceed the monthly budget, use more than 2 hours at once, or use it on a leave or
+      holiday day.
 
   - knowledgeId: action.eod.overtime
     type: ACTION
     module: eod
     actionId: eod.overtime
-    version: 1
-    audience: [EMPLOYEE, PM, SUPERADMIN]
+    version: 2
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: How overtime is calculated
     synonyms:
       - OT calculation
       - extra hours logged
       - why does my entry show overtime
+      - weekend overtime
+      - can I log more than 8 hours
     sources:
       - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - frontend/src/pages/employee/SubmitEOD.tsx
     body: |
-      Overtime is calculated automatically on every submitted entry except Holiday, and it never
-      blocks a submission — it only flags the excess for whoever reviews it.
+      Overtime is worked out when you submit and never blocks a submission; it only flags the
+      excess for the reviewer. You can log more than the standard day (up to 24 hours in total).
+      Only hours beyond the expected hours count as overtime.
 
-      The reference hours it compares against depend on the day type: zero on a Weekend (so any
-      hours logged there are entirely overtime), half the standard day on a Half Leave day, and
-      the full standard day otherwise (Working Day or full Leave). If a time adjustment is active
-      that day, its minutes are added on top of the reference before comparing, since that time
-      is expected to be made up. Any total hours logged beyond that reference become the
-      overtime hours shown to the approver — there is no separate approval step for overtime
-      itself; it's informational context on the same EOD entry.
+      Submit EOD: the expected (reference) hours depend on the day type - zero on a Weekend (every
+      logged hour is overtime), half the standard day on a half-leave day, and the full Standard
+      Working Hours (Business Rules > Time & Attendance, default 8) otherwise. If a time adjustment
+      is on the entry, its minutes are added to that reference. The overtime hours are task hours
+      minus the reference. A Holiday and a no-work Weekend have no overtime. The on-screen "+N hrs
+      overtime" figure is a live preview; the value stored at submit is the server calculation
+      above.
+
+      Daily Log: no overtime is flagged except on a Weekend where you worked, where every hour is
+      overtime. The bench Daily Log has an exact 8.0 hour rule instead.
+
+      Overtime is informational context on the same entry; there is no separate approval for it.
+
+      You cannot get overtime recorded on a Holiday or a no-work Weekend.
 
   - knowledgeId: action.eod.attachments
     type: ACTION
     module: eod
-    pageId: eod-submit
     actionId: eod.attachments
-    version: 1
-    audience: [EMPLOYEE]
+    version: 2
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: EOD attachments
     synonyms:
       - attach a file to my EOD
       - upload a screenshot
       - eod attachment limits
+      - what file types can I attach
+      - attachment too big
+      - attachment storage full
     sources:
       - backend/src/main/java/com/nforceone/sync/eod/EodAttachmentService.java
       - backend/src/main/java/com/nforceone/sync/eod/EodAttachmentValidation.java
+      - backend/src/main/resources/application.yml
+      - frontend/src/pages/employee/SubmitEOD.tsx
     body: |
-      You can attach files to an EOD entry as a whole, or to an individual task row. Allowed
-      types are PNG, JPG/JPEG, WEBP, PDF, DOC/DOCX and XLS/XLSX. Each file can be up to 10 MB.
-      There's a cap of 5 attachments per task and 10 per entry, plus an organization-wide total
-      storage ceiling — if that's reached, uploads are blocked until an administrator frees up
-      space or raises the limit.
+      On the Submit EOD form, attach files to a task row (the form has no whole-entry attachment
+      area). The Daily Log form has no attachments. The first upload saves a draft for you.
 
-      You can only add or remove attachments while the entry is still editable (Draft or
-      Rejected) — once submitted, its attachments are locked along with the rest of the entry.
-      You can only delete your own uploads.
+      Allowed types: PNG, JPG/JPEG, WEBP, PDF, DOC/DOCX, XLS/XLSX. Limits: 10 MB per file, 5 per task
+      and 10 per entry, and an application-wide 2 GB total store. When the store is full uploads are
+      blocked until an administrator frees space or raises the limit.
 
-  - knowledgeId: action.eod.missing-eod
+      You can add or remove attachments only while the entry is Draft or Rejected. Once it is
+      Submitted they are locked with the rest of the entry. You can delete only your own uploads.
+
+      Reviewers (the project's approver, Admins, Super Admin and others who can read the entry) can
+      open the attachment from the entry; a Team Lead can open only attachments on projects they
+      lead. Clarification replies have their own attachments: up to 4 per reply, same types and size.
+
+      You cannot attach an unsupported type, a file over 10 MB, edit attachments after submitting,
+      or delete another person's file.
+
+  - knowledgeId: action.eod.record-holiday-leave-weekend
     type: ACTION
     module: eod
-    actionId: eod.missing
+    actionId: eod.record-day-off
     version: 1
-    audience: [EMPLOYEE, PM, SUPERADMIN, ADMIN]
-    title: What a "Missing" EOD means
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Recording a holiday, a leave day or weekend work
     synonyms:
-      - missing eod
-      - missed eod
-      - forgot to log a day
-      - didn't submit yesterday
+      - how do I record a holiday
+      - mark holiday eod
+      - apply leave in eod
+      - I worked on a weekend
+      - weekend overtime eod
+      - record leave day
+      - holiday auto recorded
     sources:
       - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodController.java
+      - frontend/src/pages/employee/SubmitEOD.tsx
+      - frontend/src/pages/employee/DailyLogForm.tsx
     body: |
-      A "Missing" (or "Missed") EOD isn't a real saved entry — nothing is ever stored for it.
-      When you look at EOD history or a report, the system checks recent working days (up to
-      about 6 months back) and reports any weekday that isn't a holiday and has no entry at all
-      as missing, but only once that day's submission deadline has actually passed — today is
-      never flagged as missing before your chance to submit it has gone. Because nothing is
-      stored, you can't "open" a missing day; the only way to resolve it is to submit a real EOD
-      entry for that date, which then shows up in place of the missing flag.
+      Holiday: open the date. If it is on the company Holiday Calendar the day type is set to
+      Holiday and the day is recorded immediately; there is no Save draft or Submit. The entry goes
+      straight to Approved with zero hours, no reviewer, no notification, and it is never reminded or
+      listed as missing. Choosing the Holiday day type yourself does the same. If you already typed
+      tasks, a plan, remarks or attachments you are asked "Mark this day as a holiday?" and those are
+      discarded. Switching away from Holiday removes the auto-recorded entry. On a date that is both
+      weekend and a holiday, the holiday wins and the day type stays free. The server does not check
+      that a date is on the calendar when you pick Holiday yourself.
+
+      Leave: choose Leave (full day) or First/Second Half Leave. Full leave has no tasks or
+      location; half leave needs tasks, a location and half the standard hours. On the Daily Log use
+      "Mark as leave day" or the Leave day type; that is auto-approved.
+
+      Weekend worked: on a weekend date the day type is pinned to Weekend. Leave it unticked and
+      submit to record no work (auto-approved), or tick "I worked on this day", add at least one
+      task or line, and submit; all hours are overtime and the entry is reviewed.
+
+      You cannot change a holiday that already went through approval, record any of these for a
+      future date, or turn a Submitted or Approved entry into a holiday ("Entry in status X cannot
+      be changed to a holiday").
+
+  - knowledgeId: action.eod.blocked-tasks
+    type: ACTION
+    module: eod
+    actionId: eod.blocked
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Marking a task Blocked on your EOD
+    synonyms:
+      - blocked status eod
+      - blocker reason required
+      - how do I raise a blocker in my eod
+      - blocked task daily log
+      - why can't I submit blocked task
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/eod/PlainLogValidation.java
+      - backend/src/main/java/com/nforceone/sync/eod/BlockerSubject.java
+      - frontend/src/components/taskStatus/taskStatus.ts
+    body: |
+      Every task row (Submit EOD) or line (Daily Log) has a Status: Completed, In Progress, Blocked
+      or Not Started. A draft may leave it empty; submitting needs one on every row.
+
+      Choosing Blocked reveals a "Blocker reason" box that is required to submit, up to 300
+      characters. Server messages are "Blocked tasks must include a blocker reason" (Submit EOD) and
+      "Row N: blocker reason is required when status is Blocked." (Daily Log). A Leave-category row is
+      always Completed and takes no project.
+
+      A blocker is not created separately; the Blocked row is the blocker. It then appears in My
+      Blockers, where the reviewer can reply, acknowledge and resolve (see the blocker answer). On
+      Submit EOD the project's Team Lead can see it; on a Daily Log it goes to your reporting
+      manager, so a Daily Log with a Blocked line cannot be submitted without one ("You have no
+      reporting manager assigned to receive this blocker. Contact your administrator.").
+
+      On a Daily Log, a Blocked line that already has replies cannot be removed ("Row N has a blocker
+      conversation, so it cannot be removed. Change its status instead.").
+
+      You cannot submit a Blocked row without a reason.
 
   - knowledgeId: action.eod.clarification
     type: ACTION
     module: eod
     pageId: eod-inbox
     actionId: eod.clarification
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM]
-    title: EOD clarifications
+    title: EOD clarifications - what the employee sees and does
     synonyms:
       - clarification request
       - my team lead asked about my EOD
       - respond to a clarification
       - eod inbox
+      - clarification requested on my eod
+      - why can't I edit my eod clarification
     sources:
       - backend/src/main/java/com/nforceone/sync/eod/EodClarificationService.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationAccessPolicy.java
       - backend/src/main/java/com/nforceone/sync/eod/EodClarification.java
+      - frontend/src/pages/employee/SubmitEOD.tsx
     body: |
-      A clarification is a separate message thread a Team Lead can open on a submitted EOD entry
-      when something needs explaining, before deciding to approve or reject it. It does not
-      change the EOD entry's own status. While a clarification is open, that entry cannot be
-      approved or rejected until it's resolved.
+      A clarification is a message thread a reviewer opens on your submitted entry before deciding.
+      It does not change the entry's status. It belongs to one project piece (one project and its
+      approver); two reviewers can have separate threads open on the same entry.
 
-      Only the employee's own Team Lead (or a Super Admin) can open or resolve a clarification.
-      Both the Team Lead and the employee can reply in the thread; a Project Manager on the
-      entry's project can read it but not reply. A clarification moves through three states:
-      Needs Response, Acknowledged and Resolved — a Team Lead reply automatically marks it
-      Acknowledged if it was still Needs Response. Once marked Resolved, that round is closed;
-      a new "request clarification" starts a fresh round on the same entry if needed again.
+      What you see: a notification "Clarification requested on your EOD entry (Project)", an item in
+      your EOD Inbox (/employee/eod-inbox), and on Submit EOD for that date a banner with "Open
+      clarification chat" and an EOD Inbox link. The entry stays read-only.
 
-      Employees see their open clarifications in their EOD Inbox; Team Leads and Project Managers
-      each have their own inbox scoped to their own team or projects.
+      What you do: reply in the thread, with text, up to 4 attachments (same types, 10 MB each), or
+      both. You can edit or delete only your own messages, and not after it is Resolved. You cannot
+      open a clarification, change its status or resolve it, and you cannot approve or reject.
+
+      Status: Needs Response, Acknowledged, Resolved. A reviewer reply on a Needs Response thread
+      moves it to Acknowledged automatically; the reviewer can also set the status. Resolved closes
+      that round, you get "Clarification resolved ... It is back in review", and a later request starts
+      a new round.
+
+      Effect: while a round is open that one piece cannot be approved or rejected; other projects'
+      pieces are not blocked. Rounds can only be opened while the entry is Submitted or Partially
+      Approved with a pending piece.
+
+      If you are the reviewer, see the reviewer clarification answer. A PM reading a thread cannot
+      reply to it.
+
+  - knowledgeId: action.eod.clarification-reviewer
+    type: ACTION
+    module: eod
+    actionId: eod.clarification-reviewer
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD clarifications - who can open, reply and resolve as a reviewer
+    synonyms:
+      - how do I ask a clarification on an EOD
+      - request clarification
+      - who can resolve a clarification
+      - can super admin open a clarification
+      - can PM reply to a clarification
+      - why can't I request clarification
+      - clarification read only
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationAccessPolicy.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationService.java
+      - backend/src/main/java/com/nforceone/sync/auth/PmReadOnlyPolicy.java
+      - frontend/src/lib/nav.ts
+    body: |
+      Who can open, reply and resolve (act as reviewer): only someone who holds a still-pending
+      approval piece of that entry in a reviewing capacity - the project's Team Lead, the employee's
+      reporting manager (for a piece routed to them, including every Daily Log), or an Admin (and
+      Super Admin) on an admin-group piece. They act on their own piece only; another project's
+      reviewer cannot touch it. Nobody can do this on their own EOD.
+
+      Read-only: a Project Manager (acting as PM, including on a piece escalated to them or a
+      project with no lead) can read the thread but not open, reply or resolve; the error is "Project
+      Managers have a read-only view of clarifications. Replies and changes are handled by Team
+      Leads." Super Admin can read any thread but can open or reply only on admin-group pieces. The
+      reporting manager frozen on the entry can read; they act only if they hold a pending piece.
+
+      How: Team Lead - Approvals (/team/approvals), reporting manager - Pending Approvals
+      (/my-reports/approvals): click "Request Clarification" on the entry, then write in the chat and
+      follow it in Team Inbox (/team/eod-inbox) or the reporting manager's EOD Inbox
+      (/my-reports/eod-inbox). PM has an EOD Inbox (/projects/eod-inbox) and Escalated Approvals, read-only
+      for clarifications. Set the status or Resolve from the thread; Resolve unblocks that piece for
+      approve or reject.
+
+      Rules: only while the entry is Submitted or Partially Approved with a pending piece; one open round
+      per piece ("A clarification is already open on this entry"). While open, that piece cannot be
+      approved or rejected. The employee is notified on open, reply and resolve.

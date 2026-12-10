@@ -2,22 +2,28 @@ knowledge:
   - knowledgeId: error.eod.submission-validation
     type: ERROR
     module: eod
-    pageId: eod-submit
-    version: 1
-    audience: [EMPLOYEE]
-    title: EOD submission validation errors
+    version: 2
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD submission validation errors (Submit EOD form)
     synonyms:
       - why won't my eod submit
       - eod submission error
       - can't submit eod
+      - at least one task row is required
+      - minimum hours required for a working day
+      - next-day plan is required
+      - work location is required
+      - blocked tasks must include a blocker reason
     sources:
       - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - frontend/src/pages/employee/SubmitEOD.tsx
     errorMessages:
       - "Cannot log an EOD entry for a future date"
       - "Entry in status {status} cannot be edited"
       - "Entry in status {status} cannot be submitted"
       - "Cannot submit another employee's EOD entry"
       - "At least one task row is required for a working day."
+      - "At least one task is required when you worked on a weekend."
       - "Work location is required."
       - "Next-day plan is required."
       - "All tasks must have a category assigned"
@@ -30,45 +36,270 @@ knowledge:
       - "Minimum {hours} hours required for a working day — you've logged {hours} hours."
       - "Total hours ({hours}) cannot exceed 24 for a single day."
     body: |
-      When submit is refused, it's almost always one of: the date is in the future; the entry
-      isn't actually editable anymore (it's already Submitted or Approved); a Working Day has no
-      task rows; a task is missing its category, project, or status; a Blocked task has no
-      blocker reason; a Leave row has a project set (it shouldn't); or the total logged hours for
-      the day fall short of what's required for that day type — the full Standard Working Hours
-      (Business Rules → Time & Attendance, e.g. 8 hours) for a Working Day, or half of it for a
-      Half Leave day — or exceed 24 hours in a single day. An approved time adjustment (late
-      arrival, early leave, intervening time-off) counts its minutes toward this total, so an
-      employee who logs "shift hours minus the approved adjustment" still meets the requirement —
-      e.g. task hours of 6 plus an approved 2-hour early-leave adjustment satisfies an 8-hour day.
-      The Submit button itself stays disabled with a "log N more hour(s) to submit" hint (which
-      already accounts for any active adjustment) until the requirement is met, on top of this
-      server-side check. None of these apply on a Holiday or a full Leave day, which skip this
-      validation entirely; a Weekend has no minimum either (only the 24-hour ceiling still
-      applies).
+      When Submit report is refused on the Submit EOD (project) form, it is one of these:
+
+      - Future date, or the entry is already Submitted, Partially Approved or Approved (those cannot
+        be edited or submitted again).
+      - Working day with no task row. A weekend where you ticked "I worked on this day" with no task.
+      - No work location (not needed on Holiday, Leave or Weekend), or no next-day plan (required
+        on every day type except Weekend and Holiday - the server also asks for it on a full Leave day).
+      - A task missing its category, status or hours, or missing its project (a Leave-category row
+        takes no project and must be Completed).
+      - A Blocked task with no blocker reason (up to 300 characters).
+      - Hours below the minimum: the full Standard Working Hours (Business Rules > Time &
+        Attendance, default 8) for a Working day, or half of it for First/Second Half Leave. The
+        minutes of any time adjustment count toward this total, so 6 task hours plus a 2-hour
+        adjustment meets an 8-hour day. The Submit button stays disabled with "Log N more hour(s) to
+        submit" until it is met. Weekend and full Leave have no minimum.
+      - Total hours above 24 in a day.
+
+      Holiday skips all of these. Overtime never causes an error. Time-adjustment errors, Daily Log
+      errors and weekend/form errors are in their own entries.
+
+      You cannot submit with missing mandatory fields, but you can always Save draft.
+
+  - knowledgeId: error.eod.daily-log-validation
+    type: ERROR
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Daily Log validation errors (bench total, rows, categories)
+    synonyms:
+      - bench daily log must total exactly 8 hrs
+      - daily log won't submit
+      - row hours must be greater than 0
+      - description is required daily log
+      - not a bench log category
+      - daily log category inactive
+      - status is required daily log
+      - no reporting manager assigned to receive this blocker
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/eod/PlainLogValidation.java
+      - backend/src/main/java/com/nforceone/sync/eod/BenchModePolicy.java
+      - frontend/src/pages/employee/DailyLogForm.tsx
+    errorMessages:
+      - "Bench Daily Log must total exactly {hours} hrs (currently {hours} hrs)."
+      - "Bench Daily Log must total exactly {hours} hrs with your time adjustment of {n} minutes (currently {hours} hrs)."
+      - "Row {n}: hours are required."
+      - "Row {n}: hours must be greater than 0."
+      - "Row {n}: hours cannot exceed 24."
+      - "Row {n}: hours must be in 15-minute increments (e.g. 0.25, 0.5, 1.75)."
+      - "Row {n}: description is required."
+      - "Row {n}: description must be at least 3 characters."
+      - "Row {n}: description must be 4000 characters or fewer."
+      - "Row {n}: status is required."
+      - "Row {n}: blocker reason is required when status is Blocked."
+      - "Row {n}: blocker reason must be 300 characters or fewer."
+      - "Total hours across all lines ({hours}) cannot exceed 24."
+      - "Total hours must be in 15-minute increments."
+      - "Additional notes must be 8000 characters or fewer."
+      - "At least one line item is required when you worked on a weekend."
+      - "A time adjustment needs hours logged — remove it, or add your time breakdown."
+      - "Work location is required."
+      - "Next-day plan is required."
+      - "You have no reporting manager assigned to receive this blocker. Contact your administrator."
+      - "Category \"{name}\" is not a Bench Log category. While you are not allocated to a project, use the Bench Log categories."
+      - "Category \"{name}\" is not a Daily Log category."
+      - "Category \"{name}\" is inactive"
+      - "Row {n} has a blocker conversation, so it cannot be removed. Change its status instead."
+    body: |
+      The Daily Log refuses a save or submit for these reasons.
+
+      Bench total: for an employee on the bench, a Working day with hours must total exactly 8.0
+      hours (a fixed 8, less any time-adjustment minutes, e.g. 7.0 with a 1-hour adjustment). The
+      message shows the required and current totals. Add or trim lines until they match. It does
+      not apply to Leave, half leave, Holiday, Weekend, an empty leave day, or to a PM/Admin Daily
+      Log, which has no minimum.
+
+      Row rules: hours above 0, up to 24, in 15-minute steps; a description of 3 to 4000 characters;
+      a status on every row; and a blocker reason (up to 300 characters) on a Blocked row. The total
+      cannot exceed 24 and stays in 15-minute steps; notes up to 8000 characters.
+
+      Weekend worked needs at least one line. A time adjustment needs hours logged. A Working day needs a
+      work location and a next-day plan (Weekend and Leave do not).
+
+      Categories: a bench entry must use Bench Log categories, any other Daily Log must use Daily
+      Log categories, and the category must be active. A row with no category cannot be saved as a
+      draft. A Blocked line needs a reporting manager to receive it. A line whose blocker already has
+      replies cannot be removed.
+
+      You cannot submit a bench Working day that is not exactly the required total, and you cannot
+      submit future dates.
+
+  - knowledgeId: error.eod.day-type-and-form-errors
+    type: ERROR
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Weekend, holiday and wrong-form errors on EOD
+    synonyms:
+      - day type must be WEEKEND on a weekend date
+      - falls in a period when you were on the bench
+      - use the daily log form for this date
+      - use the Submit EOD form for this date
+      - you have no active project allocation use the daily log form
+      - cannot be changed to a holiday
+      - an entry for this date was just created
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/eod/BenchModePolicy.java
+    errorMessages:
+      - "Day type must be WEEKEND on a weekend date."
+      - "Day type WEEKEND is only valid on a weekend date."
+      - "This date ({dd-MM-yyyy}) falls in a period when you were on the bench (no active project allocation). Use the Daily Log form for this date."
+      - "This date ({dd-MM-yyyy}) falls in a period when you were on a project. Use the Submit EOD form for this date."
+      - "You have no active project allocation — use the daily log form instead"
+      - "Entry in status {status} cannot be changed to a holiday"
+      - "Entry in status {status} cannot be changed"
+      - "An entry for this date was just created — reload and try again"
+      - "Cannot log an EOD entry for a future date"
+    body: |
+      Weekend: on a weekend date the day type must be Weekend, so choosing Working day or Leave is
+      refused ("Day type must be WEEKEND on a weekend date."), and Weekend on a weekday is refused too
+      ("Day type WEEKEND is only valid on a weekend date."). Sunday is always weekend; Saturday only
+      counts under the Weekend rule "Saturday + Sunday" (Business Rules > Time & Attendance). A date
+      that is also a company holiday is not locked, so Holiday works there.
+
+      Wrong form: the form is chosen by your allocation on the entry date. An employee on the bench
+      on that date who uses Submit EOD is told to use the Daily Log; an employee on a project who
+      uses the Daily Log is told to use Submit EOD. A PM/Admin/Super Admin with no active project
+      allocation must use the Daily Log. Use the other form for that date (the sidebar item shows
+      the form for today's allocation).
+
+      Holiday: a Submitted or Approved entry cannot be turned into a holiday, and a holiday that went
+      through approval is locked ("Entry in status X cannot be changed").
+
+      Race: "An entry for this date was just created - reload and try again" means two saves hit the
+      same date at once; reload and continue.
+
+      You cannot override the weekend lock, choose the form yourself, or log a future date.
 
   - knowledgeId: error.eod.time-adjustment-validation
     type: ERROR
     module: eod
-    pageId: eod-submit
-    version: 1
-    audience: [EMPLOYEE]
+    version: 2
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: Time adjustment validation errors
     synonyms:
       - why won't my time adjustment save
       - time adjustment error
+      - exceeds your monthly time adjustment budget
+      - time adjustment needs an assigned shift
+      - time adjustment must be a multiple of 15 minutes
     sources:
       - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - frontend/src/components/timeAdjustment/timeAdjustment.ts
     errorMessages:
       - "Select a time adjustment type (Late arrival, Intervening time-off, or Leaving early)."
       - "Enter a valid duration for this time adjustment."
       - "{Late arrival|Leaving early|Intervening time-off} cannot be longer than 2 hours (got {n} minutes)."
       - "{Late arrival|Leaving early|Intervening time-off} must be a multiple of 15 minutes (got {n} minutes)."
+      - "Time adjustment must be a multiple of 15 minutes (got {n} minutes)."
       - "A time adjustment needs an assigned shift. Contact your administrator."
       - "Time adjustment minutes ({n}) cannot exceed the shift length ({n} minutes)."
       - "{Late arrival|Leaving early|Intervening time-off} of {duration} exceeds your monthly time adjustment budget — {remaining} of {budget} left this month."
+      - "A time adjustment needs hours logged — remove it, or add your time breakdown."
     body: |
-      A time adjustment fails validation when: no type is picked but a duration is entered (or
-      vice versa); the duration is over 2 hours or not a multiple of 15 minutes; you have no shift assigned, so
-      there's nothing to adjust against; the duration is longer than your actual shift; or using
-      it would put you over your shared monthly adjustment-minutes budget across all three
-      adjustment types combined. The exact remaining budget is shown in the error.
+      A time adjustment fails when: a duration is entered but no type is picked, or a type with no
+      valid duration; the duration is over 2 hours or not a multiple of 15 minutes; you have no shift
+      assigned (ask your administrator); the duration is longer than your shift; or it would take
+      your shared monthly budget (all three types combined, calendar month of the entry date) over
+      the limit. The error states how much is left. Only Submitted and Approved entries count against the
+      budget, not Draft or Rejected ones.
+
+      On the Daily Log, an adjustment also needs hours on the day: it is refused on a leave day or a
+      day with no lines. Time adjustments only exist on a Working day.
+
+      The budget is set by an Admin or Super Admin in Business Rules. You cannot raise it yourself or
+      exceed it.
+
+  - knowledgeId: error.eod.attachment-validation
+    type: ERROR
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD attachment upload errors
+    synonyms:
+      - attachment upload failed
+      - not a supported file type
+      - exceeds the 10 MB attachment limit
+      - at most 5 attachments allowed per task
+      - attachment storage is full
+      - cannot delete another user's attachment
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodAttachmentService.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodAttachmentValidation.java
+      - backend/src/main/resources/application.yml
+    errorMessages:
+      - "\"{file}\" is not a supported file type. Allowed: PNG, JPG/JPEG, WEBP, PDF, DOC/DOCX, XLS/XLSX."
+      - "\"{file}\" exceeds the 10 MB attachment limit"
+      - "At most {5|10} attachments allowed {per task|per EOD entry}"
+      - "Attachment storage is full. Contact your administrator to free up space or raise the limit."
+      - "Entry in status {status} cannot be modified"
+      - "Cannot delete another user's attachment"
+      - "Access denied to this EOD entry"
+      - "Access denied to this attachment"
+      - "Task does not belong to this EOD entry"
+      - "No file provided"
+    body: |
+      Attachment uploads are refused when: the file type is not PNG, JPG/JPEG, WEBP, PDF, DOC/DOCX or
+      XLS/XLSX; the file is over 10 MB; the task already has 5 attachments (or the entry has 10); the
+      application-wide 2 GB store is full (an administrator must free space or raise the limit); the
+      entry is no longer Draft or Rejected ("cannot be modified"); or you try to remove someone
+      else's file. Only the owner can attach to or remove files from their own entry, and attachments
+      are only on the Submit EOD task rows (the Daily Log has none).
+
+      You cannot add attachments after submitting, exceed the per-file or count limits, or upload a
+      file type outside the list.
+
+  - knowledgeId: error.eod.clarification-access
+    type: ERROR
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD clarification errors and read-only messages
+    synonyms:
+      - project managers have a read-only view of clarifications
+      - a clarification is already open on this entry
+      - no open clarification on this entry
+      - only an approver with a pending review can manage a clarification
+      - cannot manage a clarification on your own eod
+      - clarification can only be requested on a submitted entry
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationService.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationAccessPolicy.java
+      - backend/src/main/java/com/nforceone/sync/auth/PmReadOnlyPolicy.java
+    errorMessages:
+      - "Project Managers have a read-only view of clarifications. Replies and changes are handled by Team Leads."
+      - "Only an approver with a pending review on this entry can manage a clarification on it"
+      - "You cannot manage a clarification as a reviewer on your own EOD entry"
+      - "Clarification can only be requested on a submitted or partially approved entry; current status: {status}"
+      - "Clarification can only be requested while at least one piece of this entry is pending"
+      - "A clarification is already open on this entry"
+      - "No open clarification on this entry"
+      - "The open clarification on this entry belongs to another project"
+      - "You cannot act on another project's clarification"
+      - "You can only request clarification on your own project's portion"
+      - "Reply must include a message or at least one attachment"
+      - "At most 4 attachments per reply"
+      - "This clarification has been marked resolved. Editing is disabled."
+      - "You can only edit or delete your own message"
+      - "Access denied"
+    body: |
+      These appear when working with an EOD clarification thread.
+
+      - Read-only message: a Project Manager (acting as PM) can read a thread but not open, reply or
+        resolve. Replies and changes belong to the Team Lead, the reporting manager, or an Admin on an
+        admin-group piece. Super Admin can read any thread but can open or reply only on admin-group
+        pieces.
+      - "Only an approver with a pending review..." means you do not hold a pending piece on that entry.
+      - You cannot act as reviewer on your own EOD entry.
+      - A round can be opened only while the entry is Submitted or Partially Approved and a piece is
+        still pending, and only one round can be open per piece. Each round is tied to one project
+        piece, so another project's lead cannot reply to or resolve it.
+      - A reply needs text or an attachment, with at most 4 attachments. A resolved round is closed:
+        messages cannot be edited or deleted, and a new round must be requested.
+      - You can edit or delete only your own messages.
+
+      The employee can reply but cannot open, resolve or change the status of a clarification.

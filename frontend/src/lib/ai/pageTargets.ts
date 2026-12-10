@@ -35,6 +35,9 @@ const PAGE_TARGETS: Partial<Record<string, Partial<Record<Role, { route: string;
     employee: { route: "/employee/eod-inbox", label: "EOD Inbox" },
     pm: { route: "/projects/eod-inbox", label: "EOD Inbox" },
   },
+  "team-eod-inbox": {
+    employee: { route: "/team/eod-inbox", label: "Team Inbox" },
+  },
   "my-projects": {
     employee: { route: "/my-projects", label: "My Projects" },
   },

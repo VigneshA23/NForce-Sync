@@ -61,6 +61,8 @@ export interface ChatRequest {
   message: string;
   conversationId?: string | null;
   currentPageId?: string | null;
+  /** Browser IANA time zone, used only to pick "Good morning/afternoon/evening" for greetings. */
+  timeZone?: string | null;
 }
 
 export interface FeedbackRequest {

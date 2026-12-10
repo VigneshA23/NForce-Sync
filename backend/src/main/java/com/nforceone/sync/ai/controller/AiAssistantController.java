@@ -101,7 +101,8 @@ public class AiAssistantController {
     public ResponseEntity<AssistantResponse> chat(@Valid @RequestBody AssistantChatRequest request) {
         try {
             AssistantResponse response = assistantService.chat(
-                    actingEmail(), request.message(), request.conversationId(), request.currentPageId());
+                    actingEmail(), request.message(), request.conversationId(), request.currentPageId(),
+                    request.timeZone());
             return ResponseEntity.ok(response);
         } catch (AiRateLimitExceededException e) {
             throw e; // let AiExceptionHandler map this one deliberately to 429

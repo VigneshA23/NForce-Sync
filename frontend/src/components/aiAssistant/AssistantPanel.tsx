@@ -43,6 +43,15 @@ function storageKey(userId: number): string {
   return `nfsync.ai.conversation.${userId}`;
 }
 
+/** The browser's IANA time zone (e.g. "Asia/Kolkata"), or null if it can't be read. */
+function browserTimeZone(): string | null {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || null;
+  } catch {
+    return null;
+  }
+}
+
 export function AssistantPanel({ open, onClose, currentPathname, health }: AssistantPanelProps) {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -123,6 +132,7 @@ export function AssistantPanel({ open, onClose, currentPathname, health }: Assis
         message: text.trim(),
         conversationId: state.conversationId,
         currentPageId,
+        timeZone: browserTimeZone(),
       });
       dispatch({ type: 'ANSWER', tempId, response });
       if (response.conversationId) {

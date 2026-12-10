@@ -1,0 +1,354 @@
+knowledge:
+  - knowledgeId: workflow.eod.approver-routing
+    type: WORKFLOW
+    module: approvals
+    workflowId: eod.approver-routing
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Who is my EOD approver (Team Lead, reporting manager, PM, Admin)
+    synonyms:
+      - who is my approver
+      - who approves my eod
+      - i have no reporting manager
+      - i am the team lead who approves my eod
+      - who approves a team lead's eod
+      - eod goes to which person
+      - project has no team lead who approves
+      - who approves a daily log
+    sources:
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceRouter.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/auth/AuthController.java
+    body: |
+      The approver is decided per project in the entry, at the moment you submit (or resubmit):
+      - A project that has a Team Lead (and the lead is not you): the project's Team Lead reviews
+        that project's piece. This is a project assignment, not "your manager".
+      - A project where YOU are the Team Lead: your reporting manager reviews it, because nobody
+        approves their own EOD.
+      - A project with no Team Lead: the PM of that project reviews it directly.
+      - Non-project time: auto-approved if the total is at or under the configured non-project
+        auto-approve hours; above that it goes to your reporting manager.
+      - Daily Log (bench, or a PM/Admin/Super Admin with no active project allocation): one piece,
+        reviewed by your reporting manager.
+      - Leave, Holiday, and a weekend with nothing logged: approved automatically.
+
+      If you have no reporting manager: anything that would go to your reporting manager becomes an
+      "admin-group" piece, which an Admin can approve or reject (the Admin has no Approvals page in
+      the sidebar, so this is slow). Projects with a different Team Lead are unaffected. For a PM,
+      Admin or Super Admin the EOD form is only offered when they have a reporting manager (a
+      top-level Super Admin has none, so no EOD form). If you think your reporting manager is
+      missing or wrong, ask an Admin to check it.
+
+      A project with more than one piece in one entry means more than one approver, each deciding
+      separately; see "Partially Approved". Changing a lead or manager later does not move a
+      piece already submitted; a resubmission is routed again.
+
+  - knowledgeId: workflow.eod.pending-or-partial
+    type: WORKFLOW
+    module: approvals
+    workflowId: eod.pending-or-partial
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Why is my EOD still pending or Partially Approved
+    synonyms:
+      - why is my eod still pending
+      - why is my eod partially approved
+      - eod not approved yet
+      - my eod is stuck in submitted
+      - one project approved other pending
+      - how long does approval take
+    sources:
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/EscalationScheduler.java
+      - frontend/src/pages/employee/EodHistory.tsx
+    body: |
+      Open My EOD History: each project shows its own chip (Pending, Approved or Rejected), so you
+      can see exactly which piece is waiting and for whom.
+
+      Partially Approved means at least one project piece is approved and at least one is still
+      Pending. The remaining approver (another project's Team Lead, or your reporting manager) has
+      not acted yet. The entry becomes Approved when the last piece is approved.
+
+      Reasons a piece stays Pending:
+      - The reviewer has not opened it yet. Team Leads act on Team Lead > Approvals; reporting
+        managers on My Reporting Team > Pending Approvals.
+      - A clarification is open on that piece. The reviewer cannot approve or reject it until the
+        clarification is resolved; check your EOD Inbox and reply.
+      - The piece is an admin-group piece (you have no reporting manager), and Admins have no
+        Approvals page.
+
+      If a Team Lead leaves a piece pending longer than the escalation SLA, the project's PM can
+      also act on it (see escalation). Pieces for a reporting manager, a no-Team-Lead PM or an Admin
+      are not escalated. If the entry is Rejected instead, the reason is shown per project; fix and
+      resubmit.
+
+  - knowledgeId: workflow.eod.escalation
+    type: WORKFLOW
+    module: approvals
+    workflowId: eod.escalation
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: When a pending EOD piece is escalated to the PM
+    synonyms:
+      - escalation sla
+      - when is an eod escalated to the pm
+      - escalated approvals
+      - team lead did not approve eod
+      - escalation hours
+    sources:
+      - backend/src/main/java/com/nforceone/sync/approval2/EscalationScheduler.java
+      - backend/src/main/java/com/nforceone/sync/approval2/EodProjectApprovalRepository.java
+    body: |
+      A scheduler runs at the top of every hour. It escalates a Team Lead's pending piece to the
+      project's PM when the piece has been pending longer than the Escalation SLA (hours) set in
+      Business Rules, counted from when the entry was submitted (or resubmitted). Escalation is
+      off if that SLA is empty or zero. A piece is escalated once only.
+
+      Only Team Lead pieces escalate. Reporting-manager pieces, pieces already with the PM
+      (projects with no Team Lead) and admin-group pieces do not.
+
+      Escalation is skipped (and only recorded in the audit log) when the project has no PM, when
+      the PM is the same person as the Team Lead, or when the PM is the employee.
+
+      When it happens: the PM gets a notification "Approval escalated to you" and the Team Lead
+      gets "Approval escalated to NAME". The piece then shows up for the PM on Escalated Approvals
+      (/projects/approvals). The Team Lead keeps the piece too and can still approve or reject it;
+      whoever acts first decides it, and the other gets "already approved/rejected by NAME".
+      The PM never sees a piece before it is escalated, other than pieces of projects with no
+      Team Lead. Escalation does not change the entry status.
+
+  - knowledgeId: workflow.eod.pm-escalated-approvals
+    type: WORKFLOW
+    module: approvals
+    pageId: approvals
+    workflowId: eod.pm-escalated-approvals
+    version: 1
+    audience: [PM]
+    title: PM - Escalated Approvals page
+    synonyms:
+      - pm approvals
+      - escalated approvals page
+      - can a pm approve any eod
+      - why can't i approve this as pm
+      - project manager approve eod
+      - pm approval hidden
+    sources:
+      - frontend/src/pages/pm/ApprovalsPM.tsx
+      - frontend/src/lib/nav.ts
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+    body: |
+      PM sidebar > Projects > Escalated Approvals (/projects/approvals). The subtitle reads: pieces
+      awaiting your decision - Team Lead escalations and projects with no Team Lead. It shows:
+      - pieces a Team Lead did not decide within the Escalation SLA and that were escalated to you;
+      - pieces on projects of yours that have no Team Lead.
+
+      A PM does NOT see or decide every entry on their projects. A piece still with its Team Lead
+      cannot be decided by the PM: you get "Project Managers can approve or reject only the pieces
+      escalated to them". The item is hidden if you manage no project.
+
+      The page has Pending, Approved and Rejected tabs, filters for Team Lead and project, and the
+      same Review / Approve / Reject (comment required) flow. Clarification chats are read-only
+      for a PM: you can read a thread but cannot open, reply or resolve ("Project Managers have a
+      read-only view of clarifications"). You cannot decide your own EOD.
+
+      A PM who also leads a project (Team Lead section) or has direct reports (My Reporting Team)
+      decides those pieces on those pages, not on Escalated Approvals.
+
+  - knowledgeId: workflow.eod.admin-superadmin-approvals
+    type: WORKFLOW
+    module: approvals
+    workflowId: eod.admin-superadmin-approvals
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Admin and Super Admin - what they can and cannot do on EOD approvals
+    synonyms:
+      - can admin approve eod
+      - can super admin approve eod
+      - super admin approvals
+      - admin approvals page
+      - super admin see eod
+      - super admin approve reject
+      - does super admin get notifications
+    sources:
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationAccessPolicy.java
+      - frontend/src/lib/nav.ts
+    body: |
+      Admin: there is no Approvals item in the Admin sidebar. Admin can decide only "admin-group"
+      pieces (those with no reporting manager to route to) and only through the API, so in
+      practice an Admin does not approve EODs in the interface. An Admin who is also a project's
+      Team Lead or someone's reporting manager gets the Team Lead section and/or My Reporting Team
+      like anyone else and approves those pieces there. Admin cannot approve a piece held by a
+      Team Lead, reporting manager or PM, and cannot approve their own EOD.
+
+      Super Admin: read-only oversight in the interface. There is NO Approvals page and no approve
+      or reject button in the Super Admin sidebar; Super Admin cannot approve, reject, open,
+      reply to or resolve clarifications as a reviewer in the UI (read only; one code exception
+      is a pending admin-group piece). Super Admin can view EOD data organization-wide, for
+      example Executive Dashboard and the Reportee Views (EOD Reports, Utilization). Super Admin
+      receives none of the EOD submitted, approved, rejected or escalation notifications simply
+      for being Super Admin. If a Super Admin also leads a project or manages people, those
+      sections give the same Team Lead and reporting-manager approvals as for anyone.
+      The server API would technically accept a Super Admin decision on any piece, but the
+      product has no screen for it, so do not tell users to do it.
+
+      Neither can approve their own EOD. A Super Admin with no reporting manager has no EOD form.
+
+  - knowledgeId: action.approvals.reporting-manager
+    type: ACTION
+    module: approvals
+    actionId: approvals.reporting-manager
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Reporting manager - Pending Approvals, Team EOD Status and EOD Inbox
+    synonyms:
+      - my reporting team pending approvals
+      - team eod status
+      - reporting manager approve eod
+      - who approves a team lead's eod
+      - my reports approvals
+      - approve my direct report's daily log
+      - my reporting team section
+    sources:
+      - frontend/src/pages/my-reports/Approvals.tsx
+      - frontend/src/pages/my-reports/EodStatus.tsx
+      - frontend/src/pages/my-reports/EodInbox.tsx
+      - frontend/src/lib/nav.ts
+      - backend/src/main/java/com/nforceone/sync/myreports/MyReportsController.java
+    body: |
+      A reporting manager is a relationship: anyone (any role) who has people reporting to them
+      gets a "My Reporting Team" sidebar section. It is separate from the Team Lead section.
+
+      Pending Approvals (/my-reports/approvals): EOD pieces from your direct reports that are
+      routed to you as reporting manager. These are the Daily Logs of your reports, a Team Lead's
+      own EOD for a project they lead, and non-project hours above the auto-approve limit.
+      Pending, Approved and Rejected tabs; Review, Approve, or Reject with a required comment, and
+      Request Clarification, exactly like the Team Lead page. These pieces are not escalated.
+
+      Team EOD Status (/my-reports/eod-status): one day at a time, each direct report with a
+      status pill: Approved, Pending, Missing or On Leave, with a detail page per person. Also
+      Team Overview, Team Utilization, Reports and Blockers in the same section.
+
+      EOD Inbox (/my-reports/eod-inbox): clarification threads on entries where you are the
+      reporting manager recorded at first submission. This is separate from a Team Lead's Team
+      Inbox.
+
+      A reporting manager does not get a say on a project piece when another person leads the
+      project; that goes to that project's Team Lead.
+
+  - knowledgeId: action.approvals.clarification-review
+    type: ACTION
+    module: approvals
+    actionId: approvals.clarification-review
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Asking for clarification instead of approving or rejecting
+    synonyms:
+      - request clarification
+      - ask employee a question on eod
+      - clarification blocks approve
+      - team inbox
+      - who can reply to clarification
+      - can pm resolve clarification
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationAccessPolicy.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - frontend/src/lib/clarificationGate.ts
+    body: |
+      Team Lead or reporting manager: in the review modal press "Request Clarification" and send
+      your first message; that opens a round on that project piece. The employee is notified (EOD
+      Inbox) and replies. Your reply moves it to Acknowledged automatically; you can mark it
+      Resolved, which tells the employee it is back in review. Statuses: Needs Response,
+      Acknowledged, Resolved.
+
+      While a round is open on a piece, Approve and Reject on that piece are disabled and refused
+      by the server ("This entry has an open clarification and cannot be approved or rejected
+      until it is resolved"). It blocks only that piece, not other projects' pieces in the entry.
+
+      Who can do what: only the reviewer holding a pending piece (Team Lead, reporting manager, or
+      Admin on an admin-group piece) can open, reply and resolve. A Team Lead sees only threads on
+      the pieces they hold. The employee can reply on their own entry. PMs are read-only and can
+      read threads on their projects; so can the entry's reporting manager. Super Admin can read
+      threads org-wide but cannot open, reply or resolve in the UI. Nobody can review their own EOD.
+
+      Where: Team Lead uses Team Inbox (/team/eod-inbox) or the Approvals review modal; the
+      reporting manager uses My Reporting Team > EOD Inbox; the employee uses EOD Inbox
+      (/employee/eod-inbox).
+
+  - knowledgeId: workflow.eod.rejection-and-resubmit
+    type: WORKFLOW
+    module: approvals
+    workflowId: eod.rejection-and-resubmit
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Employee - after a rejection, fixing and resubmitting
+    synonyms:
+      - my eod was rejected what now
+      - how to resubmit rejected eod
+      - edit rejected eod
+      - can i edit a submitted eod
+      - entry in status submitted cannot be edited
+      - rejected eod reason
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodEntry.java
+      - frontend/src/pages/employee/SubmitEOD.tsx
+    body: |
+      You are told by notification: "NAME rejected your EOD entry for DATE - PROJECT. Reason: ...",
+      which names the reviewer and gives their reason. The same reason shows on the entry (My EOD
+      History and the Submit EOD page).
+
+      Only Draft and Rejected entries can be edited. A Submitted, Partially Approved or Approved
+      entry cannot: saving gives "Entry in status X cannot be edited". Open the rejected day on
+      Submit EOD (the notification links there), change what the reviewer asked for and
+      submit again. Saving makes it a Draft again until you resubmit; future dates are blocked.
+
+      On resubmit, the earlier pieces are kept as history and routing is done again. Projects that
+      were already approved carry forward as approved, so only the rejected (or pending) project
+      pieces need a new review; the entry can come back as Partially Approved. Reviewers are
+      notified of the new submission. One rejected project makes the entry Rejected even when other
+      projects were approved.
+
+      To discuss before changing, check EOD Inbox for a clarification from the reviewer.
+
+  - knowledgeId: workflow.eod.notifications
+    type: WORKFLOW
+    module: approvals
+    workflowId: eod.notifications
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD notifications - which ones exist and who receives each
+    synonyms:
+      - eod notifications
+      - who gets notified when i submit eod
+      - do i get a notification when approved
+      - does super admin get notified
+      - reminder notification
+      - notification when escalated
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/EscalationScheduler.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationService.java
+      - backend/src/main/java/com/nforceone/sync/notification/EodReminderScheduler.java
+    body: |
+      Seen on the bell (/notifications):
+      - New EOD submission: to each approver of a pending piece, one per person per submission
+        (the project's Team Lead, the reporting manager, or the PM of a project with no Team
+        Lead). A Daily Log notifies the reporting manager recorded at first submission. Nobody is
+        notified for auto-approved days, and an admin-group piece has no named approver to notify.
+      - Entry approved / Daily log approved: to the employee, per project piece, naming the
+        approver.
+      - Entry rejected / Daily log rejected: to the employee, naming the reviewer with the
+        reason.
+      - Approval escalated to you: to the PM; Approval escalated to NAME: to the Team Lead.
+      - Clarification requested: to the employee; reply: to the employee (from the reviewer) or to
+        the reviewers of that piece (from the employee); Clarification resolved: to the employee.
+      - Missing EOD reminder: to an employee who has not submitted after the shift cutoff
+        (automatic, checked every 15 minutes), or when a manager presses Remind in a missing-EOD
+        report.
+
+      The employee never gets an approval notification for someone else's entry. Super Admin
+      receives none of these merely for being Super Admin; they only receive those that apply to
+      their own EOD or to pieces they hold as Team Lead or reporting manager. Admin likewise.

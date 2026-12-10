@@ -3,79 +3,116 @@ knowledge:
     type: PAGE
     module: shared
     pageId: notifications
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: Notifications
     synonyms:
       - my notifications
       - alerts
       - bell icon
+      - where do i see notifications
+      - mark all as read
     sources:
       - backend/src/main/java/com/nforceone/sync/notification/NotificationController.java
       - backend/src/main/java/com/nforceone/sync/notification/NotificationService.java
+      - frontend/src/components/NotificationBell.tsx
     body: |
-      Notifications are reached from the bell icon in the top bar, available to every role. They
-      show events relevant to the signed-in user: an EOD being submitted, approved, rejected or
-      due soon (reminder), an EOD clarification being opened or replied to, and a blocker reply or
-      resolution. Every user sees only their own notifications. Unread ones can be marked read
-      individually or all at once.
+      Notifications are reached from the bell icon in the top bar, available to every role; the
+      full list is at /notifications. They show events relevant to the signed-in user: an EOD being
+      submitted (sent to the piece's approvers), approved or rejected (sent to the employee, with
+      the reviewer's name and the rejection reason), an EOD reminder, an EOD clarification being
+      opened or replied to, an escalation to a PM (the PM and the Team Lead are told), and a blocker
+      reply or resolution. Every user sees only their own notifications. Unread ones can be marked
+      read individually or all at once.
+      Super Admin does not receive notifications when someone submits, approves or rejects an EOD.
 
   - knowledgeId: page.profile
     type: PAGE
     module: shared
     pageId: profile
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: Profile
     synonyms:
       - my profile
       - my account
-      - profile photo
+      - edit profile
+      - update my phone number
+      - emergency contact
     sources:
+      - frontend/src/pages/Profile.tsx
       - backend/src/main/java/com/nforceone/sync/profile/ProfileController.java
     body: |
-      Profile, reached from the avatar menu in the top bar, shows and lets the signed-in user
-      edit their own personal details, and upload or remove a profile photo and a banner image.
-      A user can only view and edit their own profile through this page — there is no way to view
-      someone else's profile here (Admin's User Management is the place to look up another user).
+      My Profile (/profile) is reached from the avatar menu in the top bar. It shows your contact
+      summary (email, phone, location, employee ID, department, reporting manager) and sections for
+      Personal Information, Employment and Emergency Contact.
+      Click Edit Profile, change your details, then Save Changes (or cancel). You can edit Personal
+      Information (phone, date of birth, gender, personal email, address) and Emergency Contact.
+      The Employment section (employee code, department, designation, location, employment type,
+      joining date, manager) is HR managed and read-only here; an Admin changes those in User
+      Management.
+      You can only view and edit your own profile; there is no page to view someone else's. For the
+      profile photo and cover banner, see "How do I change my profile photo or banner".
 
   - knowledgeId: page.change-password
     type: PAGE
     module: shared
     pageId: change-password
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: Change Password
     synonyms:
       - reset my password
       - update my password
+      - change my password
+      - how do i change password
+      - password rules
+      - new password requirements
     sources:
       - backend/src/main/java/com/nforceone/sync/auth/AuthController.java
+      - frontend/src/pages/ChangePassword.tsx
+      - frontend/src/components/Shell.tsx
     body: |
-      Change Password lets the signed-in user set a new password for their own account. It is
-      reached from the avatar menu. This is for changing your own password while signed in; if
-      you're locked out and can't sign in at all, use the "Forgot password" link on the login
-      page instead, which emails a reset link.
+      To change your own password while signed in, open the avatar menu in the top bar and choose
+      Change Password (/change-password). Enter your current password, the new password and a
+      confirmation. This is available to every role.
+      The server requires the new password to be at least 8 characters and to contain an
+      uppercase letter, a lowercase letter, a digit and a symbol (all four). The page's own
+      strength meter may look more lenient, but a password missing one of the four is rejected.
+      After a successful change you stay signed in; an account lock is cleared and any outstanding
+      reset links stop working.
+      If you were given a temporary password (after a forgot-password request or an Admin reset),
+      Sync asks you to choose a new one right after you sign in, without asking for the current
+      password. If you cannot sign in at all, see "I forgot my password".
 
   - knowledgeId: page.preferences
     type: PAGE
     module: shared
     pageId: preferences
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: Preferences
     synonyms:
-      - dark mode
-      - theme
+      - preferences
+      - user preferences
       - appearance settings
-      - font size
+      - density
+      - accent colour
+      - theme colour
     sources:
+      - frontend/src/pages/Preferences.tsx
       - frontend/src/lib/theme.tsx
       - frontend/src/lib/accentColor.tsx
       - frontend/src/lib/density.tsx
       - frontend/src/lib/fontSize.tsx
     body: |
-      Preferences, reached from the avatar menu, controls appearance only: theme (dark, light or
-      auto), accent color, layout density and font size. These are saved per browser, not on the
-      server — they affect how the app looks for you on the device you set them on, not any
-      application data or workflow behavior.
+      Preferences (/preferences) opens from the avatar menu and controls how the app looks for you
+      only. It has two tabs.
+      - Appearance: Display mode (Light, Dark or Auto), Theme color (accent) and Density
+        (Compact, Comfortable or Spacious).
+      - Accessibility: Text size, plus switches for High contrast, Enhanced focus outline, Reduce
+        motion, Underline links and Color-blind friendly status cues, and a Reset accessibility
+        settings button.
+      These are saved in your browser on that device, not on the server, so they do not follow you
+      to another browser or computer and do not affect anyone else or any data. Steps for the
+      common cases are in "How do I switch to dark mode" and "How do I make the text bigger".

@@ -12,6 +12,9 @@ import jakarta.validation.constraints.Size;
 public record AssistantChatRequest(
         @NotBlank(message = "Message is required") @Size(max = 8000) String message,
         String conversationId,
-        String currentPageId
+        String currentPageId,
+        // Browser IANA time zone (e.g. "Asia/Kolkata"). Optional and untrusted: only used to pick
+        // "Good morning/afternoon/evening" for a standalone greeting; invalid values are ignored.
+        @Size(max = 64) String timeZone
 ) {
 }

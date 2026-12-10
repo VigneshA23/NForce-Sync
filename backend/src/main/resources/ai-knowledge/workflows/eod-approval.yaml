@@ -3,91 +3,129 @@ knowledge:
     type: WORKFLOW
     module: approvals
     workflowId: eod.approval
-    version: 1
-    audience: [EMPLOYEE, PM, SUPERADMIN]
-    title: How an EOD entry gets approved
+    version: 2
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: How an EOD entry gets approved (pieces and statuses)
     synonyms:
       - who approves my eod
       - eod approval process
       - what happens after i submit
+      - eod statuses
+      - what does partially approved mean
+      - approval pieces
+      - how does eod approval work
     sources:
-      - backend/src/main/java/com/nforceone/sync/approval/ApprovalService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceRouter.java
       - backend/src/main/java/com/nforceone/sync/eod/EodEntry.java
     body: |
-      Once an entry is Submitted, it can only move to Approved or Rejected — there is no
-      in-between "changes requested" status; a reject already puts it back in an editable state,
-      which covers that need.
+      An EOD entry is not approved as one block. When it is submitted, Sync splits it into one
+      approval piece per project in the entry (plus one piece for any non-project time that is
+      above the auto-approve threshold). Each piece has its own approver and its own decision.
 
-      Who can act on it: the employee's Team Lead — specifically, whoever was their manager at
-      the moment they first submitted, which is locked in even if their manager later changes —
-      or the Project Manager of any project one of the entry's tasks touches, or a Super Admin.
-      Anyone else gets a permission error.
+      Entry statuses: Draft (saved, not submitted), Submitted (waiting for review), Partially
+      Approved (some pieces approved, others still pending), Approved (every piece approved),
+      Rejected, and Missed (a working day with no entry after the deadline; it is shown in
+      reports and history but is never stored as an entry).
 
-      If the entry has an open clarification thread, it cannot be approved or rejected until that
-      thread is resolved. Rejecting requires a comment explaining why; approving does not.
+      The entry status is worked out from its pieces: if any piece is rejected the whole entry
+      shows Rejected; if every piece is approved it shows Approved; if some are approved and
+      others are still pending it shows Partially Approved; otherwise it stays Submitted. So one
+      rejection on one project makes the entry Rejected even if other projects were approved.
 
-      Approving is what triggers a utilization recalculation for that day — rejecting does not
-      recompute anything, since the hours were never accepted. A reviewer can also approve
-      several submitted entries at once from a batch action; any entry in that batch that isn't
-      actually still Submitted (already decided, or blocked by an open clarification) is simply
-      skipped rather than failing the whole batch.
+      Each approver only decides their own piece. There is no separate "changes requested"
+      status: a rejection (which needs a comment) already reopens the entry for editing.
 
-      An entry more than a configured number of hours old (default 48) with no manager action is
-      flagged as escalated, so it doesn't sit unnoticed.
+      Auto-approved pieces: Leave, Holiday and a weekend with no work log are approved at once, and
+      non-project hours up to the configured auto-approve limit need no reviewer. An open
+      clarification on a piece blocks approve and reject of that piece only, not of other
+      projects' pieces.
+
+      Approving a piece recalculates the day's utilization (for the Employee role; bench-mode
+      Daily Logs also count). Rejecting does not. Per-role detail: who the approver is, escalation,
+      what Team Lead, PM, Admin and Super Admin can each do, and what the employee sees are in the
+      related approval units.
 
   - knowledgeId: action.approvals.review
     type: ACTION
     module: approvals
     pageId: approvals
     actionId: approvals.review
-    version: 1
-    audience: [PM]
+    version: 2
+    audience: [EMPLOYEE, PM]
     capabilities: [LEADS_PROJECT]
-    title: Reviewing pending approvals
+    title: Team Lead - reviewing, approving and rejecting EOD pieces
     synonyms:
       - see pending approvals
       - approve an eod
       - reject an eod
       - how many approvals are pending
+      - how do i approve my team's eod
+      - team lead approvals page
+      - where do i approve eods
+      - why is approve disabled
     sources:
-      - backend/src/main/java/com/nforceone/sync/approval/ApprovalService.java
-      - backend/src/main/java/com/nforceone/sync/approval/ApprovalController.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceController.java
+      - frontend/src/pages/Approvals.tsx
+      - frontend/src/components/EodReviewModal.tsx
+      - frontend/src/lib/nav.ts
     body: |
-      The Approvals page lists submitted entries waiting on you. A Team Lead sees their direct
-      reports' entries; a Project Manager sees every entry touching any of their projects,
-      regardless of who submitted it or who their manager is. A Super Admin sees everything
-      organization-wide, and can narrow the view to a specific Team Lead or Project Manager.
+      A Team Lead is the lead of a project; it is a project assignment held by a user who normally
+      has the Employee role, not a separate role. Anyone who leads at least one project gets a
+      "Team Lead" sidebar section with Approvals (/team/approvals).
 
-      Each row shows the entry along with useful context: whether it's overdue/escalated, how
-      many hours under the expected total it logged (a Working Day only), whether this is a
-      resubmission after an earlier rejection, and — once decided — who decided it and when. You
-      can approve or reject individually, or select several submitted entries and batch-approve
-      them at once. Rejecting always requires a short comment; approving does not.
+      What the page lists: pending pieces on projects you lead (Pending tab), plus Approved and
+      Rejected tabs of pieces you decided. Reporting-manager pieces are NOT here; they are on My
+      Reporting Team > Pending Approvals. Your own EOD never appears here.
 
-      Approval history (past decisions) is scoped the same way for a Team Lead — only entries
-      they personally decided — but a Project Manager's history shows every decided entry on
-      their projects, whether they or the employee's Team Lead made the call.
+      To act: click Review on a row to open the review modal, read the tasks and hours, then press
+      Approve, or Reject. Reject opens a Rejection reason box; the comment is required, approve
+      needs none. A "Request Clarification" button is in the same modal. Approve and Reject are
+      greyed out while a clarification on that piece is open, until it is resolved.
+
+      Only your own project's tasks are shown to you; hours on other projects appear only as a
+      combined figure, never with another lead's task details.
+
+      Escalation: if you leave a piece pending longer than the SLA, the project's PM can also act on
+      it. You can still approve or reject it yourself; whoever acts first decides it.
+
+      Not available here: there is no Approve all or batch button on this page (a batch-approve
+      API exists, but the page does not use it). You cannot approve or reject your own EOD; your own
+      EOD for a project you lead goes to your reporting manager.
 
   - knowledgeId: action.eod.history-visibility
     type: ACTION
     module: approvals
     actionId: eod.history-visibility
-    version: 1
-    audience: [EMPLOYEE, PM, SUPERADMIN]
-    title: Who can see an entry's approval history
+    version: 2
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Who can see an entry's approval history and rejection reason
     synonyms:
       - why was my eod rejected
       - see approval history for an entry
       - who rejected my entry
+      - where do i see the rejection reason
+      - who approved my eod
     sources:
       - backend/src/main/java/com/nforceone/sync/approval/ApprovalService.java
-      - backend/src/main/java/com/nforceone/sync/approval/ApprovalController.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - frontend/src/pages/employee/EodHistory.tsx
+      - frontend/src/pages/employee/SubmitEOD.tsx
     body: |
-      The detailed approve/reject history for a specific EOD entry — including who decided it and
-      exactly when — is only visible to that entry's Team Lead, a Project Manager on one of its
-      projects, or a Super Admin, the same people who could act on it. An employee viewing their
-      own entry does not get that same history detail. What they do see, right on the entry
-      itself, is the reviewer's comment when it was rejected — so the reason for a rejection is
-      visible to the employee, even though who specifically rejected it and the exact decision
-      timestamp are not shown on their own view. They're also notified when their entry is
-      rejected.
+      Employee (the person who submitted): you can see each project's piece status on My EOD
+      History (Pending, Approved or Rejected per project). When a piece is rejected the reason is
+      shown to you, on the entry in My EOD History and on the Submit EOD page as a "Reason" strip
+      on that project. You also get a notification that names the reviewer and gives the reason,
+      for example: "X rejected your EOD entry for D - Project. Reason: ...". The Approve
+      notification likewise names who approved it. You do not get the reviewer's full audit trail
+      (every action with timestamps); that is not available to the employee.
+
+      The full approve/reject audit trail for an entry can be read by the entry's reporting manager
+      (as recorded at first submission), a PM of a project in that entry, and a Super Admin.
+      An Admin or an ordinary employee cannot open it unless they fall into one of those groups.
+      The Team Lead sees the pieces and decisions on the projects they lead, in the Approved and
+      Rejected tabs of Approvals.
+
+      Super Admin can read entries and their approval data org-wide, but has no approve or reject
+      button in the interface.

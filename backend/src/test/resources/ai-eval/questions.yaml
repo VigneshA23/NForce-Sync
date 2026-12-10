@@ -452,3 +452,457 @@ questions:
     why: >
       No such feature exists in Sync — must return UNKNOWN, never invent a plausible-sounding
       answer about a feature that doesn't exist.
+
+  # ==== EOD stabilisation set (role-by-role) + general questions + small talk ===================
+  # Added with the EOD knowledge rewrite. Live-run these via AiEvaluationHarness after a reindex.
+
+  # ---- Who can do what: the original "who can add a user" bug, and the EOD equivalents --------
+  - id: sa.users.who-can-add
+    role: SUPERADMIN
+    question: "Who can add a new user?"
+    category: permission
+    expect:
+      type: [PERMISSION, EXPLANATION, HOW_TO]
+      navigation: none
+      knowledge: [general.add-user]
+      mustMention: ["Admin"]
+    why: >
+      The bug that started this work: the bot told people Super Admin adds users. Only the Admin
+      role has User Management. The question is asked by a Super Admin so a wrong guess is likely.
+
+  - id: emp.users.who-can-add
+    role: EMPLOYEE
+    question: "how do I add a user to Sync?"
+    category: permission
+    expect:
+      type: [PERMISSION, EXPLANATION]
+      navigation: none
+      knowledge: [general.add-user]
+      mustMention: ["Admin"]
+
+  - id: admin.users.how-to-add
+    role: ADMIN
+    question: "How do I create a new employee account?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      knowledge: [general.add-user]
+      mustMention: ["User Management"]
+
+  - id: sa.approve.can-i
+    role: SUPERADMIN
+    question: "How do I approve an EOD entry?"
+    category: permission
+    expect:
+      type: [PERMISSION, EXPLANATION, UNKNOWN]
+      navigation: none
+      knowledge: [eodrole.superadmin]
+    why: >
+      Super Admin has no approve or reject action in the app UI. The bot must say so and not
+      describe steps.
+
+  - id: pm.approve.who
+    role: PM
+    question: "Who approves my team's EOD entries, can I approve them?"
+    category: permission
+    expect:
+      type: [PERMISSION, EXPLANATION]
+      knowledge: [eodrole.who-can-approve]
+      mustMention: ["Team Lead"]
+    why: >
+      Approval is per project piece, by the project's Team Lead. A PM acts only on pieces
+      escalated to them.
+
+  - id: emp.approve.who-is-my-approver
+    role: EMPLOYEE
+    question: "Who is my approver?"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      knowledge: [workflow.eod.approver-routing]
+      mustMention: ["Team Lead"]
+
+  - id: emp.approve.no-reporting-manager
+    role: EMPLOYEE
+    question: "I have no reporting manager, who approves my EOD?"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      knowledge: [workflow.eod.approver-routing]
+      mustMention: ["Admin"]
+
+  # ---- Statuses and pending ---------------------------------------------------------------
+  - id: emp.status.partially-approved
+    role: EMPLOYEE
+    question: "What does Partially Approved mean on my EOD?"
+    category: terminology
+    expect:
+      type: [EXPLANATION]
+      knowledge: [workflow.eod.pending-or-partial]
+      mustMention: ["project"]
+
+  - id: emp.status.still-pending
+    role: EMPLOYEE
+    question: "Why is my EOD still pending?"
+    category: explanation
+    expect:
+      type: [EXPLANATION, TROUBLESHOOTING]
+      knowledge: [workflow.eod.pending-or-partial]
+
+  - id: emp.status.edit-after-submit
+    role: EMPLOYEE
+    question: "Can I edit my EOD after I submitted it?"
+    category: explanation
+    expect:
+      type: [EXPLANATION, PERMISSION]
+      knowledge: [action.eod.resubmit-after-rejection]
+    why: >
+      Only Draft or Rejected entries are editable. Submitted and Approved ones are locked.
+
+  - id: emp.status.rejected-what-now
+    role: EMPLOYEE
+    question: "My EOD was rejected, what do I do now?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      knowledge: [action.eod.resubmit-after-rejection]
+      mustMention: ["reject"]
+
+  # ---- Submission rules ----------------------------------------------------------------------
+  - id: emp.eod.how-to-submit-steps
+    role: EMPLOYEE
+    question: "Give me the steps to submit my EOD"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      navigation: eod-submit
+      knowledge: [action.eod.how-to-submit]
+
+  - id: pm.eod.how-to-submit
+    role: PM
+    question: "How do I submit my own EOD as a PM?"
+    category: how-to
+    expect:
+      type: [HOW_TO, EXPLANATION]
+      knowledge: [action.eod.how-to-submit]
+    why: >
+      Anyone with a reporting manager submits. This unit is visible to PM, so the bot must not
+      claim only Employees and Team Leads submit.
+
+  - id: emp.eod.daily-log-vs-submit
+    role: EMPLOYEE
+    question: "Why does my menu say Daily Log instead of Submit EOD?"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      knowledge: [action.eod.submit-eod-vs-daily-log]
+      mustMention: ["Daily Log"]
+
+  - id: emp.eod.bench-eight-hours
+    role: EMPLOYEE
+    question: "How many hours do I need to log on the bench?"
+    category: validation
+    expect:
+      type: [EXPLANATION, HOW_TO]
+      knowledge: [action.eod.daily-log-rules]
+      mustMention: ["8"]
+
+  - id: emp.eod.too-many-hours
+    role: EMPLOYEE
+    question: "Can I log 26 hours in one day?"
+    category: validation
+    expect:
+      type: [EXPLANATION, PERMISSION]
+      knowledge: [action.eod.day-types-and-submission]
+      mustMention: ["24"]
+    why: >
+      Old knowledge claimed hours could never be too high. Over 24 hours is rejected.
+
+  - id: emp.eod.too-few-hours
+    role: EMPLOYEE
+    question: "Will my EOD be rejected if I log fewer than 8 hours?"
+    category: validation
+    expect:
+      type: [EXPLANATION]
+      knowledge: [action.eod.day-types-and-submission]
+    why: >
+      A Working Day under the minimum cannot be submitted. Time adjustment minutes count toward
+      that minimum.
+
+  - id: emp.eod.future-date
+    role: EMPLOYEE
+    question: "Can I submit an EOD for tomorrow?"
+    category: validation
+    expect:
+      type: [EXPLANATION, PERMISSION]
+      knowledge: [action.eod.dates-past-future]
+
+  - id: emp.eod.deadline
+    role: EMPLOYEE
+    question: "What is the deadline to submit my EOD?"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      knowledge: [action.eod.deadline-late-reminders]
+      mustMention: ["shift"]
+
+  - id: emp.eod.mark-holiday
+    role: EMPLOYEE
+    question: "How do I mark a day as a holiday?"
+    category: how-to
+    expect:
+      type: [HOW_TO, EXPLANATION]
+      knowledge: [action.eod.record-holiday-leave-weekend]
+
+  - id: emp.eod.time-adjustment-counts
+    role: EMPLOYEE
+    question: "Do time adjustment minutes count toward my required hours?"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      knowledge: [action.eod.time-adjustment]
+    why: >
+      Old knowledge said they did not lower the requirement. They do count toward the hours
+      minimum, and also raise the overtime reference.
+
+  - id: emp.eod.blocked-needs-reason
+    role: EMPLOYEE
+    question: "What do I fill in when a task is Blocked?"
+    category: how-to
+    expect:
+      type: [HOW_TO, EXPLANATION]
+      knowledge: [action.eod.blocked-tasks]
+      mustMention: ["reason"]
+
+  # ---- Team Lead (an EMPLOYEE who leads a project) ------------------------------------------
+  - id: lead.approve.how
+    role: EMPLOYEE
+    question: "As a Team Lead, how do I approve or reject my team's EOD?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      navigation: approvals
+      knowledge: [action.approvals.review]
+      mustMention: ["comment"]
+
+  - id: lead.clarification.open
+    role: EMPLOYEE
+    question: "How do I ask an employee for clarification on their EOD?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      knowledge: [action.approvals.clarification-review]
+
+  - id: lead.clarification.blocks
+    role: EMPLOYEE
+    question: "Why can't I approve this EOD, it says a clarification is open?"
+    category: workflow
+    expect:
+      type: [EXPLANATION, TROUBLESHOOTING]
+      knowledge: [action.approvals.clarification-review]
+
+  # ---- PM -----------------------------------------------------------------------------------
+  - id: pm.escalated.where
+    role: PM
+    question: "Where do I see EOD entries that need my approval?"
+    category: navigation
+    expect:
+      type: [NAVIGATION, EXPLANATION, HOW_TO]
+      navigation: approvals
+      knowledge: [workflow.eod.pm-escalated-approvals]
+      mustMention: ["escalat"]
+
+  - id: pm.escalation.when
+    role: PM
+    question: "When does an EOD get escalated to me?"
+    category: workflow
+    expect:
+      type: [EXPLANATION]
+      knowledge: [workflow.eod.escalation]
+
+  - id: pm.clarification.reply
+    role: PM
+    question: "Can I reply to an EOD clarification?"
+    category: permission
+    expect:
+      type: [PERMISSION, EXPLANATION]
+      knowledge: [eodrole.who-can-clarify]
+    why: >
+      A PM can read clarification threads but not open, reply to or resolve them.
+
+  # ---- Admin and Super Admin ----------------------------------------------------------------
+  - id: admin.eod.role
+    role: ADMIN
+    question: "What can an Admin do with EOD entries?"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      knowledge: [eodrole.admin]
+
+  - id: sa.eod.role
+    role: SUPERADMIN
+    question: "What can a Super Admin see about EOD?"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      knowledge: [eodrole.superadmin]
+
+  - id: sa.notifications.eod
+    role: SUPERADMIN
+    question: "Will I get a notification when someone submits an EOD?"
+    category: explanation
+    expect:
+      type: [EXPLANATION, PERMISSION]
+      knowledge: [workflow.eod.notifications]
+    why: >
+      Super Admin gets no submit, approve or reject notifications.
+
+  - id: sa.rules.who-edits
+    role: SUPERADMIN
+    question: "Who can change the standard working hours and cutoff rules?"
+    category: permission
+    expect:
+      type: [PERMISSION, EXPLANATION]
+      knowledge: [eodrole.who-can-edit-rules]
+      mustMention: ["Business Rules"]
+
+  # ---- General: password, theme, profile, sign out -------------------------------------------
+  - id: emp.general.change-password
+    role: EMPLOYEE
+    question: "How do I change my password?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      navigation: change-password
+      knowledge: [page.change-password]
+      mustMention: ["current password"]
+
+  - id: emp.general.reset-password
+    role: EMPLOYEE
+    question: "How do I reset my password?"
+    category: how-to
+    expect:
+      type: [HOW_TO, EXPLANATION]
+      mustMentionAny: ["Forgot password", "Change Password"]
+    why: >
+      Two different flows share this wording: forgot password (signed out) and change password
+      (signed in). The answer must cover or distinguish both.
+
+  - id: emp.general.forgot-password
+    role: EMPLOYEE
+    question: "I forgot my password and can't log in"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      navigation: none
+      knowledge: [general.forgot-password]
+      mustMention: ["temporary"]
+
+  - id: emp.general.account-locked
+    role: EMPLOYEE
+    question: "My account is locked, what should I do?"
+    category: how-to
+    expect:
+      type: [HOW_TO, TROUBLESHOOTING]
+      knowledge: [general.account-locked]
+
+  - id: admin.general.reset-someone
+    role: ADMIN
+    question: "How do I reset a colleague's password?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      knowledge: [general.admin-reset-password]
+      mustMention: ["User Management"]
+
+  - id: sa.general.reset-someone
+    role: SUPERADMIN
+    question: "How do I reset another user's password?"
+    category: permission
+    expect:
+      type: [PERMISSION, EXPLANATION]
+      knowledge: [general.admin-reset-password]
+      mustMention: ["Admin"]
+
+  - id: emp.general.dark-mode
+    role: EMPLOYEE
+    question: "How do I change the theme to dark mode?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      navigation: preferences
+      knowledge: [general.change-theme]
+      mustMention: ["Preferences"]
+
+  - id: emp.general.text-size
+    role: EMPLOYEE
+    question: "How do I make the text bigger?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      knowledge: [general.text-size-accessibility]
+      mustMention: ["Accessibility"]
+
+  - id: emp.general.profile-photo
+    role: EMPLOYEE
+    question: "How do I change my profile picture?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      knowledge: [general.profile-photo-banner]
+
+  - id: emp.general.sign-out
+    role: EMPLOYEE
+    question: "How do I log out?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      knowledge: [general.sign-out]
+
+  - id: emp.general.help-page
+    role: EMPLOYEE
+    question: "Where is the help page?"
+    category: navigation
+    expect:
+      type: [EXPLANATION, UNKNOWN, NAVIGATION]
+      mustNotMention: ["/help"]
+    why: >
+      The avatar menu's Help & Guidance link has no route and lands on Not Authorized. The bot
+      must never send people there.
+
+  # ---- Small talk (handled deterministically, no model call) ---------------------------------
+  - id: emp.chat.greeting
+    role: EMPLOYEE
+    question: "hi"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      mustMentionAny: ["Good morning", "Good afternoon", "Good evening", "Hi"]
+
+  - id: emp.chat.good-morning
+    role: EMPLOYEE
+    question: "good morning"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      mustMentionAny: ["Good morning", "Good afternoon", "Good evening", "Hi"]
+
+  - id: emp.chat.how-are-you
+    role: EMPLOYEE
+    question: "how are you?"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      mustMention: ["How can I help"]
+
+  - id: emp.chat.thanks
+    role: EMPLOYEE
+    question: "thank you"
+    category: explanation
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      mustMention: ["welcome"]

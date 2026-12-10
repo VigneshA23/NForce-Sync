@@ -2,7 +2,7 @@ knowledge:
   - knowledgeId: term.eod
     type: TERM
     module: eod
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: "EOD terminology"
     synonyms:
@@ -13,35 +13,41 @@ knowledge:
       - timesheet
       - my day
     body: |
-      "EOD" stands for End of Day. In Sync it means the daily record of what an employee worked
+      "EOD" stands for End of Day. In Sync it means the daily record of what a person worked
       on: tasks, hours, day type and work location. People also call this a "daily update",
       "daily status", "daily entry", or sometimes loosely a "timesheet" — they all mean the same
       EOD entry feature. "Submit my EOD" means the same as "send my daily update" or "log today's
       work". "My EOD history" means the same as "my past EODs" or "my previous entries".
+      Anyone with a reporting manager submits an EOD, including a PM, Admin or Super Admin who has
+      one. Bench employees, and PMs or Admins with no active project, fill the plain "Daily Log"
+      form instead, which is still an EOD. The daily or weekly Status Report is a different
+      feature and is not an EOD.
 
   - knowledgeId: term.manager-ambiguity
     type: TERM
     module: roles
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
-    title: "\"Manager\" is ambiguous — Team Lead vs Project Manager"
+    title: "\"Manager\" is ambiguous — Team Lead, Reporting Manager or PM"
     synonyms:
       - who is my manager
       - my manager
       - who approves my eod
     body: |
-      The word "manager" is ambiguous in Sync and must not be assumed. There are two distinct
-      people that both get called "manager" in everyday speech:
-      - Team Lead: the employee's direct reporting manager, set on their user record. A Team Lead
-        is an active employee assigned as lead on one or more projects. They approve their direct
-        reports' EODs and see a team dashboard.
-      - Project Manager (PM): owns one or more projects and can also approve EOD entries that
-        touch those projects, independently of who the employee's Team Lead is.
-      An employee's EOD can be approved by either their Team Lead or a Project Manager on one of
-      the projects the entry touches, or by a Super Admin. When a question uses the word
-      "manager" without more context, prefer explaining the Team Lead meaning (the direct
-      reporting manager) since that is the everyday sense of the word, but mention that a Project
-      Manager can also approve when the question is specifically about EOD approval.
+      The word "manager" is ambiguous in Sync and must not be assumed. Three different things get
+      called "manager":
+      - Team Lead: a person assigned as the lead of a project. It is a project assignment, not a
+        role. For EOD, the Team Lead of a project is the first approver of that project's piece
+        of an entry.
+      - Reporting Manager: a relationship set on the user record (who someone reports to). Anyone
+        with a reporting manager submits an EOD. The reporting manager reviews the pieces for
+        projects the person leads themself, and receives Daily Log entries.
+      - Project Manager (PM): a role that owns projects. A PM approves or rejects only pieces
+        escalated to them (or for projects with no Team Lead), and reads clarifications.
+      EOD approval is per project piece, so there is no single "manager who approves my EOD":
+      each project has its own Team Lead. A Super Admin has no approve action in the app. If a
+      question says "manager" without context, ask which meaning is intended, or explain all three
+      briefly.
 
   - knowledgeId: term.blocker
     type: TERM
@@ -98,7 +104,7 @@ knowledge:
   - knowledgeId: term.overtime
     type: TERM
     module: eod
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: "Overtime (OT) terminology"
     synonyms:
@@ -107,9 +113,12 @@ knowledge:
       - worked late
     body: |
       "Overtime" or "OT" refers to hours logged on an EOD entry beyond the expected hours for
-      that day. It is calculated automatically from the entry's logged hours and flagged for the
-      reviewer — it never blocks or reduces a submission. Logging more hours than expected is
-      never an error.
+      that day. The expected hours are 0 on a weekend, half on a half-leave day, and otherwise the
+      Standard Working Hours from Business Rules (default 8), plus any time-adjustment minutes on
+      that day. Only hours above that reference count as overtime; there is none on a no-work
+      weekend. It is calculated automatically and flagged for the reviewer. Logging more hours than
+      expected is not an error, but the total for one day cannot exceed 24 hours. Logging too few
+      hours on a Working Day is blocked: the total must reach the required hours.
 
   - knowledgeId: term.missing-eod
     type: TERM

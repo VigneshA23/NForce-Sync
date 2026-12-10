@@ -35,7 +35,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Orchestrates one chat turn end to end. Every failure path returns a controlled
@@ -51,15 +50,6 @@ import java.util.regex.Pattern;
 public class AiAssistantService {
 
     private static final Logger log = LoggerFactory.getLogger(AiAssistantService.class);
-
-    // A message that is ONLY a greeting (no real question attached) never matches a knowledge
-    // chunk, so it fell through to notEnoughKnowledge() before this existed — see the "hi good
-    // morning" bug report. Deliberately conservative: "hi, how do I submit my EOD" still goes
-    // through retrieval as a real question; only a standalone greeting short-circuits here.
-    private static final Pattern GREETING_PATTERN = Pattern.compile(
-            "^(?:hi|hello|hey|hiya|yo|greetings|good\\s*(?:morning|afternoon|evening|day))"
-                    + "(?:[,!.\\s]+(?:hi|hello|hey|there|again|good\\s*(?:morning|afternoon|evening|day)))*[!.\\s]*$",
-            Pattern.CASE_INSENSITIVE);
 
     private final AppUserRepository appUserRepository;
     private final AiProperties properties;
@@ -94,6 +84,15 @@ public class AiAssistantService {
     }
 
     public AssistantResponse chat(String actorEmail, String message, String conversationId, String currentPageId) {
+        return chat(actorEmail, message, conversationId, currentPageId, null);
+    }
+
+    /**
+     * @param timeZone the browser's IANA time zone id (untrusted, optional) — only used to pick
+     *                 "Good morning/afternoon/evening" for a standalone greeting.
+     */
+    public AssistantResponse chat(String actorEmail, String message, String conversationId, String currentPageId,
+            String timeZone) {
         // Disabled or unconfigured: no DB work at all (I18 — a disabled assistant must not cost
         // a query on every turn, mirroring /health's fast path).
         if (!properties.isUsable()) {
@@ -137,6 +136,19 @@ public class AiAssistantService {
                 currentPage.map(PageReference::module).orElse(null));
 
         AiConversation conversation = conversationService.resolve(conversationId, user.getId());
+
+        // Standalone small talk (greeting / "how are you" / thanks) is answered here with no
+        // retrieval and no model call. It still goes through the rate limiter, the conversation
+        // and the interaction log above/below, so the transcript and usage stats stay complete.
+        Optional<SmallTalk.Kind> smallTalk = SmallTalk.classify(trimmed);
+        if (smallTalk.isPresent()) {
+            AssistantResponse reply = smallTalkResponse(smallTalk.get(), user.getFullName(), timeZone);
+            Long messageId = conversationService.recordTurn(conversation, trimmed, reply.answer(), reply.type().name());
+            logTurn(context, conversation.getId().toString(), messageId, reply, List.of(), 0, null,
+                    List.of(), null, null, null, null, null, 0, true, null, trimmed.length());
+            return reply.withConversationId(conversation.getId().toString()).withMessageId(messageId);
+        }
+
         Instant deadline = Instant.now().plusSeconds(properties.getLimits().getTurnDeadlineSeconds());
 
         // Fetched before retrieval (not just for the prompt) so a short follow-up question can
@@ -151,14 +163,6 @@ public class AiAssistantService {
         String retrievalText = trimmed;
         if (properties.getRetrieval().isFollowUpContext() && trimmed.length() < 80 && !history.isEmpty()) {
             retrievalText = history.get(history.size() - 1).userMessage() + " " + trimmed;
-        }
-
-        if (GREETING_PATTERN.matcher(trimmed).matches()) {
-            AssistantResponse greeting = greetingResponse(user.getFullName());
-            Long messageId = conversationService.recordTurn(conversation, trimmed, greeting.answer(), greeting.type().name());
-            logTurn(context, conversation.getId().toString(), messageId, greeting, List.of(), 0, null,
-                    List.of(), null, null, null, null, null, 0, true, null, trimmed.length());
-            return greeting.withConversationId(conversation.getId().toString()).withMessageId(messageId);
         }
 
         List<RetrievalResult> knowledge;
@@ -216,13 +220,10 @@ public class AiAssistantService {
         return response.withConversationId(conversation.getId().toString()).withMessageId(messageId);
     }
 
-    /** Same warm reply for every role — a greeting isn't a Sync question, so nothing role-specific applies. */
-    private static AssistantResponse greetingResponse(String fullName) {
-        String firstName = fullName == null || fullName.isBlank() ? null : fullName.trim().split("\\s+")[0];
-        String greeting = firstName == null || firstName.isBlank()
-                ? "Hi! How can I help you today?"
-                : "Hi " + firstName + "! How can I help you today?";
-        return new AssistantResponse(AssistantResponseType.EXPLANATION, greeting,
+    /** Same warm reply for every role — small talk isn't a Sync question, so nothing role-specific applies. */
+    private static AssistantResponse smallTalkResponse(SmallTalk.Kind kind, String fullName, String timeZone) {
+        String text = SmallTalk.reply(kind, fullName, timeZone, Instant.now());
+        return new AssistantResponse(AssistantResponseType.EXPLANATION, text,
                 List.of(), null, List.of(), ConfidenceLevel.HIGH, null, null);
     }
 

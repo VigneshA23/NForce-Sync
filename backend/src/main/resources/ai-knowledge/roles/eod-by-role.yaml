@@ -1,0 +1,279 @@
+knowledge:
+  - knowledgeId: eodrole.employee
+    type: ROLE
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD for an Employee - what I do and what I cannot do
+    synonyms:
+      - what is my responsibility as an employee
+      - what can i do with eod as an employee
+      - employee eod responsibilities
+      - what do i do with my eod
+    sources:
+      - frontend/src/lib/nav.ts
+      - backend/src/main/java/com/nforceone/sync/auth/AuthController.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodService.java
+    body: |
+      As an Employee with a reporting manager, your EOD responsibility is to log each working day
+      and respond to review. You can:
+      - Submit EOD (/eod/submit): choose the date and day type, add tasks per project with hours,
+        save as Draft, then Submit. Past dates are allowed; future dates are blocked.
+      - Edit an entry while it is Draft or Rejected. After you submit, or once it is Approved, it
+        is locked ("Entry in status X cannot be edited").
+      - Fix and resubmit a Rejected entry. Pieces already approved carry forward; only the rejected
+        project pieces are reviewed again.
+      - Open My EOD History (filter by Submitted, Approved, Rejected, Draft or Missing).
+      - Use EOD Inbox to answer clarification questions from your reviewer, and My Blockers for
+        blockers.
+      You cannot approve or reject anyone, and you cannot approve your own entry. Each project in
+      your entry is reviewed separately by that project's Team Lead; your entry's overall status
+      can be Partially Approved while some projects are approved and others are pending. If you
+      have no reporting manager you do not get an EOD form; ask your Admin. If you are on the
+      bench, the form is called Daily Log.
+
+  - knowledgeId: eodrole.team-lead
+    type: ROLE
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD for an Employee who is also a Team Lead
+    synonyms:
+      - what can a team lead do with eod
+      - team lead eod responsibilities
+      - i am a team lead what do i do with eod
+      - how do i approve my team's eod
+      - team lead approvals
+    sources:
+      - frontend/src/lib/nav.ts
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationAccessPolicy.java
+    body: |
+      A Team Lead (someone assigned as lead of a project) does two jobs.
+      1. Their own EOD: submit it exactly like an Employee, under "My Work" (Submit EOD, My EOD
+         History, EOD Inbox, My Blockers). A project they lead is reviewed by their own reporting
+         manager, never by themself.
+      2. Reviewing: under the "Team Lead" section, the Approvals page (/team/approvals) lists the
+         pending pieces for the projects they lead. Each project in an entry is a separate piece, so
+         a Team Lead approves or rejects only the piece for their project. Reject requires a
+         comment; approve does not. After a decision the employee is notified.
+      Team Inbox (/team/eod-inbox) is where a Team Lead opens, replies to and resolves
+      clarifications on a pending piece they review. An open clarification blocks approve or reject
+      of that piece only, not of other projects' pieces. A Team Lead also gets Team Dashboard,
+      Team Utilization, Team Blockers and Team Reports (EOD by employee, Missing EOD with a Remind
+      action).
+      If a Team Lead does not act in time, the piece can be escalated to the project's PM after the
+      escalation window set in Business Rules.
+
+  - knowledgeId: eodrole.pm
+    type: ROLE
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD for a PM (Project Manager)
+    synonyms:
+      - what can a pm do with eod
+      - pm eod responsibilities
+      - can a pm approve eod
+      - escalated approvals
+      - pm approvals
+    sources:
+      - frontend/src/lib/nav.ts
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/EscalationScheduler.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationAccessPolicy.java
+    body: |
+      A PM does not review every EOD on their projects. The first reviewer of each project piece is
+      that project's Team Lead. A PM acts only on:
+      - Pieces escalated to them (Escalated Approvals, /projects/approvals). The hourly escalation
+        job moves a stale Team Lead piece to the project's PM after the escalation window in
+        Business Rules, and notifies both the PM and the lead.
+      - Pieces of a project that has no Team Lead.
+      For any other piece the app says "Project Managers can approve or reject only the pieces
+      escalated to them". Reject needs a comment.
+      Clarifications: a PM can read threads on their projects but cannot open, reply as reviewer or
+      resolve them; that belongs to the Team Lead or reporting manager.
+      A PM also uses the project EOD Inbox, Project Dashboard, Blockers, Projects Utilization and
+      Reports (EOD by employee, Missing EOD).
+      Own EOD: a PM submits one only if they have a reporting manager. With no active project
+      allocation the form is called Daily Log. A PM with no manager has no EOD form.
+
+  - knowledgeId: eodrole.admin
+    type: ROLE
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD for an Admin
+    synonyms:
+      - what can an admin do with eod
+      - admin eod responsibilities
+      - can admin approve eod
+      - admin group approval
+    sources:
+      - frontend/src/lib/nav.ts
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceRouter.java
+    body: |
+      An Admin's EOD role is mostly configuration, not review. An Admin can:
+      - Submit their own EOD (Submit EOD, or Daily Log if they have no active project allocation),
+        but only if they have a reporting manager. An Admin with no manager has no EOD form.
+      - Maintain the rules that govern EOD in Business Rules: standard working hours, shifts,
+        holidays, EOD cut-off, weekend rule, time-adjustment monthly budget, escalation window and
+        auto-approve limit for non-project hours.
+      - Manage users (including each user's reporting manager, which decides who reviews their EOD)
+        and read the Audit Log.
+      An Admin has no Approvals page in the sidebar. When an employee has no reporting manager,
+      their pieces become "admin-group" pieces that any Admin can approve or reject, and that an
+      Admin can open clarifications on; this is available through the API only, not a sidebar page
+      unless the Admin also leads or manages a project. An Admin cannot do Super Admin things
+      (Executive Dashboard, Reportee Views, AI & Automation).
+
+  - knowledgeId: eodrole.superadmin
+    type: ROLE
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: EOD for a Super Admin
+    synonyms:
+      - what can a super admin do with eod
+      - super admin eod responsibilities
+      - how does super admin approve an eod
+      - super admin cannot approve
+    sources:
+      - frontend/src/lib/nav.ts
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationAccessPolicy.java
+      - backend/src/main/java/com/nforceone/sync/auth/AuthController.java
+    body: |
+      A Super Admin's EOD role is read-only oversight plus configuration.
+      Can: see org-wide EOD activity and history through Reportee Views (EOD Reports) and the
+      Executive Dashboard; read clarification threads org-wide; edit Business Rules (EOD rules such
+      as working hours, cut-off and weekend rule) and Organization Masters; use AI & Automation.
+      Cannot: approve or reject in the UI. The Super Admin sidebar has no Approvals item and no
+      approve or reject button; if asked how to approve as Super Admin, say it is not available in
+      the app. Also cannot add or edit users (Admin only), and does not get notifications for EOD
+      submit, approve or reject. The role alone does not let you open or resolve clarifications.
+      Own EOD: a Super Admin submits one only if they have a reporting manager (then Submit EOD
+      appears in a "My EOD" section). A top-level Super Admin with no manager has no EOD form.
+      If the Super Admin also leads a project they also get the Team Lead section for that project.
+
+  - knowledgeId: eodrole.who-can-approve
+    type: ROLE
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Who can approve or reject an EOD
+    synonyms:
+      - who approves my eod
+      - who can approve eod
+      - who can reject eod
+      - who reviews my eod
+      - who is my approver
+      - can i approve my own eod
+    sources:
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceRouter.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+      - backend/src/main/java/com/nforceone/sync/approval2/EscalationScheduler.java
+      - frontend/src/lib/nav.ts
+    body: |
+      Approval is per project piece: each project in an EOD entry is reviewed on its own.
+      - Normally the approver of a piece is that project's Team Lead (Approvals, /team/approvals).
+      - If the Team Lead is the employee who submitted, it goes to that employee's reporting
+        manager (My Reporting Team > Pending Approvals).
+      - If there is no reporting manager, it becomes an admin-group piece that any Admin can act on
+        (API only, no Admin sidebar page).
+      - If a project has no Team Lead, the PM approves it.
+      - A stale Team Lead piece is escalated to the project's PM after the escalation window in
+        Business Rules; the PM then acts from Escalated Approvals.
+      - Non-project hours up to the auto-approve limit approve automatically; Full Leave and
+        no-work weekends auto-approve too.
+      Nobody can approve their own piece ("An employee cannot approve or reject their own EOD
+      piece"). Reject needs a comment. A PM cannot approve pieces that were not escalated to them.
+      Super Admin has no approve or reject action in the UI. The entry status follows its pieces:
+      all approved is Approved, any rejected is Rejected, mixed approved and pending is Partially
+      Approved.
+
+  - knowledgeId: eodrole.who-can-clarify
+    type: ROLE
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Who can open or answer an EOD clarification
+    synonyms:
+      - who can open a clarification
+      - who can ask for clarification
+      - can pm open clarification
+      - can super admin open clarification
+      - who can resolve a clarification
+    sources:
+      - backend/src/main/java/com/nforceone/sync/eod/EodClarificationAccessPolicy.java
+      - backend/src/main/java/com/nforceone/sync/approval2/ApprovalPieceService.java
+    body: |
+      Opening, replying as reviewer and resolving a clarification is limited to the reviewer of a
+      still-pending piece: the project's Team Lead, the employee's reporting manager (when they
+      hold the piece), or an Admin on an admin-group piece. Nobody can do it on their own EOD.
+      The employee who owns the entry can always reply (from EOD Inbox) as the employee side.
+      PMs and Super Admin are read-only: a PM can read threads on their projects, and Super Admin
+      can read threads org-wide, but neither role by itself can open, reply as reviewer or resolve.
+      A clarification blocks approve or reject of that one piece only; other projects' pieces in
+      the same entry can still be decided. A reviewer's reply marks the thread Acknowledged, and
+      Resolved closes the round.
+
+  - knowledgeId: eodrole.who-can-see-missing-eod
+    type: ROLE
+    module: eod
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Who can see Missing EOD and send reminders
+    synonyms:
+      - who can see missing eod
+      - missing eod report
+      - who sees who has not submitted eod
+      - who can remind about missing eod
+    sources:
+      - backend/src/main/java/com/nforceone/sync/reports/ReportsController.java
+      - backend/src/main/java/com/nforceone/sync/reports/TeamReportsController.java
+      - frontend/src/lib/nav.ts
+    body: |
+      A Missing EOD is a past working day with no entry; it is generated on the fly, never stored.
+      - Employee: sees their own missing days in My EOD History (Missing filter); no report on
+        others.
+      - Team Lead: Reports (/team/reports) has a Missing EOD report for their team, with Remind.
+      - PM: Reports (/projects/reports) has Missing EOD for people allocated to their projects, with
+        Remind.
+      - Admin: has no Missing EOD page in the sidebar; Admin only sets the rules that define it.
+      - Super Admin: reads org-wide data through Reportee Views (EOD Reports); no reminders from a
+        dedicated page.
+      A day counts as missing only after the deadline (shift end plus the EOD cut-off hours from
+      Business Rules, in the business time zone), looking back about 180 days. Employees with a
+      reporting manager also get automatic reminders every 15 minutes.
+
+  - knowledgeId: eodrole.who-can-edit-rules
+    type: ROLE
+    module: roles
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Who can edit Business Rules, Masters, users and the Audit Log
+    synonyms:
+      - who can edit business rules
+      - who can change standard working hours
+      - who can change eod cutoff
+      - who can see the audit log
+      - who can add users
+      - who can edit organization masters
+    sources:
+      - backend/src/main/java/com/nforceone/sync/businessrules/BusinessRuleController.java
+      - backend/src/main/java/com/nforceone/sync/admin/UserController.java
+      - frontend/src/lib/nav.ts
+    body: |
+      - Business Rules (working hours, shifts, holidays, EOD cut-off, weekend rule, time-adjustment
+        budget, escalation window, lockout settings): Admin and Super Admin can edit. Employees,
+        Team Leads and PMs cannot.
+      - Organization Masters (departments, designations, locations, project types): Admin and Super
+        Admin.
+      - User Management (add, edit, deactivate users, reset passwords): Admin only. Super Admin
+        cannot.
+      - Audit Log and Roles & Access: Admin only (in the sidebar).
+      - AI & Automation: Super Admin only.
+      - Executive Dashboard and Reportee Views: Super Admin only.
+      See "How do I add a user" for the steps.

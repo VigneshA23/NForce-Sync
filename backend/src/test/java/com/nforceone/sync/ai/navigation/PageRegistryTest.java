@@ -22,7 +22,7 @@ class PageRegistryTest {
 
     @Test
     void loadsAllExpectedPages() {
-        assertEquals(23, registry.size());
+        assertEquals(24, registry.size());
         assertTrue(registry.exists("dashboard"));
         assertTrue(registry.exists("eod-submit"));
         assertFalse(registry.exists("no-such-page"));
