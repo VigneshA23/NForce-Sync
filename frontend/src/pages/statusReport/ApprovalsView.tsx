@@ -87,6 +87,8 @@ export function ApprovalsView({ title, subtitle, type = 'daily', headerExtra }: 
   const openRow = selected === null ? undefined : rows.find(r => r.id === selected);
   const open = (id: number) => setParams(weekly ? { report: String(id), type: 'weekly' } : { report: String(id) });
   const capped = rows.length >= REVIEW_QUEUE_LIMIT;
+  const filtered = q !== '' || text.trim() !== '' || projects.size > 0 || states.size > 0 || range !== null;
+  const clearAll = () => { setText(''); setQ(''); setProjects(new Set()); setStates(new Set()); setRange(null); };
   const toggle = (set: Set<string>, setSet: (s: Set<string>) => void) => (v: string) => {
     const next = new Set(set);
     if (next.has(v)) next.delete(v); else next.add(v);
@@ -155,11 +157,16 @@ export function ApprovalsView({ title, subtitle, type = 'daily', headerExtra }: 
             </button>
           )}
         </div>
+        {filtered && (
+          <button type="button" onClick={clearAll} className="nf-btn nf-btn--neutral" style={btnNeutral}>
+            <X size={13} aria-hidden="true" /> Clear filters
+          </button>
+        )}
       </div>
 
       <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', alignItems: 'flex-start' }}>
         <div style={{ flex: '1 1 380px', minWidth: 0 }}>
-          <Body queue={queue} visible={visible} tab={tab} selected={selected} onOpen={open} weekly={weekly} filtered={q !== '' || projects.size > 0 || states.size > 0 || range !== null} />
+          <Body queue={queue} visible={visible} tab={tab} selected={selected} onOpen={open} weekly={weekly} filtered={filtered} onClear={clearAll} />
         </div>
         <div style={{ flex: '2 1 520px', minWidth: 0 }}>
           {selected === null
@@ -171,8 +178,8 @@ export function ApprovalsView({ title, subtitle, type = 'daily', headerExtra }: 
   );
 }
 
-function Body({ queue, visible, tab, selected, onOpen, filtered, weekly }: {
-  queue: ReturnType<typeof useReviewQueue>; visible: ReviewRowDto[]; tab: Tab; selected: number | null; onOpen: (id: number) => void; filtered: boolean; weekly: boolean;
+function Body({ queue, visible, tab, selected, onOpen, filtered, weekly, onClear }: {
+  queue: ReturnType<typeof useReviewQueue>; visible: ReviewRowDto[]; tab: Tab; selected: number | null; onOpen: (id: number) => void; filtered: boolean; weekly: boolean; onClear: () => void;
 }) {
   if (queue.isLoading) {
     return (
@@ -191,7 +198,14 @@ function Body({ queue, visible, tab, selected, onOpen, filtered, weekly }: {
     );
   }
   if (visible.length === 0) {
-    if (filtered) return <EmptyState title="No reports match" hint="Try different filters or words." />;
+    if (filtered) {
+      return (
+        <EmptyState
+          title="No reports match" hint="Clear the filters to view all reports."
+          action={<button type="button" className="nf-btn nf-btn--neutral" style={btnNeutral} onClick={onClear}><X size={13} aria-hidden="true" /> Clear filters</button>}
+        />
+      );
+    }
     if (tab === 'pending') return <EmptyState title="You're all caught up" hint={`No ${weekly ? 'weekly' : 'daily'} reports are waiting for your approval.`} />;
     if (tab === 'escalated') return <EmptyState title="No escalated reports" hint="Reports the Team Lead did not decide in time will appear here." />;
     if (tab === 'approved') return <EmptyState title="Nothing approved yet" hint="Reports you approve will appear here." />;
