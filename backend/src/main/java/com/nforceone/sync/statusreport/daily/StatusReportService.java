@@ -102,7 +102,11 @@ public class StatusReportService {
             Set<LocalDate> excused = from.isAfter(today) ? Set.of() : store.excusedDates(pid, from, today);
             Map<LocalDate, DailyReportCalendar.Filed> filed = from.isAfter(today) ? Map.of() : store.liveStates(pid, from, today);
             DailyReportCalendar.Strip strip = DailyReportCalendar.build(today, from, hol, excused, filed, user.getId());
-            strips.add(new ProjectStrip(pid, project.getName(), true, from, strip.days(), strip.missing(), strip.nextRequired()));
+            // SYNC-785: the strip colours only the last 28 days up to today, so a holiday outside it (a future one, an older one) would
+            // show as a plain day. Every Sync holiday of the months the calendar can show goes along so the page can colour them all.
+            LocalDate calendarFrom = (from.isAfter(today) ? today : from).withDayOfMonth(1);   // the calendar's Previous walks back to this month
+            List<LocalDate> calendarHolidays = holidayDates(calendarFrom, today.withDayOfMonth(today.lengthOfMonth())).stream().sorted().toList();
+            strips.add(new ProjectStrip(pid, project.getName(), true, from, strip.days(), strip.missing(), strip.nextRequired(), calendarHolidays));
         }
         boolean workingDay = DailyReportCalendar.isWorkingDay(today, holidayDates(today, today));
         return new Board(today, workingDay, strips, store.counts(user.getId(), projectId));

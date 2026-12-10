@@ -14,7 +14,9 @@ public record AllocationDto(
         String projectName,
         LocalDate effectiveFrom,
         LocalDate effectiveTo,
-        Integer allocationPct
+        Integer allocationPct,
+        /** The employee's date of joining (null when not on file), so the form can refuse a start before it without a round trip. */
+        LocalDate employeeJoiningDate
 ) {
     public static AllocationDto from(Allocation a) {
         return new AllocationDto(
@@ -27,6 +29,7 @@ public record AllocationDto(
                 a.getProject().getName(),
                 a.getEffectiveFrom(),
                 a.getEffectiveTo(),
-                a.getAllocationPct());
+                a.getAllocationPct(),
+                a.getEmployee().getJoiningDate());
     }
 }

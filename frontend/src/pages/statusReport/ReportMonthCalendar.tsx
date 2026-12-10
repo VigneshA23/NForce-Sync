@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import type { DayDto, ProjectStripDto } from '../../api/statusReport';
+import type { DayDto, DayStatus, ProjectStripDto } from '../../api/statusReport';
 import { displayDate } from '../../lib/date';
 import { DAY_COLORS, DAY_LABEL, PREVIOUS_POC_TEXT, newReportPath, reportPath } from './statusReportUi';
 
@@ -74,15 +74,33 @@ function NavButton({ disabled, onClick, label, children }: { disabled: boolean; 
 interface CellProps {
   date: string;
   day: DayDto | undefined;
+  status: DayStatus | null;
   isToday: boolean;
   projectId: number;
   canFile: boolean;
 }
 
-function MonthCell({ date, day, isToday, projectId, canFile }: CellProps) {
+/** Saturday or Sunday, from the date alone (no timezone shift). */
+function isWeekendDate(iso: string): boolean {
+  const dow = new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)))).getUTCDay();
+  return dow === 0 || dow === 6;
+}
+
+/**
+ * The status a cell is drawn with. The board only carries the last 28 days up to today, so for any other day (older, or still to
+ * come) a Sync holiday or a weekend is shown from the date itself; a day the board does describe keeps the board's word.
+ */
+function cellStatus(date: string, day: DayDto | undefined, holidays: ReadonlySet<string>): DayStatus | null {
+  if (day) return day.status;
+  if (holidays.has(date)) return 'holiday';
+  if (isWeekendDate(date)) return 'weekend';
+  return null;
+}
+
+function MonthCell({ date, day, status, isToday, projectId, canFile }: CellProps) {
   const dayNum = String(Number(date.slice(8, 10)));
-  const colors = day ? DAY_COLORS[day.status] : null;
-  const label = day ? (day.status === 'previous_poc' ? (day.note || PREVIOUS_POC_TEXT) : DAY_LABEL[day.status]) : 'no status shown';
+  const colors = status ? DAY_COLORS[status] : null;
+  const label = day ? (day.status === 'previous_poc' ? (day.note || PREVIOUS_POC_TEXT) : DAY_LABEL[day.status]) : status ? DAY_LABEL[status] : 'no status shown';
   const name = `${displayDate(date)}: ${label}`;
   const style: React.CSSProperties = {
     width: 'var(--nf-cal-cell)', height: 'var(--nf-cal-cell)', borderRadius: 7, boxSizing: 'border-box', textDecoration: 'none',
@@ -111,6 +129,7 @@ function MonthCell({ date, day, isToday, projectId, canFile }: CellProps) {
 /** One project's calendar. `today` is the server's business day (yyyy-MM-dd). The component keeps the month being looked at. */
 export function ReportMonthCalendar({ strip, today }: { strip: ProjectStripDto; today: string }) {
   const byDate = new Map(strip.days.map(d => [d.date, d] as const));
+  const holidays = new Set(strip.holidays ?? []);
   const dataFrom = strip.days.length > 0 ? strip.days[0].date : null;     // the board's window starts here (28 days, or reporting start)
   const maxMonth = monthOf(today);
   // Previous walks back to the month reporting started in (never before the first day the board has data for)
@@ -152,7 +171,7 @@ export function ReportMonthCalendar({ strip, today }: { strip: ProjectStripDto; 
         {Array.from({ length: leadingEmpties(month) }).map((_v, i) => <li key={`pad-${i}`} aria-hidden="true" data-pad="" />)}
         {cells.map(date => (
           <li key={date}>
-            <MonthCell date={date} day={byDate.get(date)} isToday={date === today} projectId={strip.projectId} canFile={strip.canFile} />
+            <MonthCell date={date} day={byDate.get(date)} status={cellStatus(date, byDate.get(date), holidays)} isToday={date === today} projectId={strip.projectId} canFile={strip.canFile} />
           </li>
         ))}
       </ul>

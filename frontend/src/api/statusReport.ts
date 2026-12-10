@@ -50,6 +50,8 @@ export interface ProjectStripDto {
   days: DayDto[];
   missing: MissingDayDto[];
   nextRequired: string | null;
+  /** Every Sync holiday (yyyy-MM-dd) from the month reporting started in to the end of the current month, for days `days` does not cover. Optional: an older server omits it. */
+  holidays?: string[];
 }
 
 export interface BoardDto {

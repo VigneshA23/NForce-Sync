@@ -188,10 +188,9 @@ public class AllocationService {
         }
 
         requireNotBeforeProjectStart(project, req.effectiveFrom());
-        // Only when the start date is being changed: a row already on file keeps its date, so unrelated edits (share, end date) are not blocked.
-        if (!req.effectiveFrom().equals(allocation.getEffectiveFrom())) {
-            requireNotBeforeJoiningDate(employee, req.effectiveFrom());
-        }
+        // Every edit, not only a start-date change (SYNC-756 QA): a row that predates the rule must not be saveable
+        // through an unrelated edit (share, end date, project) while its start is still before the joining date.
+        requireNotBeforeJoiningDate(employee, req.effectiveFrom());
         lockEmployeeAllocations(employee.getId());
         // Excludes itself, so re-sending a row's own dates is not a conflict with itself.
         requireNoOverlap(employee, project, req.effectiveFrom(), req.effectiveTo(), allocation.getId());

@@ -12,7 +12,8 @@ public final class DailyReportDtos {
 
     /** One project's calendar strip and the days that still block the next report. */
     public record ProjectStrip(long projectId, String projectName, boolean canFile, LocalDate reportingFrom,
-                               List<DailyReportCalendar.Day> days, List<DailyReportCalendar.MissingDay> missing, LocalDate nextRequired) {}
+                               List<DailyReportCalendar.Day> days, List<DailyReportCalendar.MissingDay> missing, LocalDate nextRequired,
+                               List<LocalDate> holidays) {}
 
     /** GET /board: today (business day), a strip per project the caller is the filing POC of, and the caller's own counters. */
     public record Board(LocalDate today, boolean workingDay, List<ProjectStrip> projects, Map<String, Integer> counts) {}

@@ -110,11 +110,27 @@ describe('the month calendar', () => {
     const c = await cal();
     const list = grid(c, 'November 2026');
     for (const n of ['Excused', 'Weekend', 'Holiday']) expect(within(list).queryByRole('link', { name: new RegExp(n) })).toBeNull();
-    const plain = names(list).slice(10);
-    expect(plain).toHaveLength(20);
+    const beyond = names(list).slice(10);
+    expect(beyond).toHaveLength(20);
+    // SYNC-785: a weekend outside the window is still a weekend; only the weekdays are plain
+    expect(beyond.filter(n => n?.endsWith(': Weekend'))).toHaveLength(6);          // 14, 15, 21, 22, 28, 29
+    const plain = beyond.filter(n => !n?.endsWith(': Weekend'));
+    expect(plain).toHaveLength(14);
     expect(plain.every(n => n?.endsWith(': no status shown'))).toBe(true);
     expect(within(list).queryAllByRole('link')).toHaveLength(7);                  // five days with a report, plus the missed and the due day
     expect(within(list).getAllByRole('img')).toHaveLength(3 + 20);                // excused, weekend, holiday, and the 20 plain days
+  });
+
+  it('SYNC-785: a Sync holiday outside the 28-day window (a past one, a future one) is coloured as a holiday, and every weekend is a weekend', async () => {
+    serve({ board: { ...BOARD, projects: [{ ...BOARD.projects[0], holidays: ['2026-11-20', '2026-11-30'] }] }, list: [] });
+    renderPage();
+    const c = await cal();
+    const list = within(grid(c, 'November 2026'));
+    expect(list.getByRole('img', { name: '20-11-2026: Holiday' })).toBeTruthy();
+    expect(list.getByRole('img', { name: '30-11-2026: Holiday' })).toBeTruthy();
+    expect(list.getByRole('img', { name: '28-11-2026: Weekend' })).toBeTruthy();
+    expect(list.getByRole('img', { name: '29-11-2026: Weekend' })).toBeTruthy();
+    expect(list.getByRole('img', { name: '19-11-2026: no status shown' })).toBeTruthy();
   });
 
   it('today is marked, and only today', async () => {
@@ -158,7 +174,8 @@ describe('the month calendar', () => {
     expect(c.getByRole('heading', { name: 'October 2026' })).toBeTruthy();
     const oct = grid(c, 'October 2026');
     expect(names(oct)).toHaveLength(31);
-    expect(names(oct).every(n => n?.endsWith(': no status shown'))).toBe(true);
+    expect(names(oct).filter(n => n?.endsWith(': Weekend'))).toHaveLength(9);     // every Saturday and Sunday, even outside the window
+    expect(names(oct).filter(n => n?.endsWith(': no status shown'))).toHaveLength(22);
     expect(oct.querySelectorAll('li[data-pad]')).toHaveLength(3);                 // 1 Oct 2026 is a Thursday
     expect(c.getByText('Status is shown for the last 28 days only. Earlier days appear as plain days.')).toBeTruthy();
     expect(next.disabled).toBe(false);

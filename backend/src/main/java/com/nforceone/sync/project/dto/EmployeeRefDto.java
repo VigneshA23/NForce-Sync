@@ -2,6 +2,8 @@ package com.nforceone.sync.project.dto;
 
 import com.nforceone.sync.auth.AppUser;
 
+import java.time.LocalDate;
+
 /**
  * An employee offered for allocation.
  *
@@ -11,11 +13,12 @@ import com.nforceone.sync.auth.AppUser;
  * nullable: {@link AppUser#getManager()} is.
  */
 public record EmployeeRefDto(Long id, String fullName, String employeeCode,
-                             Long managerId, String managerName) {
+                             Long managerId, String managerName, LocalDate joiningDate) {
     public static EmployeeRefDto from(AppUser u) {
         AppUser manager = u.getManager();
         return new EmployeeRefDto(u.getId(), u.getFullName(), u.getEmployeeCode(),
                 manager != null ? manager.getId() : null,
-                manager != null ? manager.getFullName() : null);
+                manager != null ? manager.getFullName() : null,
+                u.getJoiningDate());
     }
 }

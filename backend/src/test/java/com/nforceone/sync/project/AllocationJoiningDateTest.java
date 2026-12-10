@@ -94,10 +94,20 @@ class AllocationJoiningDateTest {
     }
 
     @Test
-    void update_leavingAnOldRowsStartAlone_isNotBlockedByTheJoiningDate() {
+    void update_changingOnlyOtherFields_onARowStartingBeforeJoining_isStillRefused() {
         Allocation row = row("2026-12-05");          // already on file before the rule existed
         when(allocationRepository.findById(10L)).thenReturn(Optional.of(row));
-        assertDoesNotThrow(() -> service.update(10L, new UpdateAllocationRequest(LocalDate.of(2026, 12, 5), null, 60, null)));
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> service.update(10L, new UpdateAllocationRequest(LocalDate.of(2026, 12, 5), null, 60, null)));
+        assertEquals(MESSAGE, ex.getReason());
+        assertEquals(50, row.getAllocationPct());
+    }
+
+    @Test
+    void update_otherFields_onARowStartingOnOrAfterJoining_isAccepted() {
+        Allocation row = row("2026-12-10");
+        when(allocationRepository.findById(10L)).thenReturn(Optional.of(row));
+        assertDoesNotThrow(() -> service.update(10L, new UpdateAllocationRequest(LocalDate.of(2026, 12, 10), null, 60, null)));
         assertEquals(60, row.getAllocationPct());
     }
 

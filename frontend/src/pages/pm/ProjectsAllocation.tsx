@@ -1220,6 +1220,11 @@ function AllocationModal({ open, onClose, projects }: {
   const badEffectiveFromBeforeStart =
     effectiveFrom !== '' && projectStartDate != null && effectiveFrom < projectStartDate;
 
+  // Mirrors AllocationService.requireNotBeforeJoiningDate (SYNC-756): the selected employees whose joining date is after the start typed.
+  const beforeJoining = effectiveFrom === '' ? [] : employeeIds
+    .map(id => (employees ?? []).find(e => e.id === id))
+    .filter((e): e is NonNullable<typeof e> => e != null && !!e.joiningDate && effectiveFrom < e.joiningDate);
+
   // Re-picking a project can invalidate a date already typed for the previous one — clear it
   // rather than silently letting a now-invalid value sit in a disabled submit button.
   useEffect(() => {
@@ -1249,6 +1254,10 @@ function AllocationModal({ open, onClose, projects }: {
 
   const hasBlockingIssue = employeeChecks.some(c => c.clash != null || c.wouldExceed);
 
+  const cannotCreate = createMutation.isPending || !projectId || employeeIds.length === 0
+    || !effectiveFrom || badDateOrder || dateFormatInvalid || badEffectiveFromBeforeStart || beforeJoining.length > 0
+    || pctNum === null || badPct || hasBlockingIssue;
+
   const employeePlaceholder = selectedProject == null ? 'Select a project first' : 'Search employees…';
 
   function handleClose() {
@@ -1265,7 +1274,7 @@ function AllocationModal({ open, onClose, projects }: {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!projectId || employeeIds.length === 0 || !effectiveFrom || badDateOrder || dateFormatInvalid
-      || badEffectiveFromBeforeStart || pctNum === null || badPct || hasBlockingIssue) return;
+      || badEffectiveFromBeforeStart || beforeJoining.length > 0 || pctNum === null || badPct || hasBlockingIssue) return;
     setError(null);
     const succeededIds: number[] = [];
     const failures: string[] = [];
@@ -1355,6 +1364,12 @@ function AllocationModal({ open, onClose, projects }: {
                 {' '}({fmtDateDMY(projectStartDate!)}).
               </p>
             )}
+            {beforeJoining.map(e => (
+              <p key={e.id} role="alert" style={{ fontSize: 11, color: 'var(--risk)', margin: '5px 0 0' }}>
+                {e.fullName}: Project allocation start date cannot be earlier than the employee's joining date
+                {' '}({fmtDateDMY(e.joiningDate!)}).
+              </p>
+            ))}
           </div>
           <div>
             {/* Blank means the assignment is open-ended. */}
@@ -1446,13 +1461,12 @@ function AllocationModal({ open, onClose, projects }: {
         <div style={{ display: 'flex', gap: 10 }}>
           <button
             type="submit"
-            disabled={createMutation.isPending || !projectId || employeeIds.length === 0
-              || !effectiveFrom || badDateOrder || dateFormatInvalid || badEffectiveFromBeforeStart
-              || pctNum === null || badPct || hasBlockingIssue}
+            disabled={cannotCreate}
             style={{
               padding: '9px 20px', background: 'var(--brand)', border: 'none', borderRadius: 7,
               color: '#fff', fontSize: 13, fontWeight: 600,
-              cursor: createMutation.isPending ? 'not-allowed' : 'pointer',
+              cursor: cannotCreate ? 'not-allowed' : 'pointer',
+              opacity: cannotCreate ? 0.5 : 1,
             }}
           >
             {createMutation.isPending
@@ -1526,6 +1540,11 @@ function EditAllocationModal({ allocation, onClose, projects }: {
   const badEffectiveFromBeforeStart =
     effectiveFrom !== '' && projectStartDate != null && effectiveFrom < projectStartDate;
 
+  // Mirrors AllocationService.requireNotBeforeJoiningDate (SYNC-756). Shown the moment the form opens on a row that already
+  // starts before the joining date, not only after Save is pressed.
+  const joiningDate = allocation?.employeeJoiningDate || undefined;
+  const badEffectiveFromBeforeJoining = effectiveFrom !== '' && joiningDate != null && effectiveFrom < joiningDate;
+
   // The duplicate guard, for the selected project. Excludes this row, so re-saving its own dates
   // is never a conflict with itself.
   const clash = useMemo(() => {
@@ -1554,7 +1573,7 @@ function EditAllocationModal({ allocation, onClose, projects }: {
   const wouldExceedCapacity = pctNum !== null && currentAllocationTotal + pctNum > 100;
 
   const cannotSave = !effectiveFrom || badDateOrder || dateFormatInvalid || projectMissing
-    || badEffectiveFromBeforeStart || clash != null
+    || badEffectiveFromBeforeStart || badEffectiveFromBeforeJoining || clash != null
     || pctNum === null || badPct || wouldExceedCapacity;
 
   async function handleSubmit(e: React.FormEvent) {
@@ -1630,6 +1649,12 @@ function EditAllocationModal({ allocation, onClose, projects }: {
                 <p style={{ fontSize: 11, color: 'var(--risk)', margin: '5px 0 0' }}>
                   Effective From date cannot be earlier than the project start date
                   {' '}({fmtDateDMY(projectStartDate!)}).
+                </p>
+              )}
+              {badEffectiveFromBeforeJoining && (
+                <p role="alert" style={{ fontSize: 11, color: 'var(--risk)', margin: '5px 0 0' }}>
+                  Project allocation start date cannot be earlier than the employee's joining date
+                  {' '}({fmtDateDMY(joiningDate!)}).
                 </p>
               )}
             </div>
@@ -1708,7 +1733,8 @@ function EditAllocationModal({ allocation, onClose, projects }: {
               style={{
                 padding: '9px 20px', background: 'var(--brand)', border: 'none', borderRadius: 7,
                 color: '#fff', fontSize: 13, fontWeight: 600,
-                cursor: updateMutation.isPending ? 'not-allowed' : 'pointer',
+                cursor: updateMutation.isPending || cannotSave ? 'not-allowed' : 'pointer',
+                opacity: cannotSave ? 0.5 : 1,
               }}
             >
               {updateMutation.isPending ? 'Saving…' : 'Save Changes'}

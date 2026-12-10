@@ -82,6 +82,8 @@ export interface EmployeeRefDto {
    */
   managerId: number | null;
   managerName: string | null;
+  /** Date of joining (yyyy-MM-dd); an allocation cannot start before it. Null when not on file. */
+  joiningDate?: string | null;
 }
 
 export interface AllocationDto {
@@ -97,6 +99,8 @@ export interface AllocationDto {
   effectiveTo: string | null;
   /** Share (1-100) of the employee's available capacity planned for this project. */
   allocationPct: number;
+  /** The employee's date of joining (yyyy-MM-dd); null / absent when not on file. */
+  employeeJoiningDate?: string | null;
 }
 
 /** Assigns one employee to one project for a date range at a given capacity share. */
