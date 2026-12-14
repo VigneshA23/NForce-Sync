@@ -217,6 +217,24 @@ class MissingStatusReportServiceTest {
     }
 
     @Test
+    void aReminderCanNameJustTheDaysPickedInTheCalendar_SYNC874() {
+        RemindResult r = service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"),
+                List.of(LocalDate.of(2026, 11, 25), LocalDate.of(2026, 11, 23)));
+        assertEquals(1, r.sent());
+        verify(repo).tryLock(10L, THU, w.a.getId(), w.lead1.getId(), "23-11-2026, 25-11-2026");   // only the picked days, oldest first
+        verify(notifications).send(eq(w.a.getId()), eq("STATUS_REPORT_MISSING_REMINDER"), eq("Missing status reports: P1"),
+                eq("Lead One reminded you: the Daily status report for P1 is missing for 23-11-2026, 25-11-2026. Please submit it."), eq("/status-report"));
+    }
+
+    @Test
+    void aPickedDayThatIsNotMissingIsRefused_SYNC874() {
+        // 26-11 is a Thursday that is not (yet) missing, 22-11 is a weekend, 01-11 is outside the range
+        assertStatus(422, () -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"), List.of(LocalDate.of(2026, 11, 22))));
+        assertStatus(422, () -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"), List.of(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 23))));
+        verify(notifications, never()).send(anyLong(), anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
     void aPocAlreadyRemindedTodayGetsNothingAndTheCallerIsTold() {
         when(repo.remindedAt(any(), eq(THU))).thenReturn(Map.of(10L, Instant.parse("2026-11-26T04:00:00Z")));
         assertStatus(409, () -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26")));

@@ -17,7 +17,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
- * Hourly job: a submitted Status Report that its Team Lead has not decided within
+ * Five-minute job: a submitted Status Report that its Team Lead has not decided within
  * {@code business_rule_config.status_report_escalation_sla_hours} (48 by default) is escalated to the project's PM, who may then
  * approve or send it back alongside the Team Lead (the first decision wins).
  *
@@ -52,7 +52,12 @@ public class StatusReportEscalationScheduler {
         this.events = events;
     }
 
-    @Scheduled(cron = "0 0 * * * *")
+    /**
+     * Every 5 minutes, not hourly (SYNC-842): the SLA clock is the exact submit time, so an hourly run made a report that was
+     * 1h old at 15:32 wait until 17:00 (~88 min). Now it is escalated at most 5 minutes after the configured limit. The query is
+     * cheap (indexed on state / escalated_at) and {@link StatusReportStore#markEscalated} is idempotent, so more runs are safe.
+     */
+    @Scheduled(cron = "0 */5 * * * *")
     @Transactional
     public void escalateStaleReports() {
         int n = escalateStale();

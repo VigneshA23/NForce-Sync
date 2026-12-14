@@ -49,11 +49,11 @@ import java.util.stream.Collectors;
  * notification per POC per work date, listing every project they owe that day. Idempotent without a table: a POC who already has this
  * notification since that cutoff is skipped, so a repeating tick or a restart never sends twice.
  *
- * <p><b>Off by default</b> ({@code app.status-reports.daily.reminders.enabled=true} turns it on), like the weekly reminder. Every
+ * <p><b>On by default</b> (SYNC-875: it used to be opt-in and so never ran; {@code app.status-reports.daily.reminders.enabled=false} turns it off), like the EOD reminder. Every
  * failure is caught and logged; nothing here can break a request.
  */
 @Component
-@ConditionalOnProperty(name = DailyReportReminder.ENABLED_PROPERTY, havingValue = "true")
+@ConditionalOnProperty(name = DailyReportReminder.ENABLED_PROPERTY, havingValue = "true", matchIfMissing = true)
 public class DailyReportReminder {
 
     public static final String ENABLED_PROPERTY = "app.status-reports.daily.reminders.enabled";

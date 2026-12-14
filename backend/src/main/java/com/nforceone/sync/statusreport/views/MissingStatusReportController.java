@@ -44,8 +44,9 @@ public class MissingStatusReportController {
     @PostMapping("/{projectId}/remind")
     public RemindResult remind(@PathVariable long projectId, @RequestParam String role,
                                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return service.remind(email(), role, projectId, new Filters(projectId, null, from, to));
+                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                               @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.util.List<LocalDate> dates) {
+        return service.remind(email(), role, projectId, new Filters(projectId, null, from, to), dates);
     }
 
     @PostMapping("/remind-all")

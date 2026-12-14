@@ -216,6 +216,15 @@ public class MissingStatusReportService {
 
     /** Reminds ONE project's POC. 409 when nothing is missing there or the POC was already reminded today. */
     public RemindResult remind(String email, String role, long projectId, Filters f) {
+        return remind(email, role, projectId, f, null);
+    }
+
+    /**
+     * SYNC-874: {@code dates} = the missing days the sender picked in the calendar; null or empty = every missing day in the range (the old
+     * behaviour). Every picked day must be one of the days the server itself finds missing: anything else is a 422, so a reminder can never
+     * name a day that is not owed.
+     */
+    public RemindResult remind(String email, String role, long projectId, Filters f, List<LocalDate> dates) {
         String r = ScopedStatusReportService.role(role);
         store.requireSchema();
         AppUser actor = actor(email);
@@ -223,6 +232,14 @@ public class MissingStatusReportService {
         Row row = build(actor, r, new Filters(projectId, null, f.from(), f.to())).rows().stream().filter(x -> x.projectId() == projectId).findFirst()
                 .orElseThrow(() -> StatusReportRejection.conflict("NOTHING_MISSING", "No Daily status report is missing for this project in this date range."));
         if (row.remindedAt() != null) throw StatusReportRejection.conflict("ALREADY_REMINDED", "This POC was already reminded today.");
+        if (dates != null && !dates.isEmpty()) {
+            java.util.Set<LocalDate> picked = new java.util.TreeSet<>(dates);
+            if (!new java.util.HashSet<>(row.dates()).containsAll(picked)) {
+                throw StatusReportRejection.unprocessable("BAD_DATES", "Pick only days that are missing for this project in the date range.");
+            }
+            row = new Row(row.projectId(), row.projectName(), row.pocId(), row.pocName(), row.designation(), row.employeeCode(), row.missedDays(),
+                    row.workingDays(), row.missedPct(), row.status(), List.copyOf(picked), row.remindedAt());
+        }
         if (!send(actor, r, row)) throw StatusReportRejection.conflict("ALREADY_REMINDED", "This POC was already reminded today.");
         return new RemindResult(1, 0);
     }
