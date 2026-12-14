@@ -77,10 +77,35 @@ export function canOpenNotificationLink(role: string | undefined, type: string):
 }
 
 /** Where "Open related page" goes for this viewer, or null when the button must not be shown. */
-export function resolveRelatedPageHref(role: string | undefined, n: RelatedNotification): string | null {
+export function resolveRelatedPageHref(
+  role: string | undefined, n: RelatedNotification, caps?: ApproverCapabilities | null,
+): string | null {
   if (!canOpenNotificationLink(role, n.type)) return null;
   const build = RELATED_ROUTE_BUILDERS[n.type];
-  return build ? build(n) : n.link || null;
+  return forViewerPage(role, build ? build(n) : n.link || null, caps);
+}
+
+/** The project lists of the viewer that decide which approvals page they own. */
+export interface ApproverCapabilities {
+  leadsProjectIds?: readonly number[] | null;
+  managesProjectIds?: readonly number[] | null;
+}
+
+const REPORT_REVIEW_LINK = '/report-review';
+const LEAD_APPROVALS_PATH = '/team/status-report-approvals';
+
+/**
+ * The server links a report awaiting approval to /report-review. A Team Lead who manages no project (and is not an Admin / Super Admin) has no
+ * Report Review page (the same rule as the menu in nav.ts), so that link falls back to the Dashboard. Their approvals live at
+ * Team Lead > Status Report Approvals: point the link there, keeping ?report=ID and &type=weekly. Anyone else keeps the link as sent.
+ */
+function forViewerPage(role: string | undefined, href: string | null, caps?: ApproverCapabilities | null): string | null {
+  if (!href || !caps) return href;
+  const [path, query] = href.split('?');
+  if (path !== REPORT_REVIEW_LINK) return href;
+  const leadsOnly = (caps.leadsProjectIds?.length ?? 0) > 0 && (caps.managesProjectIds?.length ?? 0) === 0
+    && role !== 'admin' && role !== 'superadmin';
+  return leadsOnly ? LEAD_APPROVALS_PATH + (query ? `?${query}` : '') : href;
 }
 
 /** Clicking "Open related page" marks the notification read — unless it already is. */

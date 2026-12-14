@@ -145,3 +145,27 @@ describe('canOpenNotificationLink', () => {
     expect(isClarificationNotification('BLOCKER_REPLY')).toBe(false);
   });
 });
+
+describe('SYNC-876: a Team Lead follows a report notification to Status Report Approvals', () => {
+  const notice = (type: string, link: string) => ({ id: 9, type, link, read: false });
+  const lead = { leadsProjectIds: [3], managesProjectIds: [] as number[] };
+
+  it('re-points /report-review at the Team Lead page, keeping the report and the type', () => {
+    expect(resolveRelatedPageHref('employee', notice('STATUS_REPORT_SUBMITTED', '/report-review?report=55'), lead))
+      .toBe('/team/status-report-approvals?report=55');
+    expect(resolveRelatedPageHref('employee', notice('STATUS_REPORT_RESUBMITTED', '/report-review?report=55&type=weekly'), lead))
+      .toBe('/team/status-report-approvals?report=55&type=weekly');
+  });
+
+  it('leaves the link alone for a PM, an Admin, a lead who also manages a project, or a viewer with no lists', () => {
+    const link = '/report-review?report=55';
+    expect(resolveRelatedPageHref('pm', notice('STATUS_REPORT_SUBMITTED', link), { leadsProjectIds: [3], managesProjectIds: [4] })).toBe(link);
+    expect(resolveRelatedPageHref('employee', notice('STATUS_REPORT_SUBMITTED', link), { leadsProjectIds: [3], managesProjectIds: [4] })).toBe(link);
+    expect(resolveRelatedPageHref('admin', notice('STATUS_REPORT_SUBMITTED', link), lead)).toBe(link);
+    expect(resolveRelatedPageHref('employee', notice('STATUS_REPORT_SUBMITTED', link))).toBe(link);
+  });
+
+  it('does not touch other links', () => {
+    expect(resolveRelatedPageHref('employee', notice('STATUS_REPORT_SENT_BACK', '/status-report?report=56'), lead)).toBe('/status-report?report=56');
+  });
+});

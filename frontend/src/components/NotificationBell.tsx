@@ -83,7 +83,7 @@ export function NotificationBell() {
   function openItem(n: NotificationDto) {
     markReadOnOpen(n, (id) => markRead.mutate(id));
     setOpen(false);
-    const href = resolveRelatedPageHref(user?.role, n);
+    const href = resolveRelatedPageHref(user?.role, n, user?.capabilities);
     navigate(href ?? '/notifications');
   }
 
