@@ -85,7 +85,7 @@ public class StatusReportNotifier {
                 boolean again = n.submission() != null && n.submission() > 1;
                 for (Long id : deciders) {
                     if (again) {
-                        notifications.send(id, TYPE_RESUBMITTED, clip(what + " resubmitted (v" + n.submission() + "): " + n.title(), 200),
+                        notifications.send(id, TYPE_RESUBMITTED, clip(what + " awaiting approval (Resubmitted): " + n.title(), 200),
                                 n.ownerName() + " resubmitted \"" + n.title() + "\" for approval (version " + n.submission() + ").", reviewLink(n));
                     } else {
                         notifications.send(id, TYPE_SUBMITTED, clip(what + " awaiting approval: " + n.title(), 200),

@@ -251,7 +251,7 @@ class StatusReportNotifierTest {
     void aResubmissionIsToldAsOneWithItsVersion_aFirstSubmitIsNot() {
         teamLead();
         notifier.deliver(submittedTo(1, 20).withSubmission(2));
-        verify(notifications).send(eq(20L), eq("STATUS_REPORT_RESUBMITTED"), eq("Report resubmitted (v2): Daily - P1 - 23-11-2026"),
+        verify(notifications).send(eq(20L), eq("STATUS_REPORT_RESUBMITTED"), eq("Report awaiting approval (Resubmitted): Daily - P1 - 23-11-2026"),
                 eq("Emp A resubmitted \"Daily - P1 - 23-11-2026\" for approval (version 2)."), eq("/report-review?report=55"));
         org.mockito.Mockito.clearInvocations(notifications);
         notifier.deliver(submittedTo(1, 20).withSubmission(1));
