@@ -39,9 +39,9 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
   const { preset, onPresetSelect, noteRangeEdit } = useReportPreset(({ from, to }) => setFilters(f => ({ ...f, from, to })));
   const [search, setSearch] = useState('');
   const [gapsFor, setGapsFor] = useState<MissingRow | null>(null);
+  const [remindFor, setRemindFor] = useState<MissingRow | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const { show } = useToast();
-  const remindOne = useRemindPoc(role);
   const remindAll = useRemindAll(role);
 
   // the POC search is sent a moment after the typing stops
@@ -64,15 +64,6 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
     setFilters(next);
   }
   const set = <K extends keyof MissingFilters>(k: K, v: MissingFilters[K]) => change({ ...filters, [k]: v });
-
-  async function remind(row: MissingRow) {
-    try {
-      await remindOne.mutateAsync({ projectId: row.projectId, filters });
-      show(`Reminder sent to ${row.pocName} for ${row.projectName}.`, 'success');
-    } catch (err) {
-      show(extractError(err), 'error');
-    }
-  }
 
   async function confirmedRemindAll() {
     try {
@@ -192,8 +183,7 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
                       Reminded {timeIst(r.remindedAt)}
                     </button>
                   ) : (
-                    <button type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} disabled={remindOne.isPending}
-                      aria-label={`Remind ${r.pocName} about ${r.projectName}`} onClick={() => void remind(r)}>
+                    <button type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} aria-label={`Remind ${r.pocName} about ${r.projectName}`} onClick={() => setRemindFor(r)}>
                       <Bell size={12} aria-hidden="true" style={{ marginRight: 4, verticalAlign: -1 }} />Remind
                     </button>
                   )}
@@ -205,6 +195,7 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
       )}
 
       <GapsModal row={gapsFor} onClose={() => setGapsFor(null)} />
+      <RemindModal row={remindFor} filters={filters} role={role} onClose={() => setRemindFor(null)} />
 
       <ConfirmModal
         open={confirmAll} onClose={() => setConfirmAll(false)} onConfirm={() => void confirmedRemindAll()} isPending={remindAll.isPending}
@@ -244,6 +235,100 @@ function GapsModal({ row, onClose }: { row: MissingRow | null; onClose: () => vo
           </ul>
         </div>
       ))}
+    </Modal>
+  );
+}
+
+const DAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const CELL_PX = 38;
+const CELL_GAP = 4;
+
+/** Every day of the month of `firstIso` (yyyy-MM-dd), as yyyy-MM-dd strings. */
+function daysOfMonth(firstIso: string): string[] {
+  const y = Number(firstIso.slice(0, 4));
+  const m = Number(firstIso.slice(5, 7));
+  const last = new Date(y, m, 0).getDate();
+  return Array.from({ length: last }, (_, i) => `${firstIso.slice(0, 7)}-${String(i + 1).padStart(2, '0')}`);
+}
+/** Monday-first column of the first day of the month (0..6). */
+function leadingEmpty(firstIso: string): number {
+  const dow = new Date(`${firstIso.slice(0, 7)}-01T12:00:00`).getDay();
+  return dow === 0 ? 6 : dow - 1;
+}
+
+/**
+ * SYNC-874: the Remind dialog, like the Missing EOD one: a calendar of the project's missing days, click the red days to choose which ones the
+ * reminder is about (or Select all missing), then Send. The server re-checks that every picked day is really missing.
+ */
+function RemindModal({ row, filters, role, onClose }: { row: MissingRow | null; filters: MissingFilters; role: ScopedRole; onClose: () => void }) {
+  const remind = useRemindPoc(role);
+  const { show } = useToast();
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  useEffect(() => { setSelected(new Set()); }, [row?.projectId]);
+  if (!row) return null;
+  const missing = new Set(row.dates);
+  const months = [...new Set(row.dates.map(d => d.slice(0, 7)))].sort();
+  const gridWidth = CELL_PX * 7 + CELL_GAP * 6;
+  const canSend = selected.size > 0 && !remind.isPending;
+
+  function toggle(d: string) {
+    setSelected(prev => { const next = new Set(prev); if (next.has(d)) next.delete(d); else next.add(d); return next; });
+  }
+  async function send() {
+    if (!row || selected.size === 0) return;
+    try {
+      await remind.mutateAsync({ projectId: row.projectId, filters, dates: [...selected] });
+      show(`Reminder sent to ${row.pocName} for ${selected.size} missing day${selected.size === 1 ? '' : 's'}.`, 'success');
+      onClose();
+    } catch (err) {
+      show(extractError(err), 'error');
+    }
+  }
+
+  return (
+    <Modal open title={`Remind ${row.pocName}: ${row.projectName}`} onClose={onClose} width={420}>
+      <div style={{ marginBottom: 12, fontSize: 12.5, color: 'var(--txt-mut)' }}>
+        {row.missedDays} missing of {row.workingDays} working days ({row.missedPct}%). Click a red day to select it, or use Select all missing. A reminder is only sent for the days you pick.
+      </div>
+      {months.map(key => (
+        <div key={key} style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--txt)', marginBottom: 8, textAlign: 'center' }}>{monthLabel(`${key}-01`)}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(7, ${CELL_PX}px)`, gap: CELL_GAP, marginBottom: CELL_GAP, width: gridWidth, marginInline: 'auto' }}>
+            {DAY_HEADERS.map(h => <div key={h} style={{ textAlign: 'center', fontSize: 8.5, color: 'var(--txt-dim)', fontWeight: 700, textTransform: 'uppercase' }}>{h}</div>)}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(7, ${CELL_PX}px)`, gap: CELL_GAP, width: gridWidth, marginInline: 'auto' }}>
+            {Array.from({ length: leadingEmpty(`${key}-01`) }).map((_, i) => <div key={`pad-${i}`} style={{ width: CELL_PX, height: CELL_PX }} />)}
+            {daysOfMonth(`${key}-01`).map(d => {
+              const isMissing = missing.has(d);
+              const isSelected = selected.has(d);
+              return (
+                <button
+                  type="button" key={d} disabled={!isMissing} aria-pressed={isMissing ? isSelected : undefined}
+                  aria-label={isMissing ? `${formatDay(d)}, missing${isSelected ? ', selected' : ''}` : formatDay(d)}
+                  title={`${formatDay(d)}: ${isMissing ? 'missing' : 'not missing'}`} onClick={() => toggle(d)}
+                  style={{
+                    width: CELL_PX, height: CELL_PX, borderRadius: 6, boxSizing: 'border-box', fontSize: 12, fontWeight: 600, color: isMissing ? 'var(--txt)' : 'var(--txt-dim)',
+                    background: isMissing ? `color-mix(in srgb, var(--risk) ${isSelected ? 45 : 22}%, var(--raised2))` : 'transparent',
+                    border: isSelected ? '1.5px solid var(--risk)' : '1.5px solid transparent', cursor: isMissing ? 'pointer' : 'default', opacity: isMissing ? 1 : 0.5,
+                  }}
+                >
+                  {Number(d.slice(8, 10))}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
+        <button type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} onClick={() => setSelected(new Set(row.dates))}>Select all missing</button>
+        {selected.size > 0 && <button type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} onClick={() => setSelected(new Set())}>Clear</button>}
+        <div style={{ flex: 1 }} />
+        <button type="button" className="nf-btn nf-btn--primary" style={btnPrimary} disabled={!canSend}
+          title={selected.size === 0 ? 'Select at least one missing day first' : undefined} onClick={() => void send()}>
+          <Bell size={13} aria-hidden="true" style={{ marginRight: 6, verticalAlign: -2 }} />
+          {remind.isPending ? 'Sending…' : selected.size > 0 ? `Send reminder (${selected.size})` : 'Send reminder'}
+        </button>
+      </div>
     </Modal>
   );
 }

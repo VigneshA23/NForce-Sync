@@ -70,7 +70,19 @@ class ScopedStatusReportServiceTest {
     /* ------------------------------------------------------------------------------------------------ SYNC-773 */
 
     @Test
-    void aReplacedTeamLeadStillGetsTheReportsWaitingOnThemAndNothingElse() {
+    void aReplacedTeamLeadStillLeadingAnotherProjectKeepsTheWholeReassignedProject_SYNC843() {
+        long id = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
+        w.service.submit(w.a.getEmail(), id);               // routed to lead1
+        w.p1.setLead(w.lead2);                              // only P1 moves; lead1 still leads P3, P4, P6
+        repoReturns();
+
+        service.list(w.lead1.getEmail(), "tl", new Filters(null, null, null, null, null));
+        assertEquals(Set.of(10L, 30L, 40L, 60L), scopeSentToRepo());   // P1 stays in scope: every report there, not only the ones routed to lead1
+        assertEquals(w.lead1.getId(), approverSentToRepo());
+    }
+
+    @Test
+    void aReplacedTeamLeadStillGetsTheReportsWaitingOnThemAndTheirProject() {
         long id = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
         w.service.submit(w.a.getEmail(), id);               // routed to lead1
         w.p1.setLead(w.lead2);                              // the User Admin changes P1's Team Lead
@@ -78,8 +90,8 @@ class ScopedStatusReportServiceTest {
         repoReturns();
 
         service.list(w.lead1.getEmail(), "tl", new Filters(null, null, null, null, null));   // no longer a 403
-        assertEquals(Set.of(), scopeSentToRepo());                  // no project is theirs any more ...
-        assertEquals(w.lead1.getId(), approverSentToRepo());        // ... only what is waiting on them
+        assertEquals(Set.of(10L), scopeSentToRepo());               // only the project they approved in (SYNC-843: all of its reports) ...
+        assertEquals(w.lead1.getId(), approverSentToRepo());
     }
 
     @Test

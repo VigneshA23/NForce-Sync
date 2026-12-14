@@ -85,11 +85,30 @@ describe('Missing status reports tab', () => {
     // from now on the server reports the reminder (the list is refetched after the POST)
     answer = response([row(1, { remindedAt: '2026-12-08T05:05:00Z' }), row(2)]);
     fireEvent.click(remind);
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/missing/1/remind', null, { params: expect.objectContaining({ role: 'tl' }) }));
+    // SYNC-874: Remind opens a calendar of the missing days; nothing is sent until days are picked
+    const dialog = await screen.findByRole('dialog');
+    expect(post).not.toHaveBeenCalled();
+    expect((within(dialog).getByRole('button', { name: 'Send reminder' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: /01-12-2026.*missing/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /03-12-2026.*missing/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send reminder (2)' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/missing/1/remind', null,
+      { params: expect.objectContaining({ role: 'tl', dates: '2026-12-01,2026-12-03' }) }));
     await waitFor(() => expect(screen.getByRole('button', { name: /Olu Poc was reminded at 10:35 AM IST/ })).toBeTruthy());
     const done = screen.getByRole('button', { name: /Olu Poc was reminded/ }) as HTMLButtonElement;
     expect(done.disabled).toBe(true);
     expect(done.textContent).toBe('Reminded 10:35 AM');
+  });
+
+  it('Remind: Select all missing picks every missing day, and a day that is not missing cannot be picked', async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remind Olu Poc about Alpha Platform' }));
+    const dialog = await screen.findByRole('dialog');
+    expect((within(dialog).getByRole('button', { name: '05-12-2026' }) as HTMLButtonElement).disabled).toBe(true);   // a Saturday: not missing
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select all missing' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send reminder (5)' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/missing/1/remind', null,
+      { params: expect.objectContaining({ dates: '2026-11-30,2026-12-01,2026-12-02,2026-12-03,2026-12-04' }) }));
   });
 
   it('"Send reminder to everyone" asks first, then posts the current filters; Cancel sends nothing', async () => {

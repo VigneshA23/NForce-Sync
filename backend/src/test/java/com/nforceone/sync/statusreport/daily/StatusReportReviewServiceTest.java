@@ -166,7 +166,7 @@ class StatusReportReviewServiceTest {
     }
 
     @Test
-    void theReplacedTeamLeadSeesEveryReportRoutedToThemPendingOrDecidedButNotTheRestOfTheProject() {
+    void theReplacedTeamLeadSeesTheWholeProjectButOnlyDecidesWhatWasRoutedToThem_SYNC843() {
         long mine = submitted("2026-11-23");
         long decided = submitted("2026-11-24");
         w.review.approve(w.lead1.getEmail(), decided, (long) version(decided));          // decided before the change: still theirs to see
@@ -176,9 +176,13 @@ class StatusReportReviewServiceTest {
         w.store.recs.get(routedToLead2).approverId = w.lead2.getId();                       // routed to somebody else
         replaceLead1WithLead2();
 
-        assertEquals(List.of(mine, decided), w.review.queue(w.lead1.getEmail(), null, null, null).stream().map(ReviewRow::id).toList());
-        assertStatus(403, () -> w.review.history(w.lead1.getEmail(), routedToLead2));
-        assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), routedToLead2, 0L));
+        List<ReviewRow> queue = w.review.queue(w.lead1.getEmail(), null, null, null);
+        assertEquals(java.util.Set.of(mine, decided, routedToLead2), queue.stream().map(ReviewRow::id).collect(java.util.stream.Collectors.toSet()));   // the whole project is visible
+        assertTrue(queue.stream().filter(r -> r.id() == mine).findFirst().orElseThrow().canDecide());                    // theirs to decide
+        assertFalse(queue.stream().filter(r -> r.id() == routedToLead2).findFirst().orElseThrow().canDecide());          // the new TL's: read-only for them
+        assertFalse(queue.stream().filter(r -> r.id() == decided).findFirst().orElseThrow().canDecide());                // decided: read-only
+        w.review.history(w.lead1.getEmail(), routedToLead2);                                                              // readable
+        assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), routedToLead2, 0L));                                 // but not decidable
     }
 
     @Test
