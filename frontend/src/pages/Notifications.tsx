@@ -381,7 +381,7 @@ function NotificationDetailPane({ n, onMarkRead }: { n: NotificationDto | null; 
   const meta = resolveMeta(n);
   const priorityValue = resolveNotificationPriority(n);
   const priority = PRIORITY_META[priorityValue];
-  const relatedHref = resolveRelatedPageHref(user?.role, n);
+  const relatedHref = resolveRelatedPageHref(user?.role, n, user?.capabilities);
 
   return (
     <div style={{ height: '100%', overflowY: 'auto', padding: '26px 30px' }}>
