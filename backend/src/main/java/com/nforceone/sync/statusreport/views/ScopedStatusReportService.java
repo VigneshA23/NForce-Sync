@@ -66,6 +66,10 @@ public class ScopedStatusReportService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE);
         }
         validate(f);
+        if (!waiting.isEmpty()) {   // SYNC-843: a replaced Team Lead keeps the WHOLE project (read-only unless canDecide), not just their own rows
+            scope = new java.util.LinkedHashSet<>(scope);
+            scope.addAll(waiting);
+        }
 
         Map<Long, Project> cache = new HashMap<>();
         List<ScopedStatusReportRepository.Stored> stored = repo.list(scope, approverId, f, ScopedStatusReportRepository.LIST_LIMIT);

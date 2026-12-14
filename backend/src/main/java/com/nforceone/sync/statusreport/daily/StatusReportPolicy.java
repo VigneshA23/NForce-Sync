@@ -106,9 +106,25 @@ public class StatusReportPolicy {
     }
 
     public void requireCanRead(AppUser actor, Project project, long ownerId, Long approverId) {
-        if (!canRead(actor, project, ownerId) && !(isActive(actor) && approverId != null && actor.getId().equals(approverId))) {
+        requireCanRead(actor, project, ownerId, approverId, false);
+    }
+
+    /**
+     * SYNC-843: {@code formerApprover} = the person was the stored approver of some report of this project. After the Team Lead is
+     * replaced they keep reading EVERY submitted report of the project (read-only unless {@link #canDecide} still lets them act),
+     * not just the ones routed to them, so the list and the detail agree and nothing is half-hidden.
+     */
+    public void requireCanRead(AppUser actor, Project project, long ownerId, Long approverId, boolean formerApprover) {
+        if (!canRead(actor, project, ownerId) && !(isActive(actor) && formerApprover)
+                && !(isActive(actor) && approverId != null && actor.getId().equals(approverId))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, CANNOT_SEE);
         }
+    }
+
+    /** As {@link #canRead(AppUser, Project, long, String, Long)}, plus the project-wide read of a former approver (SYNC-843). */
+    public boolean canRead(AppUser actor, Project project, long ownerId, String state, Long approverId, boolean formerApprover) {
+        if (canRead(actor, project, ownerId, state, approverId)) return true;
+        return isActive(actor) && formerApprover && !"DRAFT".equals(state);
     }
 
     /**

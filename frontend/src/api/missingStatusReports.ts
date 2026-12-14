@@ -71,8 +71,11 @@ export function useMissingStatusReports(role: ScopedRole, f: MissingFilters, ena
 export function useRemindPoc(role: ScopedRole) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ projectId, filters }: { projectId: number; filters: MissingFilters }) =>
-      (await api.post<RemindResult>(`/status-reports/missing/${projectId}/remind`, null, { params: { role, from: filters.from, to: filters.to } })).data,
+    // `dates` = the days picked in the Remind calendar (SYNC-874), sent comma-separated; omitted = every missing day in the range
+    mutationFn: async ({ projectId, filters, dates }: { projectId: number; filters: MissingFilters; dates?: string[] }) =>
+      (await api.post<RemindResult>(`/status-reports/missing/${projectId}/remind`, null, {
+        params: { role, from: filters.from, to: filters.to, ...(dates && dates.length > 0 ? { dates: [...dates].sort().join(',') } : {}) },
+      })).data,
     onSettled: () => { void qc.invalidateQueries({ queryKey: ['status-report', 'missing'] }); },
   });
 }

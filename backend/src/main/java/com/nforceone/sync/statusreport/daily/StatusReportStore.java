@@ -114,6 +114,12 @@ public interface StatusReportStore {
     /** SYNC-773: the projects with a live SUBMITTED report of this type still waiting on {@code approverId} (the approver fixed at submit time). */
     java.util.Set<Long> approverPendingProjectIds(long approverId, String reportType);
 
+    /**
+     * SYNC-843: has this person ever been the stored approver of a submitted report of the project (any type, any state)? A Team Lead who
+     * was replaced keeps READING the whole project, not only the reports routed to them; deciding stays with {@code canDecide}.
+     */
+    boolean wasApproverIn(long userId, long projectId);
+
     /** One event of a report's audit trail, oldest first in {@link #history}. */
     record HistoryEvent(String action, String actorName, String capacity, String detail, Instant at) {}
 

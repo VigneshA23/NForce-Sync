@@ -149,10 +149,10 @@ class DailyReportReminderTest {
     }
 
     @Test
-    void itIsOffUnlessSwitchedOn() {
+    void itIsOnUnlessSwitchedOff_SYNC875() {
         ConditionalOnProperty on = DailyReportReminder.class.getAnnotation(ConditionalOnProperty.class);
         assertEquals("app.status-reports.daily.reminders.enabled", on.name()[0]);
         assertEquals("true", on.havingValue());
-        assertTrue(!on.matchIfMissing(), "missing property must mean off");
+        assertTrue(on.matchIfMissing(), "a missing property must mean on, or the reminder never runs");
     }
 }
