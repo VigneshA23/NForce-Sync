@@ -49,8 +49,8 @@ import java.util.stream.Collectors;
  *
  * <h3>A day is MISSED when all of these hold</h3>
  * <ul>
- *   <li>it is owed: on or after the project's first owed day AND on or after the day the CURRENT POC was assigned (the latest POC-change
- *       audit row naming them; none = the project's own first owed day), a working day (no weekend, no Sync holiday), and not excused
+ *   <li>it is owed: on or after the project's first owed day (SYNC-881: a POC reassignment does not reset it, so days the previous POC
+ *       missed stay listed and are reminded to the current POC), a working day (no weekend, no Sync holiday), and not excused
  *       (an approved waiver, {@code status_report_excuse});</li>
  *   <li>it is overdue: strictly before today, or today only once the POC's shift cutoff has passed ({@link ShiftSchedule#isPastDue}), so
  *       a report is never called missing while the POC can still file it;</li>
@@ -139,7 +139,6 @@ public class MissingStatusReportService {
             Set<LocalDate> holidayDates = holidays.findByHolidayDateBetween(from, until).stream().map(Holiday::getHolidayDate).collect(Collectors.toSet());
             Map<Long, Long> pocByProject = new HashMap<>();
             for (Project p : inScope) if (p.getStatusReportPocId() != null && (f.project() == null || f.project().equals(p.getId()))) pocByProject.put(p.getId(), p.getStatusReportPocId());
-            Map<Long, Instant> assigned = repo.pocAssignedAt(pocByProject);
             Map<Long, AppUser> pocs = new HashMap<>();
             for (Long id : new HashSet<>(pocByProject.values())) users.findById(id).ifPresent(u -> pocs.put(id, u));
             Map<Long, String> titles = designations.findAllById(pocs.values().stream().map(AppUser::getDesignationId).filter(java.util.Objects::nonNull).collect(Collectors.toSet()))
@@ -151,7 +150,7 @@ public class MissingStatusReportService {
                 AppUser poc = pocs.get(pocId);
                 if (poc == null || !policy.isFilingPoc(poc, p)) continue;            // a POC who cannot file today: a coverage problem, not a missed report
                 if (!matches(f.q(), poc)) continue;
-                Row row = row(p, poc, titles.get(poc.getDesignationId()), from, until, now, holidayDates, assigned.get(p.getId()));
+                Row row = row(p, poc, titles.get(poc.getDesignationId()), from, until, now, holidayDates);
                 if (row != null) rows.add(row);
             }
         }
@@ -166,13 +165,9 @@ public class MissingStatusReportService {
         return new Response(role, from, until, pocCount, missingDays, new Tiles(out.size(), missingDays, atRisk, out.size() - atRisk), out, options);
     }
 
-    private Row row(Project p, AppUser poc, String designation, LocalDate from, LocalDate until, LocalDateTime now, Set<LocalDate> holidayDates, Instant assignedAt) {
+    private Row row(Project p, AppUser poc, String designation, LocalDate from, LocalDate until, LocalDateTime now, Set<LocalDate> holidayDates) {
         LocalDate today = now.toLocalDate();
-        LocalDate owedFrom = window.from(p, today);
-        if (assignedAt != null) {
-            LocalDate assignedOn = assignedAt.atZone(clock.zone()).toLocalDate();
-            if (assignedOn.isAfter(owedFrom)) owedFrom = assignedOn;                    // nothing before this POC took over is theirs to have filed
-        }
+        LocalDate owedFrom = window.from(p, today);   // SYNC-881: a POC reassignment does not move this; the days the previous POC missed stay listed
         LocalDate start = from.isAfter(owedFrom) ? from : owedFrom;
         if (start.isAfter(until)) return null;
 

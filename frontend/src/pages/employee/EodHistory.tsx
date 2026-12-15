@@ -454,17 +454,6 @@ export default function EodHistory() {
     setPage(0);
   }
 
-  // Clears only the From/To date range, leaving Status and Search untouched — the same
-  // both-empty branch applyDateFilter itself takes, so this can never raise a validation error.
-  function clearDateRange() {
-    setFromText(''); setToText('');
-    setDateFrom(''); setDateTo('');
-    setFromInvalid(false); setToInvalid(false); setDateError(null);
-    setDateFilterStatus('none');
-    setLinkedDates(null);
-    setPage(0);
-  }
-
   return (
     <div>
       {/* Header */}
@@ -566,19 +555,21 @@ export default function EodHistory() {
         {/* Hidden while both date fields are empty — reflects the raw typed text (not just the
             committed dateFrom/dateTo) so it appears the moment either field has anything in it,
             not only once the value is validated on blur. */}
-        {(fromText.trim() !== '' || toText.trim() !== '') && (
+        {/* SYNC-877: the page's one Clear filters. It resets Search, Status and From/To together, and
+            shows whenever any of them has a value (the raw typed date text counts, before it is validated). */}
+        {(statusFilter !== '' || search !== '' || fromText.trim() !== '' || toText.trim() !== '' || linkedDates !== null) && (
           <div>
             <label style={{ ...labelStyle, visibility: 'hidden' }}>Clear</label>
             <button
               type="button"
-              onClick={clearDateRange}
+              onClick={clearAllFilters}
               style={{
                 padding: '7px 12px', borderRadius: 6,
                 background: 'var(--raised2)', border: '1px solid var(--line2)',
                 color: 'var(--txt)', fontSize: 12, fontWeight: 600, cursor: 'pointer',
               }}
             >
-              Clear
+              Clear filters
             </button>
           </div>
         )}
@@ -637,7 +628,6 @@ export default function EodHistory() {
         <EmptyState
           message="Enter valid dates to view EOD history."
           hasFilter
-          onClear={clearAllFilters}
         />
       ) : isLoading ? (
         <GlobalLoader fullScreen={false} compact label="Loading history..." />
@@ -652,7 +642,6 @@ export default function EodHistory() {
       ) : filtered.length === 0 ? (
         <EmptyState
           hasFilter={!!statusFilter || !!search || !!dateFrom || !!dateTo || !!linkedDates}
-          onClear={clearAllFilters}
         />
       ) : (
         <div style={{
@@ -830,7 +819,7 @@ export default function EodHistory() {
   );
 }
 
-function EmptyState({ hasFilter, onClear, message }: { hasFilter: boolean; onClear: () => void; message?: string }) {
+function EmptyState({ hasFilter, message }: { hasFilter: boolean; message?: string }) {
   return (
     <div style={{
       padding: '40px 24px', borderRadius: 8,
@@ -841,25 +830,13 @@ function EmptyState({ hasFilter, onClear, message }: { hasFilter: boolean; onCle
       <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--txt)', marginBottom: 6 }}>
         {message ?? (hasFilter ? 'No entries match this filter' : 'No EOD reports yet')}
       </div>
-      <div style={{ fontSize: 13, color: 'var(--txt-mut)', marginBottom: hasFilter ? 16 : 0 }}>
+      <div style={{ fontSize: 13, color: 'var(--txt-mut)' }}>
         {message
           ? 'Correct the highlighted date field to see your reports.'
           : hasFilter
-            ? 'Try a different status filter to see more entries.'
+            ? 'Try different filters, or use Clear filters above, to see more entries.'
             : 'Submit your first end-of-day report to get started.'}
       </div>
-      {hasFilter && (
-        <button
-          onClick={onClear}
-          style={{
-            padding: '7px 16px', borderRadius: 6,
-            background: 'var(--raised2)', border: '1px solid var(--line2)',
-            color: 'var(--txt)', fontSize: 13, cursor: 'pointer',
-          }}
-        >
-          Clear filter
-        </button>
-      )}
     </div>
   );
 }

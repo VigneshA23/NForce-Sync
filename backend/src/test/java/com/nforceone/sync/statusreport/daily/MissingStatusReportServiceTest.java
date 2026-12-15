@@ -57,7 +57,6 @@ class MissingStatusReportServiceTest {
 
     private MissingStatusReportService build() {
         ScopedStatusReportService scoped = new ScopedStatusReportService(w.users, w.projects, w.leads, w.store, w.policy, mock(ScopedStatusReportRepository.class));
-        when(repo.pocAssignedAt(any())).thenReturn(Map.of());
         when(repo.remindedAt(any(), any())).thenReturn(Map.of());
         when(repo.tryLock(anyLong(), any(), anyLong(), anyLong(), anyString())).thenReturn(true);
         return new MissingStatusReportService(w.users, w.projects, w.holidays, shifts, designations, w.clock, w.window, w.policy, w.store, notifications, repo, scoped);
@@ -129,12 +128,10 @@ class MissingStatusReportServiceTest {
     }
 
     @Test
-    void daysBeforeThePocWasAssignedAreNotTheirs() {
-        when(repo.pocAssignedAt(any())).thenReturn(Map.of(10L, Instant.parse("2026-11-25T05:00:00Z")));              // took over on 25 Nov
+    void aPocReassignmentDoesNotHideDaysMissedBefore() {                                                              // SYNC-881
         Row row = asLead("2026-11-23", "2026-11-26").rows().get(0);
-        assertEquals(List.of(MON.plusDays(2)), row.dates());
-        assertEquals(1, row.workingDays());
-        assertEquals("MISSING", row.status());
+        assertEquals(List.of(MON, MON.plusDays(1), MON.plusDays(2)), row.dates());
+        assertEquals(w.a.getId(), row.pocId());                                                                       // reminders go to the current POC
     }
 
     @Test
