@@ -166,23 +166,23 @@ class StatusReportReviewServiceTest {
     }
 
     @Test
-    void theReplacedTeamLeadSeesTheWholeProjectButOnlyDecidesWhatWasRoutedToThem_SYNC843() {
+    void theReplacedTeamLeadKeepsOnlyWhatWasRoutedToThemNotTheRestOfTheProject_SYNC886() {
         long mine = submitted("2026-11-23");
         long decided = submitted("2026-11-24");
         w.review.approve(w.lead1.getEmail(), decided, (long) version(decided));          // decided before the change: still theirs to see
         DailyReportBody b = DailyFixtures.valid(10L, "2026-11-25");
         long routedToLead2 = w.store.insert(10, w.a.getId(), "Daily - P1 - 25-11-2026", b, "h-lead2");
         w.store.force(routedToLead2, "SUBMITTED");
-        w.store.recs.get(routedToLead2).approverId = w.lead2.getId();                       // routed to somebody else
+        w.store.recs.get(routedToLead2).approverId = w.lead2.getId();                       // submitted or resubmitted after the change: routed to the new Team Lead
         replaceLead1WithLead2();
 
         List<ReviewRow> queue = w.review.queue(w.lead1.getEmail(), null, null, null);
-        assertEquals(java.util.Set.of(mine, decided, routedToLead2), queue.stream().map(ReviewRow::id).collect(java.util.stream.Collectors.toSet()));   // the whole project is visible
+        assertEquals(java.util.Set.of(mine, decided), queue.stream().map(ReviewRow::id).collect(java.util.stream.Collectors.toSet()));   // only what was routed to them: the new report is not listed
         assertTrue(queue.stream().filter(r -> r.id() == mine).findFirst().orElseThrow().canDecide());                    // theirs to decide
-        assertFalse(queue.stream().filter(r -> r.id() == routedToLead2).findFirst().orElseThrow().canDecide());          // the new TL's: read-only for them
         assertFalse(queue.stream().filter(r -> r.id() == decided).findFirst().orElseThrow().canDecide());                // decided: read-only
-        w.review.history(w.lead1.getEmail(), routedToLead2);                                                              // readable
-        assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), routedToLead2, 0L));                                 // but not decidable
+        assertStatus(403, () -> w.review.history(w.lead1.getEmail(), routedToLead2));                                     // not readable either
+        assertStatus(403, () -> w.review.approve(w.lead1.getEmail(), routedToLead2, 0L));                                 // nor decidable
+        assertTrue(w.review.queue(w.lead2.getEmail(), null, null, null).stream().anyMatch(r -> r.id() == routedToLead2));   // the new Team Lead has it
     }
 
     @Test

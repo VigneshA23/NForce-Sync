@@ -70,14 +70,14 @@ class ScopedStatusReportServiceTest {
     /* ------------------------------------------------------------------------------------------------ SYNC-773 */
 
     @Test
-    void aReplacedTeamLeadStillLeadingAnotherProjectKeepsTheWholeReassignedProject_SYNC843() {
+    void aReplacedTeamLeadStillLeadingAnotherProjectKeepsOnlyTheirOwnRoutedReports_SYNC886() {
         long id = w.service.create(w.a.getEmail(), DailyFixtures.valid(10L, "2026-11-23")).id();
         w.service.submit(w.a.getEmail(), id);               // routed to lead1
         w.p1.setLead(w.lead2);                              // only P1 moves; lead1 still leads P3, P4, P6
         repoReturns();
 
         service.list(w.lead1.getEmail(), "tl", new Filters(null, null, null, null, null));
-        assertEquals(Set.of(10L, 30L, 40L, 60L), scopeSentToRepo());   // P1 stays in scope: every report there, not only the ones routed to lead1
+        assertEquals(Set.of(30L, 40L, 60L), scopeSentToRepo());   // P1 is out of scope; the approver grant below keeps only the reports routed to lead1
         assertEquals(w.lead1.getId(), approverSentToRepo());
     }
 
@@ -90,7 +90,7 @@ class ScopedStatusReportServiceTest {
         repoReturns();
 
         service.list(w.lead1.getEmail(), "tl", new Filters(null, null, null, null, null));   // no longer a 403
-        assertEquals(Set.of(10L), scopeSentToRepo());               // only the project they approved in (SYNC-843: all of its reports) ...
+        assertEquals(Set.of(), scopeSentToRepo());                  // no project of their own; the approver grant below keeps only the reports routed to them ...
         assertEquals(w.lead1.getId(), approverSentToRepo());
     }
 

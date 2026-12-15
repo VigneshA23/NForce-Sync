@@ -224,14 +224,6 @@ final class InMemoryStatusReportStore implements StatusReportStore {
     }
 
     @Override
-    public boolean wasApproverIn(long userId, long projectId) {
-        for (Rec r : recs.values()) {
-            if (!r.state.equals("DRAFT") && r.projectId == projectId && Long.valueOf(userId).equals(r.approverId)) return true;
-        }
-        return false;
-    }
-
-    @Override
     public java.util.Set<Long> approverPendingProjectIds(long approverId, String reportType) {
         java.util.Set<Long> out = new java.util.HashSet<>();
         for (Rec r : recs.values()) {

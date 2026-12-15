@@ -225,13 +225,6 @@ public class JdbcStatusReportStore implements StatusReportStore {
                 + "AND state <> 'DRAFT' AND superseded_at IS NULL", Long.class, typeOf(reportType), approverId));
     }
 
-    @Override
-    public boolean wasApproverIn(long userId, long projectId) {
-        Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM status_report WHERE project_id = ? AND approver_id = ? AND state <> 'DRAFT'",
-                Integer.class, projectId, userId);
-        return n != null && n > 0;
-    }
-
     /* ----------------------------------------------------------------------------------- earlier versions (V124) */
 
     private final AtomicBoolean versionTableKnown = new AtomicBoolean(false);
