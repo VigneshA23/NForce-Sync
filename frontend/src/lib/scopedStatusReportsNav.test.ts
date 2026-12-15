@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PM_STATUS_REPORTS_PATH, TEAM_STATUS_REPORTS_PATH, getNavPaths, getNavSections, isNavGroup } from './nav';
+import { PM_STATUS_REPORTS_PATH, TEAM_STATUS_REPORTS_PATH, getNavPaths, getNavSections, isNavGroup, navPathFor } from './nav';
 import type { NavItem } from './nav';
 import type { Role } from './types';
 import type { ServerUserCapabilities } from '../api/auth';
@@ -53,5 +53,21 @@ describe('PM "Status Reports" (SYNC-725)', () => {
     const keys = entries('pm', both).map(i => i.key);
     expect(keys.filter(k => k === 'pm-status-reports')).toHaveLength(1);
     expect(keys.filter(k => k === 'lead-status-reports')).toHaveLength(1);
+  });
+});
+
+describe('Team Lead opens a report from their Status Reports list (SYNC-885)', () => {
+  const leadOnly = leads;
+  it('the read-only view is allowed exactly when the list is, even without Report Review', () => {
+    expect(getNavPaths('employee', leadOnly)).not.toContain('/report-review');
+    expect(getNavPaths('employee', leadOnly)).toContain(TEAM_STATUS_REPORTS_PATH);
+    expect(navPathFor('/team/status-reports/42')).toBe(TEAM_STATUS_REPORTS_PATH);
+    expect(getNavPaths('employee', leadOnly)).toContain(navPathFor('/team/status-reports/42'));
+  });
+  it('is not allowed for someone who leads nothing', () => {
+    expect(getNavPaths('employee', base)).not.toContain(navPathFor('/team/status-reports/42'));
+  });
+  it('the Review target (Status Report Approvals) is allowed for a lead-only Team Lead', () => {
+    expect(getNavPaths('employee', leadOnly)).toContain('/team/status-report-approvals');
   });
 });
