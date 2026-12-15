@@ -33,6 +33,7 @@ const StatusHistory       = lazy(() => import('./pages/statusReport/StatusHistor
 const DailyReport          = lazy(() => import('./pages/statusReport/DailyReportPage'));
 const WeeklyReport         = lazy(() => import('./pages/statusReport/WeeklyReportPage'));
 const ReportReview        = lazy(() => import('./pages/statusReport/ReportReviewPage'));
+const TeamReportView      = lazy(() => import('./pages/statusReport/ReportReviewPage').then(m => ({ default: m.TeamReportView })));
 const TeamLeadStatusReports = lazy(() => import('./pages/statusReport/ScopedStatusReports').then(m => ({ default: m.TeamLeadStatusReports })));
 const PmStatusReports     = lazy(() => import('./pages/statusReport/ScopedStatusReports').then(m => ({ default: m.PmStatusReports })));
 const StatusReportApprovals = lazy(() => import('./pages/statusReport/StatusReportApprovalsPage'));
@@ -253,6 +254,7 @@ function AppRoutes() {
             <Route path="/team/eod-inbox"   element={<EodInbox />} />
             <Route path="/team/reports"     element={<LeadReportsDashboard />} />
             <Route path="/team/status-reports" element={<TeamLeadStatusReports />} />
+            <Route path="/team/status-reports/:id" element={<TeamReportView />} />
 
             {/* ── Project Manager ────────────────────── */}
             <Route path="/projects/dashboard"      element={<ProjectDashboard />} />

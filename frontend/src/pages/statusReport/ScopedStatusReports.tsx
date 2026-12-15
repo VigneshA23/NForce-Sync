@@ -12,7 +12,7 @@ import { downloadReportExcel, httpStatusOf } from '../../api/statusReport';
 import { initialReportRange } from '../../lib/reportDefaultRange';
 import { useReportPreset } from '../../lib/useReportPreset';
 import { groupByProjectMonth } from '../../lib/groupReports';
-import { REPORT_REVIEW_PATH } from '../../lib/nav';
+import { REPORT_REVIEW_PATH, STATUS_REPORT_APPROVALS_PATH, TEAM_STATUS_REPORTS_PATH } from '../../lib/nav';
 import { extractError } from '../../lib/extractError';
 import { formatDay, formatIst, monthLabel, REPORT_STATE_COLOR, REPORT_STATE_LABEL } from '../../lib/statusReportFormat';
 import { tableCardStyle, tableTdStyle, tableThStyle } from '../../lib/tableStyles';
@@ -30,7 +30,10 @@ const noticeStyle = (color: string): React.CSSProperties => ({
 
 /** The read-only preview (with its Excel download); the approval screen is the same page without `view=1`. */
 const viewPath = (id: number) => `${REPORT_REVIEW_PATH}?report=${id}&view=1`;
-const reviewPath = (id: number) => `${REPORT_REVIEW_PATH}?report=${id}`;
+/** SYNC-885: a Team Lead who leads but manages no project has no Report Review page (nav.ts), so /report-review sent them to the Dashboard. Their own
+ *  list opens the read-only view under /team/status-reports and the decision on Status Report Approvals, both allowed exactly when this list is. */
+const tlViewPath = (id: number) => `${TEAM_STATUS_REPORTS_PATH}/${id}`;
+const tlReviewPath = (id: number) => `${STATUS_REPORT_APPROVALS_PATH}?report=${id}`;
 
 /** Team Lead: the Daily status reports of the projects they lead, as one flat table. */
 export function TeamLeadStatusReports() {
@@ -207,9 +210,9 @@ function TlTable({ rows }: { rows: ScopedReportRow[] }) {
                   <td style={tableTdStyle}>{decidedBy(r)}</td>
                   <td style={{ ...tableTdStyle, whiteSpace: 'nowrap' }}>{formatIst(r.decidedAt)}</td>
                   <td style={{ ...tableTdStyle, whiteSpace: 'nowrap', textAlign: 'right' }}>
-                    <Link to={viewPath(r.id)} className="nf-btn nf-btn--neutral" style={linkBtn} aria-label={`View ${label}`}>View</Link>
+                    <Link to={tlViewPath(r.id)} className="nf-btn nf-btn--neutral" style={linkBtn} aria-label={`View ${label}`}>View</Link>
                     {r.canDecide && (
-                      <>{' '}<Link to={reviewPath(r.id)} className="nf-btn nf-btn--primary" style={{ ...btnPrimary, ...btnSm, ...linkReset }} aria-label={`Review ${label}`}>Review</Link></>
+                      <>{' '}<Link to={tlReviewPath(r.id)} className="nf-btn nf-btn--primary" style={{ ...btnPrimary, ...btnSm, ...linkReset }} aria-label={`Review ${label}`}>Review</Link></>
                     )}
                   </td>
                 </tr>

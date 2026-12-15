@@ -58,8 +58,8 @@ describe('Team Lead page', () => {
     expect(screen.getAllByRole('link', { name: /^View / })).toHaveLength(2);
     const review = screen.getAllByRole('link', { name: /^Review / });
     expect(review).toHaveLength(1);
-    expect(review[0].getAttribute('href')).toBe('/report-review?report=1');
-    expect(screen.getAllByRole('link', { name: /^View / })[0].getAttribute('href')).toBe('/report-review?report=1&view=1');
+    expect(review[0].getAttribute('href')).toBe('/team/status-report-approvals?report=1');   // SYNC-885: not /report-review, which a lead-only Team Lead cannot open
+    expect(screen.getAllByRole('link', { name: /^View / })[0].getAttribute('href')).toBe('/team/status-reports/1');
   });
 
   it('a 403 shows not-authorized', async () => {

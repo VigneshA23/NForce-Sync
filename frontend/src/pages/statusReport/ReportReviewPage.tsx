@@ -1,7 +1,8 @@
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ClipboardCheck } from 'lucide-react';
 import { PageHeader } from '../../components/PageHeader';
 import { btnNeutral, chipStyle } from '../../lib/uiStyles';
+import { NotAuthorized } from '../NotAuthorized';
 import { ApprovalsView } from './ApprovalsView';
 import { ReportDetail, type ReportType } from './ReportDetail';
 
@@ -22,6 +23,12 @@ export default function ReportReviewPage() {
   const id = Number.isInteger(parsed) && parsed > 0 ? parsed : null;
   if (params.get('view') === '1' && id !== null) return <ReportView id={id} type={params.get('type') === 'weekly' ? 'weekly' : 'daily'} />;
   return <ReviewScreen />;
+}
+
+/** /team/status-reports/:id (SYNC-885): the same read-only view, reachable by a Team Lead who has no Report Review page. */
+export function TeamReportView() {
+  const parsed = Number(useParams().id);
+  return Number.isInteger(parsed) && parsed > 0 ? <ReportView id={parsed} type="daily" /> : <NotAuthorized />;
 }
 
 function ReportView({ id, type }: { id: number; type: ReportType }) {
