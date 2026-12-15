@@ -8,6 +8,7 @@ import { EodReportKpis } from '../../components/EodReportKpis';
 import type { ReportRangePreset } from '../../lib/dateRange';
 import { initialReportRange, showsCurrentMonthNote } from '../../lib/reportDefaultRange';
 import { useReportPreset } from '../../lib/useReportPreset';
+import { btnNeutral, btnSm } from '../../lib/uiStyles';
 import { GlobalLoader } from '../../components/GlobalLoader';
 import { FilterSelect } from '../../components/FilterSelect';
 import { TimeAdjustmentBadge } from '../../components/TimeAdjustmentBadge';
@@ -253,8 +254,10 @@ function EmployeeSearch({ query, onQueryChange, matches, onPick }: {
 
 function FilterBar({
   filters, onChange, format, onFormatChange, onDownloadAll, downloadingAll,
-  employeeMatches, onPickEmployee, preset, onPresetSelect,
+  employeeMatches, onPickEmployee, preset, onPresetSelect, onClear,
 }: {
+  /** SYNC-877: resets every filter (range, client, project, team lead, employee) to its default. */
+  onClear: () => void;
   preset: ReportRangePreset;
   onPresetSelect: (preset: ReportRangePreset) => void;
   filters: Filters;
@@ -298,6 +301,7 @@ function FilterBar({
   // Exporting without a range would fall back to the server's default window (month-to-date),
   // silently downloading a period nobody asked for. Same gate the on-screen report uses.
   const hasRange = filters.from !== '' && filters.to !== '';
+  const filtersChanged = JSON.stringify(filters) !== JSON.stringify(defaultFilters());
 
   return (
     <Card style={{ padding: '14px 16px', marginBottom: 16 }}>
@@ -358,6 +362,7 @@ function FilterBar({
       </div>
       {showsCurrentMonthNote({ from: filters.from, to: filters.to }) && <CurrentMonthNote />}
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+        <button type="button" onClick={onClear} disabled={!filtersChanged} className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }}>Clear filters</button>
         <div style={{ flex: 1 }} />
         <div style={{ display: 'flex', border: '1px solid var(--line2)', borderRadius: 8, overflow: 'hidden' }}>
           {EXPORT_FORMATS.map(f => (
@@ -811,9 +816,14 @@ export default function LeadEodByEmployeeReport() {
   const [filters, setFilters] = useState<Filters>(() => defaultFilters());
   // Preset pills: picking one sets From/To; editing either date by hand makes Custom active.
   // Changing any other filter leaves the pill as it was (useReportPreset).
-  const { preset, onPresetSelect, noteRangeEdit } = useReportPreset(
+  const { preset, onPresetSelect, noteRangeEdit, reset: resetPreset } = useReportPreset(
     ({ from, to }) => setFilters(f => ({ ...f, from, to })),
   );
+  // SYNC-877: one Clear filters for the page: back to this month, nothing else chosen.
+  function clearFilters() {
+    resetPreset();
+    setFilters(defaultFilters());
+  }
   function handleFilterChange(next: Filters) {
     noteRangeEdit(filters, next);
     setFilters(next);
@@ -901,7 +911,7 @@ export default function LeadEodByEmployeeReport() {
 
       <FilterBar
         filters={filters} onChange={handleFilterChange}
-        preset={preset} onPresetSelect={onPresetSelect}
+        preset={preset} onPresetSelect={onPresetSelect} onClear={clearFilters}
         format={format} onFormatChange={setFormat}
         onDownloadAll={() => runExport('all')} downloadingAll={exportingKey === 'all'}
         employeeMatches={employeeMatches} onPickEmployee={pickEmployee}

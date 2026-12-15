@@ -36,7 +36,7 @@ function timeIst(iso: string): string {
  */
 export function MissingStatusReports({ role }: { role: ScopedRole }) {
   const [filters, setFilters] = useState<MissingFilters>(() => ({ project: null, q: '', ...initialReportRange() }));
-  const { preset, onPresetSelect, noteRangeEdit } = useReportPreset(({ from, to }) => setFilters(f => ({ ...f, from, to })));
+  const { preset, onPresetSelect, noteRangeEdit, reset: resetPreset } = useReportPreset(({ from, to }) => setFilters(f => ({ ...f, from, to })));
   const [search, setSearch] = useState('');
   const [gapsFor, setGapsFor] = useState<MissingRow | null>(null);
   const [remindFor, setRemindFor] = useState<MissingRow | null>(null);
@@ -62,6 +62,14 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
   function change(next: MissingFilters) {
     noteRangeEdit(filters, next);
     setFilters(next);
+  }
+  // SYNC-877: one Clear filters for the page; back to the defaults (this month, all projects, no POC search)
+  const defaults = initialReportRange();
+  const filtersActive = filters.project !== null || filters.q !== '' || search !== '' || filters.from !== defaults.from || filters.to !== defaults.to;
+  function clearFilters() {
+    setSearch('');
+    setFilters({ project: null, q: '', ...initialReportRange() });
+    resetPreset();
   }
   const set = <K extends keyof MissingFilters>(k: K, v: MissingFilters[K]) => change({ ...filters, [k]: v });
 
@@ -128,8 +136,11 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
             </span>
           </div>
         </div>
-        <div style={{ marginTop: 10, fontSize: 12, color: 'var(--txt-dim)' }}>
-          Only working days count: weekends, Sync holidays, waivers and days before the POC was assigned are left out, and today counts only after the shift cutoff.
+        <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12, color: 'var(--txt-dim)' }}>
+            Only working days count: weekends, Sync holidays and waivers are left out, and today counts only after the shift cutoff.
+          </span>
+          <button type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} disabled={!filtersActive} onClick={clearFilters}>Clear filters</button>
         </div>
       </div>
 
