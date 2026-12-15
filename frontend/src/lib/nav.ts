@@ -551,6 +551,9 @@ const NAV_DETAIL_ROUTES: { pattern: RegExp; parent: string; /** a third breadcru
   // by anyone who cannot see the Status Report item. The server's own project-scoped check stays the authority.
   { pattern: /^\/status-report\/weekly\/\d+$/, parent: STATUS_REPORT_PATH, crumb: 'Weekly report' },
   { pattern: /^\/status-report\/weekly\/new$/, parent: STATUS_REPORT_PATH, crumb: 'New weekly report' },
+  // SYNC-885: the read-only view a Team Lead opens from their Status Reports list. It hangs under that item, so it is allowed exactly when the list is
+  // (a Team Lead without Report Review used to be bounced to the Dashboard from /report-review). The server's own scope check stays the authority.
+  { pattern: /^\/team\/status-reports\/\d+$/, parent: TEAM_STATUS_REPORTS_PATH, crumb: 'Report' },
 ];
 
 /** The extra breadcrumb level for a registered detail route (e.g. "Project settings"), if it has one. */
