@@ -166,6 +166,13 @@ class MissingStatusReportServiceTest {
     }
 
     @Test
+    void aReplacedTeamLeadNoLongerSeesTheProjectsMissingReports_SYNC886() {
+        w.p1.setLead(w.lead2);                                                                                        // TL A (lead1) is replaced by TL B on P1
+        assertTrue(asLead("2026-11-23", "2026-11-26").rows().stream().noneMatch(r -> r.projectId() == 10L));          // P1 is not in TL A's list any more ...
+        assertTrue(service.list(w.lead2.getEmail(), "tl", range("2026-11-23", "2026-11-26")).rows().stream().anyMatch(r -> r.projectId() == 10L));   // ... and is in TL B's
+    }
+
+    @Test
     void theProjectAndPocFiltersNarrowTheList() {
         w.setPoc(w.p6, w.b);
         w.allocate(w.p6, w.b);

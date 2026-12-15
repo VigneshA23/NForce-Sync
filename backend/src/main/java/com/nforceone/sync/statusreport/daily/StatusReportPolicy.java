@@ -105,26 +105,14 @@ public class StatusReportPolicy {
         return isActive(actor) && !"DRAFT".equals(state) && approverId != null && actor.getId().equals(approverId);
     }
 
-    public void requireCanRead(AppUser actor, Project project, long ownerId, Long approverId) {
-        requireCanRead(actor, project, ownerId, approverId, false);
-    }
-
     /**
-     * SYNC-843: {@code formerApprover} = the person was the stored approver of some report of this project. After the Team Lead is
-     * replaced they keep reading EVERY submitted report of the project (read-only unless {@link #canDecide} still lets them act),
-     * not just the ones routed to them, so the list and the detail agree and nothing is half-hidden.
+     * SYNC-886: reading is the project's current people plus the stored approver of THIS report. A replaced Team Lead is no longer given the rest of the
+     * project (SYNC-843 did): a report submitted or resubmitted after the change is routed to the new Team Lead, so it is not theirs to read.
      */
-    public void requireCanRead(AppUser actor, Project project, long ownerId, Long approverId, boolean formerApprover) {
-        if (!canRead(actor, project, ownerId) && !(isActive(actor) && formerApprover)
-                && !(isActive(actor) && approverId != null && actor.getId().equals(approverId))) {
+    public void requireCanRead(AppUser actor, Project project, long ownerId, Long approverId) {
+        if (!canRead(actor, project, ownerId) && !(isActive(actor) && approverId != null && actor.getId().equals(approverId))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, CANNOT_SEE);
         }
-    }
-
-    /** As {@link #canRead(AppUser, Project, long, String, Long)}, plus the project-wide read of a former approver (SYNC-843). */
-    public boolean canRead(AppUser actor, Project project, long ownerId, String state, Long approverId, boolean formerApprover) {
-        if (canRead(actor, project, ownerId, state, approverId)) return true;
-        return isActive(actor) && formerApprover && !"DRAFT".equals(state);
     }
 
     /**

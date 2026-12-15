@@ -106,10 +106,7 @@ public class StatusReportReviewService {
         if (projectId != null && scope != null && !scope.contains(projectId) && !waiting.contains(projectId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE);
         }
-        if (scope != null && !waiting.isEmpty()) {   // SYNC-843: a replaced Team Lead keeps the WHOLE project (read-only unless canDecide), not just their own rows
-            scope = new java.util.LinkedHashSet<>(scope);
-            scope.addAll(waiting);
-        }
+        // SYNC-886: only the reports routed to them (the approver grant below), not the rest of the project; a report submitted or resubmitted after the Team Lead changed is the new one's
         Map<Long, Project> cache = new HashMap<>();
         Map<Long, String> approverNames = new HashMap<>();
         boolean weekly = "WEEKLY".equals(reportType);
@@ -177,9 +174,8 @@ public class StatusReportReviewService {
         AppUser actor = actor(email);
         StoredReport r = store.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
         Project project = projects.findById(r.projectId()).orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE));
-        boolean former = store.wasApproverIn(actor.getId(), r.projectId());   // SYNC-843: a replaced Team Lead reads the whole project
-        policy.requireCanRead(actor, project, r.ownerId(), r.approverId(), former);   // SYNC-773: the stored approver keeps reading what was routed to them
-        if (!policy.canRead(actor, project, r.ownerId(), r.state(), r.approverId(), former)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
+        policy.requireCanRead(actor, project, r.ownerId(), r.approverId());   // SYNC-773: the stored approver keeps reading what was routed to them
+        if (!policy.canRead(actor, project, r.ownerId(), r.state(), r.approverId())) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
         return r;
     }
 
