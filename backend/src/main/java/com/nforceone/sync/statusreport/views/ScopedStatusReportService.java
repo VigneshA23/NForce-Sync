@@ -66,10 +66,8 @@ public class ScopedStatusReportService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, StatusReportPolicy.CANNOT_SEE);
         }
         validate(f);
-        if (!waiting.isEmpty()) {   // SYNC-843: a replaced Team Lead keeps the WHOLE project (read-only unless canDecide), not just their own rows
-            scope = new java.util.LinkedHashSet<>(scope);
-            scope.addAll(waiting);
-        }
+        // SYNC-886: a replaced Team Lead keeps ONLY the reports routed to them (approverId below), never the rest of the project: a report submitted or
+        // resubmitted after the change is routed to the new Team Lead and is not theirs. (SYNC-843 once gave them the whole project.)
 
         Map<Long, Project> cache = new HashMap<>();
         List<ScopedStatusReportRepository.Stored> stored = repo.list(scope, approverId, f, ScopedStatusReportRepository.LIST_LIMIT);
