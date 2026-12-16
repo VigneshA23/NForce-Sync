@@ -86,8 +86,8 @@ public class PocNotifier {
     }
 
     /**
-     * A project's Project Manager changed: tells the NEW Project Manager (never the old one, never the person who made the edit,
-     * never someone who is not an active user) and who the project's Status Report POC is. The POC itself is unchanged.
+     * A project's Project Manager changed: tells the NEW Project Manager that they were assigned (SYNC-892/893; never the old one, never the person who made the edit,
+     * never someone who is not an active user). The POC itself is unchanged.
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onProjectPmChanged(ProjectPmChanged event) {
@@ -130,9 +130,8 @@ public class PocNotifier {
         if (pm == null) {
             return;
         }
-        boolean hasPoc = e.pocName() != null && !e.pocName().isBlank();
-        String message = "You are now the Project Manager of " + e.projectCode() + " \u2013 " + e.projectName() + ". "
-                + (hasPoc ? "Its Status Report POC is " + e.pocName() + "." : "It has no Status Report POC set.");
+        // SYNC-892/893: the wording QA expects, the same at project creation and on an Edit.
+        String message = "You have been assigned as Project Manager for " + e.projectName() + ".";
         notifications.send(pm.getId(), TYPE_PM_ASSIGNED, TITLE_PM_ASSIGNED, message,
                 pm.getRole() == AppUser.Role.PM ? settingsLink(e.projectId()) : null);
     }
