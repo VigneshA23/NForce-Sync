@@ -974,8 +974,8 @@ export default function SubmitEOD() {
     const requiredMinHours = isHalfLeave ? halfDayHoursCap : dailyHoursCap;
     if (!isWeekend && effectiveLoggedHours < requiredMinHours - 0.001) {
       errs.push(isHalfLeave
-        ? `Minimum ${requiredMinHours.toFixed(1)} hours required for ${HALF_LEAVE_LABELS[dayType]} - you've logged ${effectiveLoggedHours.toFixed(2)} hours.`
-        : `Minimum ${requiredMinHours.toFixed(1)} hours required for a working day - you've logged ${effectiveLoggedHours.toFixed(2)} hours.`);
+        ? `Minimum ${requiredMinHours.toFixed(2)} hours required for ${HALF_LEAVE_LABELS[dayType]} - you've logged ${effectiveLoggedHours.toFixed(2)} hours.`
+        : `Minimum ${requiredMinHours.toFixed(2)} hours required for a working day - you've logged ${effectiveLoggedHours.toFixed(2)} hours.`);
     }
     if (effectiveLoggedHours > MAX_HOURS_PER_DAY + 0.001) {
       errs.push(`Total hours (${effectiveLoggedHours.toFixed(2)}) cannot exceed ${MAX_HOURS_PER_DAY} for a single day.`);
@@ -1350,9 +1350,9 @@ export default function SubmitEOD() {
                             (45 minutes → ".45", NOT decimal-hours ".75") — never decimal math when an
                             adjustment is active. Denominator: the fixed target, plain decimal. */}
                         <span style={{ color: 'var(--txt)', fontWeight: 600 }}>
-                          {adjActive ? formatHrsMinutes(totalMinutesLogged) : totalHours.toFixed(1)}
+                          {adjActive ? formatHrsMinutes(totalMinutesLogged) : totalHours.toFixed(2)}
                         </span>
-                        {' '}/ {expectedHrs.toFixed(1)} hrs {adjActive ? 'expected' : 'total'}
+                        {' '}/ {expectedHrs.toFixed(2)} hrs {adjActive ? 'expected' : 'total'}
                       </div>
                     </div>
                   </div>
@@ -1503,8 +1503,8 @@ export default function SubmitEOD() {
                 }}>
                   <AlertTriangle size={14} style={{ flexShrink: 0 }} aria-hidden />
                   <span>
-                    Log {hoursShortBy.toFixed(1)} more hour{hoursShortBy > 1.001 ? 's' : ''} to submit
-                    {' '}({effectiveLoggedHours.toFixed(1)} / {expectedHrs.toFixed(1)} hrs)
+                    Log {hoursShortBy.toFixed(2)} more hours to submit
+                    {' '}({effectiveLoggedHours.toFixed(2)} / {expectedHrs.toFixed(2)} hrs)
                   </span>
                 </div>
               )}
@@ -1524,7 +1524,7 @@ export default function SubmitEOD() {
                 <button
                   onClick={handleSubmit}
                   disabled={draftMutation.isPending || submitMutation.isPending || hoursShort}
-                  title={hoursShort ? `Log ${hoursShortBy.toFixed(1)} more hour(s) to submit` : undefined}
+                  title={hoursShort ? `Log ${hoursShortBy.toFixed(2)} more hours to submit` : undefined}
                   style={{
                     padding: '9px 22px', borderRadius: 10,
                     background: !submitReady ? 'var(--raised2)' : 'var(--brand)',
