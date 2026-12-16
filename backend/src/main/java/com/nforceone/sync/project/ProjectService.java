@@ -152,6 +152,10 @@ public class ProjectService {
 
         Project saved = projectRepository.save(project);
         publishLeadAssigned(saved, actingEmail);
+        // SYNC-892: the Project Manager chosen at creation is told too (a new project has no POC yet)
+        AppUser creator = actingEmail == null ? null : appUserRepository.findByEmailAndDeletedAtIsNull(actingEmail).orElse(null);
+        events.publishEvent(new ProjectPmChanged(saved.getId(), saved.getCode(), saved.getName(),
+                saved.getPm().getId(), creator == null ? null : creator.getId(), null));
         return ProjectFullDto.from(saved, 0);
     }
 
