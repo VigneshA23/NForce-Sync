@@ -8,6 +8,7 @@ import { FontSizeProvider } from './lib/fontSize';
 import { AccessibilityProvider } from './lib/accessibility';
 import { AuthProvider, useAuth, ROLE_LANDING, resolveAllowedRoute } from './lib/auth';
 import { pathToRestoreAfterReload } from './lib/lastPath';
+import { withoutTrailingSlash } from './lib/nav';
 import { ToastProvider } from './lib/toast';
 import { todayISO } from './lib/date';
 import { prefetchTeamLeadLanding } from './api/teamLead';
@@ -210,6 +211,11 @@ function EodSubmitRoute() {
 }
 
 function AppRoutes() {
+  const { pathname, search, hash } = useLocation();
+  // SYNC-894: the host redirects a deep link to its slashed form ("/eod/history/"); keep one canonical URL so every path check agrees.
+  if (pathname.length > 1 && pathname.endsWith('/')) {
+    return <Navigate to={withoutTrailingSlash(pathname) + search + hash} replace />;
+  }
   return (
     <Routes>
       {/* Auth routes — redirect to dashboard if already signed in */}

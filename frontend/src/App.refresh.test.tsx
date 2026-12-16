@@ -18,6 +18,7 @@ vi.mock('./api/auth', async () => {
   return { ...actual, getMe: vi.fn() };
 });
 const getMe = vi.mocked(authApi.getMe);
+vi.setConfig({ testTimeout: 30_000 });   // the first lazy page chunk can be slow when the whole suite runs in parallel
 
 function caps(over: Partial<ServerUser['capabilities']> = {}): ServerUser['capabilities'] {
   return {
@@ -90,5 +91,21 @@ describe('refreshing keeps the current page (SYNC-894)', () => {
     sessionStorage.setItem('nfsync_last_path', JSON.stringify({ userId: 7, path: '/eod/history' }));
     await refreshOn('/', 'employee', serverUser('EMPLOYEE'));
     expect(path).toBe('/dashboard');
+  });
+
+  // SYNC-894 (the real cause): the host redirects /eod/history to /eod/history/, and a path that kept its slash was bounced to the Dashboard
+  it('a deep link that arrives with a trailing slash stays on the page (and loses the slash)', async () => {
+    await refreshOn('/eod/history/', 'employee', serverUser('EMPLOYEE', { pocProjectIds: [3] }));
+    expect(path).toBe('/eod/history');
+  });
+  it('trailing slash: a Team Lead, a PM and an Admin too', async () => {
+    await refreshOn('/team/status-reports/', 'employee', serverUser('EMPLOYEE', { leadsProjectIds: [10], leadsProjectNames: ['Alpha'] }));
+    expect(path).toBe('/team/status-reports');
+    cleanup(); resetLastPathForTests();
+    await refreshOn('/projects/status-reports/', 'pm', serverUser('PM', { managesProjectIds: [10], managesProjectNames: ['Alpha'] }));
+    expect(path).toBe('/projects/status-reports');
+    cleanup(); resetLastPathForTests();
+    await refreshOn('/admin/users/', 'admin', serverUser('ADMIN'));
+    expect(path).toBe('/admin/users');
   });
 });

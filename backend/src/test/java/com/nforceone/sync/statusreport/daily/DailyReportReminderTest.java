@@ -155,4 +155,22 @@ class DailyReportReminderTest {
         assertEquals("true", on.havingValue());
         assertTrue(on.matchIfMissing(), "a missing property must mean on, or the reminder never runs");
     }
+
+    @Test
+    void aLateShiftPocOfAProjectWithNoStartDateIsToldAfterMidnight_SYNC875() {
+        // 16:00-01:00 with a 3h cutoff: the cutoff of Monday 23 Nov is 04:00 on Tuesday 24 Nov
+        ShiftDefinition night = new ShiftDefinition();
+        night.setId(2L);
+        night.setName("Night");
+        night.setStartTime(LocalTime.of(16, 0));
+        night.setEndTime(LocalTime.of(1, 0));
+        night.setEodCutoffHours(BigDecimal.valueOf(3));
+        night.setActive(true);
+        when(shifts.findById(2L)).thenReturn(Optional.of(night));
+        w.a.setShiftId(2L);
+        w.p1.setStartDate(null);                                          // "owed from today": must be judged for the work date, not for 04:00 on the 24th
+
+        assertEquals(1, reminder.run(at(11, 24, 4, 0)));
+        assertTrue(sent.get(0).title().contains("23-11-2026"), sent.get(0).title());
+    }
 }
