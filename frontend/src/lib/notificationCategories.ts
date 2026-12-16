@@ -62,6 +62,7 @@ export const NOTIFICATION_TYPE_CATEGORY: Record<string, NotificationCategoryKey>
   STATUS_REPORT_POC_CHANGED: 'PROJECT_STATUS',
   STATUS_REPORT_POC_AUTO_CLEARED: 'PROJECT_STATUS',
   PROJECT_PM_ASSIGNED: 'PROJECT_STATUS',
+  PROJECT_LEAD_ASSIGNED: 'PROJECT_STATUS',
 };
 
 /** A type that is not listed (ACCOUNT_CREATED, TEAM_MEMBER_ADDED, a brand-new type...) is Account & system. */

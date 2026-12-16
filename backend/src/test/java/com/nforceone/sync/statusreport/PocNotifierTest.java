@@ -342,6 +342,40 @@ class PocNotifierTest {
         assertFalse(listener.fallbackExecution());
     }
 
+    // ------------------------------------------------------------------ the new Team Lead (SYNC-890 / SYNC-891)
+
+    @Test
+    void theNewTeamLeadIsToldTheyWereAssigned() {
+        notifier.onProjectLeadChanged(new ProjectLeadChanged(7L, "PX", "Apollo", NEW, ADMIN));
+        verify(notifications).send(NEW, "PROJECT_LEAD_ASSIGNED", "You are now a Team Lead",
+                "You have been assigned as Team Lead for Apollo.", null);
+        verifyNoMoreInteractions(notifications);
+    }
+
+    @Test
+    void theEditorAndInactiveOrDeletedLeadsAreNeverTold() {
+        notifier.onProjectLeadChanged(new ProjectLeadChanged(7L, "PX", "Apollo", ADMIN, ADMIN));   // made themself lead
+        AppUser inactive = live(NEW, AppUser.Role.EMPLOYEE);
+        inactive.setStatus(AppUser.Status.INACTIVE);
+        notifier.onProjectLeadChanged(new ProjectLeadChanged(7L, "PX", "Apollo", NEW, ADMIN));
+        AppUser deleted = live(NEW, AppUser.Role.EMPLOYEE);
+        deleted.setDeletedAt(java.time.OffsetDateTime.now());
+        notifier.onProjectLeadChanged(new ProjectLeadChanged(7L, "PX", "Apollo", NEW, ADMIN));
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
+    void theLeadNoticeIsInTheProjectStatusCategoryAndTheListenerIsAfterCommit() throws Exception {
+        assertEquals(com.nforceone.sync.notification.NotificationCategory.PROJECT_STATUS,
+                com.nforceone.sync.notification.NotificationCategory.of(PocNotifier.TYPE_LEAD_ASSIGNED));
+        var method = PocNotifier.class.getMethod("onProjectLeadChanged", ProjectLeadChanged.class);
+        TransactionalEventListener listener = method.getAnnotation(TransactionalEventListener.class);
+        assertEquals(TransactionPhase.AFTER_COMMIT, listener.phase());
+        assertFalse(listener.fallbackExecution());
+        doThrow(new IllegalStateException("down")).when(notifications).send(anyLong(), anyString(), anyString(), anyString(), any());
+        assertDoesNotThrow(() -> notifier.onProjectLeadChanged(new ProjectLeadChanged(7L, "PX", "Apollo", NEW, ADMIN)));
+    }
+
     // ------------------------------------------------------------------ failures never reach the caller
 
     @Test

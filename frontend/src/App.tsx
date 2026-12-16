@@ -7,6 +7,7 @@ import { DensityProvider } from './lib/density';
 import { FontSizeProvider } from './lib/fontSize';
 import { AccessibilityProvider } from './lib/accessibility';
 import { AuthProvider, useAuth, ROLE_LANDING, resolveAllowedRoute } from './lib/auth';
+import { pathToRestoreAfterReload } from './lib/lastPath';
 import { ToastProvider } from './lib/toast';
 import { todayISO } from './lib/date';
 import { prefetchTeamLeadLanding } from './api/teamLead';
@@ -188,7 +189,9 @@ function RedirectAuth() {
 
 function RoleLanding() {
   const { user } = useAuth();
-  return <Navigate to={ROLE_LANDING[user!.role]} replace />;
+  // SYNC-894: a refresh that arrived here (the host redirected a deep link to "/") goes back to the page the user was on.
+  const restore = pathToRestoreAfterReload(user!.id, user!.role, user!.capabilities);
+  return <Navigate to={restore ?? ROLE_LANDING[user!.role]} replace />;
 }
 
 /** Legacy /projects URLs: PM dashboard for users who can open it, else the user's own landing page. */

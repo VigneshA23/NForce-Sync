@@ -8,6 +8,7 @@ import com.nforceone.sync.org.ProjectTypeRepository;
 import com.nforceone.sync.project.dto.ProjectFullDto;
 import com.nforceone.sync.project.dto.UpdateProjectRequest;
 import com.nforceone.sync.statusreport.PocAutoClearer;
+import com.nforceone.sync.statusreport.ProjectLeadChanged;
 import com.nforceone.sync.statusreport.ProjectPmChanged;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -220,5 +221,58 @@ class ProjectServicePocHookTest {
         verify(events).publishEvent(captor.capture());
         assertNull(((ProjectPmChanged) captor.getValue()).pocName());
         verify(pocAutoClearer).onProjectClosed(7L);
+    }
+
+    // ------------------------------------------------------------------------------ the Team Lead changed (SYNC-890 / SYNC-891)
+
+    UpdateProjectRequest reqWithLead(Long leadId) {
+        return new UpdateProjectRequest("PX", "Apollo", null, 5L, "ACTIVE", LocalDate.of(2026, 1, 1), null, leadId, 20L);
+    }
+
+    @Test
+    void replacingTheTeamLeadInEditPublishesOneEventForTheNewLead_SYNC891() {
+        AppUser newLead = user(11L, "Nina New", AppUser.Role.EMPLOYEE);
+        when(appUserRepository.findById(11L)).thenReturn(Optional.of(newLead));
+
+        service.update(7L, reqWithLead(11L), "ada@x.com");
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events, times(1)).publishEvent(captor.capture());
+        assertEquals(new ProjectLeadChanged(7L, "PX", "Apollo", 11L, 30L), captor.getValue());
+    }
+
+    @Test
+    void anEditThatKeepsTheTeamLeadPublishesNoLeadEvent_SYNC891() {
+        service.update(7L, reqWithLead(10L), "ada@x.com");
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void creatingAProjectWithATeamLeadPublishesAnEventForThem_SYNC890() {
+        var created = new com.nforceone.sync.project.dto.CreateProjectRequest("PY", "Zeus", null, 5L, LocalDate.of(2026, 1, 1), null, 10L, 20L);
+
+        service.create(created, "ada@x.com");
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events, times(1)).publishEvent(captor.capture());
+        ProjectLeadChanged e = (ProjectLeadChanged) captor.getValue();
+        assertEquals(10L, e.newLeadId());
+        assertEquals(30L, e.actorId());
+        assertEquals("Zeus", e.projectName());
+    }
+
+    @Test
+    void assigningALeadThroughTheAssignEndpointPublishesOnlyWhenItChanges_SYNC891() {
+        AppUser newLead = user(11L, "Nina New", AppUser.Role.EMPLOYEE);
+        when(appUserRepository.findById(11L)).thenReturn(Optional.of(newLead));
+        when(allocationRepository.countActiveByEmployeeIdAndProjectId(anyLong(), anyLong(), any())).thenReturn(1L);
+
+        service.assignLead(7L, 10L, "ada@x.com");          // already the lead
+        verifyNoInteractions(events);
+
+        service.assignLead(7L, 11L, "ada@x.com");
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events, times(1)).publishEvent(captor.capture());
+        assertEquals(11L, ((ProjectLeadChanged) captor.getValue()).newLeadId());
     }
 }

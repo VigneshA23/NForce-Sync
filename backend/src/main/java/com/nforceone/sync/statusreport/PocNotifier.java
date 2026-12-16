@@ -51,11 +51,13 @@ public class PocNotifier {
     public static final String TYPE_REMOVED = "STATUS_REPORT_POC_REMOVED";
     public static final String TYPE_AUTO_CLEARED = "STATUS_REPORT_POC_AUTO_CLEARED";
     public static final String TYPE_PM_ASSIGNED = "PROJECT_PM_ASSIGNED";
+    public static final String TYPE_LEAD_ASSIGNED = "PROJECT_LEAD_ASSIGNED";
 
     public static final String TITLE_ASSIGNED = "You are now the Status Report POC";
     public static final String TITLE_REMOVED = "You are no longer the Status Report POC";
     public static final String TITLE_AUTO_CLEARED = "Status Report POC cleared";
     public static final String TITLE_PM_ASSIGNED = "You are now the Project Manager";
+    public static final String TITLE_LEAD_ASSIGNED = "You are now a Team Lead";
 
     /** Reasons for which the OLD POC is told (they stopped being allocated, or the project ended). */
     static final Set<PocChangeReason> TELLS_OLD_POC = Set.of(PocChangeReason.ALLOCATION_REMOVED,
@@ -94,6 +96,29 @@ public class PocNotifier {
         } catch (Exception e) {
             log.error("Could not notify the new Project Manager of project {}: {}", event.projectId(), e.toString(), e);
         }
+    }
+
+    /** SYNC-890/891: a project got a (new) Team Lead: tells them, unless they made the change themselves or are not an active user. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onProjectLeadChanged(ProjectLeadChanged event) {
+        try {
+            newTransaction.executeWithoutResult(status -> deliverLeadAssigned(event));
+        } catch (Exception e) {
+            log.error("Could not notify the new Team Lead of project {}: {}", event.projectId(), e.toString(), e);
+        }
+    }
+
+    private void deliverLeadAssigned(ProjectLeadChanged e) {
+        if (e.newLeadId() == null || e.newLeadId().equals(e.actorId())) {
+            return;
+        }
+        AppUser lead = users.findById(e.newLeadId())
+                .filter(u -> u.getStatus() == AppUser.Status.ACTIVE && u.getDeletedAt() == null).orElse(null);
+        if (lead == null) {
+            return;
+        }
+        notifications.send(lead.getId(), TYPE_LEAD_ASSIGNED, TITLE_LEAD_ASSIGNED,
+                "You have been assigned as Team Lead for " + e.projectName() + ".", null);
     }
 
     private void deliverPmAssigned(ProjectPmChanged e) {
