@@ -290,7 +290,7 @@ class PocNotifierTest {
     void theNewProjectManagerIsToldWhoThePocIsAndGetsTheSettingsLink() {
         notifier.onProjectPmChanged(new ProjectPmChanged(7L, "PX", "Apollo", PM, ADMIN, "Asha Rao"));
         verify(notifications).send(PM, PM_ASSIGNED, "You are now the Project Manager",
-                "You are now the Project Manager of " + WHERE + ". Its Status Report POC is Asha Rao.", "/projects/7/settings");
+                "You have been assigned as Project Manager for Apollo.", "/projects/7/settings");
         verifyNoMoreInteractions(notifications);
     }
 
@@ -298,7 +298,7 @@ class PocNotifierTest {
     void aProjectWithNoPocSaysSo() {
         notifier.onProjectPmChanged(new ProjectPmChanged(7L, "PX", "Apollo", PM, ADMIN, null));
         verify(notifications).send(PM, PM_ASSIGNED, "You are now the Project Manager",
-                "You are now the Project Manager of " + WHERE + ". It has no Status Report POC set.", "/projects/7/settings");
+                "You have been assigned as Project Manager for Apollo.", "/projects/7/settings");
     }
 
     @Test

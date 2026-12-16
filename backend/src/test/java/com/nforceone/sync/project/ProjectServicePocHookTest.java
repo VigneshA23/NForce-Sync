@@ -254,11 +254,26 @@ class ProjectServicePocHookTest {
         service.create(created, "ada@x.com");
 
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-        verify(events, times(1)).publishEvent(captor.capture());
-        ProjectLeadChanged e = (ProjectLeadChanged) captor.getValue();
+        verify(events, times(2)).publishEvent(captor.capture());       // the Team Lead's and the Project Manager's
+        ProjectLeadChanged e = captor.getAllValues().stream().filter(ProjectLeadChanged.class::isInstance).map(ProjectLeadChanged.class::cast).findFirst().orElseThrow();
         assertEquals(10L, e.newLeadId());
         assertEquals(30L, e.actorId());
         assertEquals("Zeus", e.projectName());
+    }
+
+    @Test
+    void creatingAProjectPublishesAnEventForTheProjectManager_SYNC892() {
+        var created = new com.nforceone.sync.project.dto.CreateProjectRequest("PY", "Zeus", null, 5L, LocalDate.of(2026, 1, 1), null, 10L, 20L);
+
+        service.create(created, "ada@x.com");
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events, times(2)).publishEvent(captor.capture());
+        ProjectPmChanged e = captor.getAllValues().stream().filter(ProjectPmChanged.class::isInstance).map(ProjectPmChanged.class::cast).findFirst().orElseThrow();
+        assertEquals(20L, e.newPmId());
+        assertEquals(30L, e.actorId());
+        assertEquals("Zeus", e.projectName());
+        assertNull(e.pocName());
     }
 
     @Test

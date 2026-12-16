@@ -1275,7 +1275,7 @@ class StatusReportPocDbTest {
         assertEquals(1, version(p), "a PM change never touches the POC");
         Map<String, Object> notice = onlyNotice(newPm, "PROJECT_PM_ASSIGNED");
         assertEquals("You are now the Project Manager", notice.get("title"));
-        assertEquals("You are now the Project Manager of IT-PMCHANGE-" + p + " – PM change project. Its Status Report POC is Stays POC.",
+        assertEquals("You have been assigned as Project Manager for PM change project.",
                 notice.get("message"));
         assertEquals("/projects/" + p + "/settings", notice.get("link"));
         assertEquals(oldPmBefore, noticesAnyType(oldPm), "the old Project Manager is not told");

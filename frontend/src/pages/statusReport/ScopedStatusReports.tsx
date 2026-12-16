@@ -295,7 +295,7 @@ function PmGroups({ rows, downloading, onExcel }: { rows: ScopedReportRow[]; dow
                                   <button
                                     type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} disabled={downloading === r.id}
                                     aria-label={`Download ${label} as Excel`} onClick={() => onExcel(r)}
-                                  >Excel</button>
+                                  >Download Excel</button>
                                 </td>
                               </tr>
                             );
