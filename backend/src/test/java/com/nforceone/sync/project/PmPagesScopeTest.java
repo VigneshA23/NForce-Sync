@@ -47,6 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -359,15 +360,9 @@ class PmPagesScopeTest {
         // lead = EMPLOYEE-role user, PM = PM-role user (any active role): allowed.
         projects().create(create(dheeraj.getId(), pmA.getId()));
 
-        // a PM-role user cannot lead a project — leading is a delivery role, not a management one.
-        ResponseStatusException pmAsLead = assertThrows(ResponseStatusException.class,
-                () -> projects().create(create(pmA.getId(), dheeraj.getId())));
-        assertEquals(HttpStatus.BAD_REQUEST, pmAsLead.getStatusCode());
-
-        // an Admin cannot lead a project either, but CAN oversee one as its PM.
-        ResponseStatusException adminAsLead = assertThrows(ResponseStatusException.class,
-                () -> projects().create(create(admin.getId(), dheeraj.getId())));
-        assertEquals(HttpStatus.BAD_REQUEST, adminAsLead.getStatusCode());
+        // any role may lead a project: a PM-role user and an Admin are both accepted as Team Lead.
+        projects().create(create(pmA.getId(), dheeraj.getId()));
+        projects().create(create(admin.getId(), dheeraj.getId()));
         projects().create(create(dheeraj.getId(), admin.getId()));
 
         // the same person as both Team Lead and PM of the SAME project: 400.
@@ -377,15 +372,14 @@ class PmPagesScopeTest {
     }
 
     @Test
-    void assignLead_rejectsAPmRoleUser_andRejectsTheProjectsOwnPm() {
+    void assignLead_acceptsAnyRole_butRejectsTheProjectsOwnPm() {
         projA.setPm(pmA);
         when(projectRepository.findById(projA.getId())).thenReturn(Optional.of(projA));
         when(projectRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(allocationRepository.countActiveByEmployeeIdAndProjectId(anyLong(), anyLong(), any())).thenReturn(1L);
 
-        ResponseStatusException pmAsLead = assertThrows(ResponseStatusException.class,
-                () -> projects().assignLead(projA.getId(), pmB.getId()));        // a PM-role user: 400
-        assertEquals(HttpStatus.BAD_REQUEST, pmAsLead.getStatusCode());
+        projects().assignLead(projA.getId(), pmB.getId());                      // a PM-role user: fine
+        assertEquals(pmB.getId(), projA.getLead().getId());
 
         ResponseStatusException ownPm = assertThrows(ResponseStatusException.class,
                 () -> projects().assignLead(projA.getId(), pmA.getId()));        // this project's own PM: 400
@@ -396,15 +390,12 @@ class PmPagesScopeTest {
     }
 
     @Test
-    void assignableLeads_employeeRoleOnly_assignableManagers_anyActiveRole() {
-        when(userRepository.findByRoleAndStatusAndDeletedAtIsNullOrderByFullNameAsc(AppUser.Role.EMPLOYEE, AppUser.Status.ACTIVE))
-                .thenReturn(List.of(ravi, dheeraj));
+    void assignableLeadsAndManagers_anyActiveRole() {
         when(userRepository.findByStatusAndDeletedAtIsNullOrderByFullNameAsc(AppUser.Status.ACTIVE))
                 .thenReturn(List.of(pmA, ravi, admin));
 
-        assertThat(projects().listAssignableLeads()).hasSize(2);
+        assertThat(projects().listAssignableLeads()).hasSize(3);
         assertThat(projects().listAssignableProjectManagers()).hasSize(3);
-        verify(userRepository).findByRoleAndStatusAndDeletedAtIsNullOrderByFullNameAsc(AppUser.Role.EMPLOYEE, AppUser.Status.ACTIVE);
-        verify(userRepository).findByStatusAndDeletedAtIsNullOrderByFullNameAsc(AppUser.Status.ACTIVE);
+        verify(userRepository, times(2)).findByStatusAndDeletedAtIsNullOrderByFullNameAsc(AppUser.Status.ACTIVE);
     }
 }
