@@ -205,8 +205,8 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
         </div>
       )}
 
-      <GapsModal row={gapsFor} onClose={() => setGapsFor(null)} />
-      <RemindModal row={remindFor} filters={filters} role={role} onClose={() => setRemindFor(null)} />
+      <GapsModal row={gapsFor} filters={filters} role={role} onClose={() => setGapsFor(null)} />
+      <RemindConfirm row={remindFor} filters={filters} role={role} onClose={() => setRemindFor(null)} />
 
       <ConfirmModal
         open={confirmAll} onClose={() => setConfirmAll(false)} onConfirm={() => void confirmedRemindAll()} isPending={remindAll.isPending}
@@ -221,34 +221,6 @@ const rowStyle: React.CSSProperties = {
   display: 'grid', gridTemplateColumns: GRID, gap: 12, alignItems: 'center', padding: '12px 16px', borderBottom: '1px solid var(--line)', fontSize: 13,
   color: 'color-mix(in srgb, var(--txt) 72%, var(--txt-mut))',
 };
-
-/** The exact missing dates of one project, grouped by month. */
-function GapsModal({ row, onClose }: { row: MissingRow | null; onClose: () => void }) {
-  if (!row) return null;
-  const months = new Map<string, string[]>();
-  for (const d of row.dates) {
-    const key = d.slice(0, 7);
-    const list = months.get(key);
-    if (list) list.push(d); else months.set(key, [d]);
-  }
-  return (
-    <Modal open title={`${row.projectName}: missing status reports`} onClose={onClose} width={440}>
-      <div style={{ marginBottom: 12, fontSize: 12.5, color: 'var(--txt-mut)' }}>
-        {row.pocName} has not filed {row.missedDays} of {row.workingDays} working days ({row.missedPct}%).
-      </div>
-      {[...months.entries()].map(([key, days]) => (
-        <div key={key} style={{ marginBottom: 14 }}>
-          <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--txt)', marginBottom: 6 }}>{monthLabel(`${key}-01`)}</div>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {days.map(d => (
-              <li key={d} style={{ ...statusPillStyle('var(--risk)'), fontVariantNumeric: 'tabular-nums' }}>{formatDay(d)}</li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </Modal>
-  );
-}
 
 const DAY_HEADERS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const CELL_PX = 38;
@@ -268,14 +240,16 @@ function leadingEmpty(firstIso: string): number {
 }
 
 /**
- * SYNC-874: the Remind dialog, like the Missing EOD one: a calendar of the project's missing days, click the red days to choose which ones the
- * reminder is about (or Select all missing), then Send. The server re-checks that every picked day is really missing.
+ * SYNC-874: the Gaps dialog, identical to the Missing EOD one: a calendar of the project's missing days, click the red days to choose which ones
+ * the reminder is about (or Select all missing), then Send reminder, which asks to confirm first. The server re-checks that every picked day
+ * is really missing.
  */
-function RemindModal({ row, filters, role, onClose }: { row: MissingRow | null; filters: MissingFilters; role: ScopedRole; onClose: () => void }) {
+function GapsModal({ row, filters, role, onClose }: { row: MissingRow | null; filters: MissingFilters; role: ScopedRole; onClose: () => void }) {
   const remind = useRemindPoc(role);
   const { show } = useToast();
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  useEffect(() => { setSelected(new Set()); }, [row?.projectId]);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  useEffect(() => { setSelected(new Set()); setConfirmOpen(false); }, [row?.projectId]);
   if (!row) return null;
   const missing = new Set(row.dates);
   const months = [...new Set(row.dates.map(d => d.slice(0, 7)))].sort();
@@ -290,14 +264,16 @@ function RemindModal({ row, filters, role, onClose }: { row: MissingRow | null; 
     try {
       await remind.mutateAsync({ projectId: row.projectId, filters, dates: [...selected] });
       show(`Reminder sent to ${row.pocName} for ${selected.size} missing day${selected.size === 1 ? '' : 's'}.`, 'success');
+      setConfirmOpen(false);
       onClose();
     } catch (err) {
       show(extractError(err), 'error');
+      setConfirmOpen(false);
     }
   }
 
   return (
-    <Modal open title={`Remind ${row.pocName}: ${row.projectName}`} onClose={onClose} width={420}>
+    <Modal open title={`${row.projectName}: missing status report gaps`} onClose={onClose} width={420}>
       <div style={{ marginBottom: 12, fontSize: 12.5, color: 'var(--txt-mut)' }}>
         {row.missedDays} missing of {row.workingDays} working days ({row.missedPct}%). Click a red day to select it, or use Select all missing. A reminder is only sent for the days you pick.
       </div>
@@ -335,11 +311,41 @@ function RemindModal({ row, filters, role, onClose }: { row: MissingRow | null; 
         {selected.size > 0 && <button type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} onClick={() => setSelected(new Set())}>Clear</button>}
         <div style={{ flex: 1 }} />
         <button type="button" className="nf-btn nf-btn--primary" style={btnPrimary} disabled={!canSend}
-          title={selected.size === 0 ? 'Select at least one missing day first' : undefined} onClick={() => void send()}>
+          title={selected.size === 0 ? 'Select at least one missing day first' : undefined} onClick={() => setConfirmOpen(true)}>
           <Bell size={13} aria-hidden="true" style={{ marginRight: 6, verticalAlign: -2 }} />
-          {remind.isPending ? 'Sending…' : selected.size > 0 ? `Send reminder (${selected.size})` : 'Send reminder'}
+          {selected.size > 0 ? `Send reminder (${selected.size})` : 'Send reminder'}
         </button>
       </div>
+      <ConfirmModal
+        open={confirmOpen} onClose={() => setConfirmOpen(false)} onConfirm={() => void send()} isPending={remind.isPending}
+        title="Send reminder?" confirmLabel="Confirm" confirmTone="primary" initialFocus="cancel"
+        message={`Send a reminder to ${row.pocName} about ${selected.size} missing day${selected.size === 1 ? '' : 's'}${selected.size <= 5 ? `: ${[...selected].sort().map(formatDay).join(', ')}` : ''}?`}
+      />
     </Modal>
+  );
+}
+
+/** SYNC-874: Remind, identical to Missing EOD: one confirmation, then a reminder about every missing day in the range (no dates are sent). */
+function RemindConfirm({ row, filters, role, onClose }: { row: MissingRow | null; filters: MissingFilters; role: ScopedRole; onClose: () => void }) {
+  const remind = useRemindPoc(role);
+  const { show } = useToast();
+  if (!row) return null;
+  async function send() {
+    if (!row) return;
+    try {
+      await remind.mutateAsync({ projectId: row.projectId, filters });
+      show(`Reminder sent to ${row.pocName} for ${row.missedDays} missing day${row.missedDays === 1 ? '' : 's'}.`, 'success');
+    } catch (err) {
+      show(extractError(err), 'error');
+    } finally {
+      onClose();
+    }
+  }
+  return (
+    <ConfirmModal
+      open onClose={onClose} onConfirm={() => void send()} isPending={remind.isPending}
+      title="Send reminder?" confirmLabel="Confirm" confirmTone="primary" initialFocus="cancel"
+      message={`Send a reminder to ${row.pocName} about all ${row.missedDays} missing day${row.missedDays === 1 ? '' : 's'} of ${row.projectName}?`}
+    />
   );
 }

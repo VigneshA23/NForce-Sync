@@ -9,6 +9,7 @@ import { Breadcrumb } from './Breadcrumb';
 import type { NavItem } from '../lib/nav';
 import { inboxBadgeFor, blockersBadgeFor } from '../lib/inboxBadge';
 import { useAuth, getHomeRouteForRole, ROLE_LANDING } from '../lib/auth';
+import { rememberPath } from '../lib/lastPath';
 import { useAccentColor, ACCENT_BAND_POSITION_X } from '../lib/accentColor';
 import sidebarDecoration from '../assets/sidebar-decoration.png';
 import { NotAuthorized } from '../pages/NotAuthorized';
@@ -803,6 +804,8 @@ export function Shell() {
   const role         = user!.role;
   const userCaps     = user!.capabilities;
   const allowedPaths = getNavPaths(role, userCaps);
+  // SYNC-894: remember the page being viewed so a refresh that lands on "/" can reopen it.
+  useEffect(() => { rememberPath(user!.id, location.pathname, location.search, location.hash); }, [user, location.pathname, location.search, location.hash]);
   const isAllowed    = allowedPaths.includes(navPathFor(location.pathname))
     || location.pathname === '/'
     || location.pathname === '/change-password'

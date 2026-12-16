@@ -50,7 +50,7 @@ public class ProjectController {
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
     public ProjectFullDto create(@Valid @RequestBody CreateProjectRequest request) {
-        return projectService.create(request);
+        return projectService.create(request, actingEmail());
     }
 
     /** Users assignable as a project's Team Lead — active users with the Employee role only. */
@@ -81,7 +81,7 @@ public class ProjectController {
     @PutMapping("/{id}/lead")
     @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
     public ProjectFullDto assignLead(@PathVariable Long id, @RequestBody AssignLeadRequest request) {
-        return projectService.assignLead(id, request.leadId());
+        return projectService.assignLead(id, request.leadId(), actingEmail());
     }
 
     /** Clear the Team Lead; project reverts to PM-as-approver fallback. */
