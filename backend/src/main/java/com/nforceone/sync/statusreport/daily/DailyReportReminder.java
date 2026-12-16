@@ -79,6 +79,8 @@ public class DailyReportReminder {
     private final NotificationService notifications;
     private final NotificationRepository notificationRepository;
     private final TransactionTemplate tx;
+    /** POCs already logged as having no shift (once per process, so a 15-minute tick does not repeat the line). */
+    private final Set<Long> noShiftLogged = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public DailyReportReminder(ProjectRepository projects, AppUserRepository users, HolidayRepository holidays,
                                ShiftDefinitionRepository shifts, BusinessClock clock, StatusReportPolicy policy,
@@ -126,10 +128,18 @@ public class DailyReportReminder {
                 AppUser poc = users.findById(project.getStatusReportPocId()).orElse(null);
                 if (poc == null || !policy.isFilingPoc(poc, project)) continue;           // only a POC who may still file today
                 ShiftDefinition shift = poc.getShiftId() == null ? null : shifts.findById(poc.getShiftId()).orElse(null);
-                if (shift == null) continue;                                                // no shift: no cutoff to have missed
-                LocalDate from = window.from(project, today);
+                if (shift == null) {                                                         // no shift: no cutoff to have missed
+                    if (noShiftLogged.add(poc.getId())) {
+                        log.warn("Daily reminder: POC {} of project {} has no shift assigned, so no daily reminder can be sent to them", poc.getId(), projectId);
+                    }
+                    continue;
+                }
                 for (int back = 0; back <= WORK_DATE_LOOKBACK_DAYS; back++) {
                     LocalDate workDate = today.minusDays(back);
+                    // SYNC-875: the first owed day is judged for THIS work date. A project with no start date owes from "today", and for a late
+                    // shift the cutoff of the 14th falls after midnight, on the 15th: judged against the 15th, the 14th looked like it was
+                    // before the first owed day and its reminder was never sent.
+                    LocalDate from = window.from(project, workDate);
                     LocalDateTime cutoffAt = ShiftSchedule.cutoffAt(shift, workDate);
                     if (cutoffAt == null || cutoffAt.isAfter(now) || cutoffAt.isBefore(now.minus(CATCH_UP))) continue;
                     Set<LocalDate> excused = store.excusedDates(project.getId(), workDate, workDate);

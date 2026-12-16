@@ -558,12 +558,22 @@ const NAV_DETAIL_ROUTES: { pattern: RegExp; parent: string; /** a third breadcru
 
 /** The extra breadcrumb level for a registered detail route (e.g. "Project settings"), if it has one. */
 export function detailCrumbFor(pathname: string): string | undefined {
-  return NAV_DETAIL_ROUTES.find(r => r.pattern.test(pathname))?.crumb;
+  const path = withoutTrailingSlash(pathname);
+  return NAV_DETAIL_ROUTES.find(r => r.pattern.test(path))?.crumb;
+}
+
+/**
+ * SYNC-894: "/eod/history/" is the same page as "/eod/history" (the router matches both, and the host redirects a deep link to the slashed form).
+ * A path that kept its slash was not in any role's allowed list, so the shell bounced it to the Dashboard.
+ */
+export function withoutTrailingSlash(pathname: string): string {
+  return pathname.length > 1 ? pathname.replace(/\/+$/, '') || '/' : pathname;
 }
 
 /** The nav path a URL path is governed by — itself, unless it is a registered detail route. */
 export function navPathFor(pathname: string): string {
-  return NAV_DETAIL_ROUTES.find(r => r.pattern.test(pathname))?.parent ?? pathname;
+  const path = withoutTrailingSlash(pathname);
+  return NAV_DETAIL_ROUTES.find(r => r.pattern.test(path))?.parent ?? path;
 }
 
 /** Paths of the "Team Lead" section: shown to any employee who leads a project, so not in the static employee nav. */

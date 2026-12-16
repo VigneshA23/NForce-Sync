@@ -61,7 +61,7 @@ import java.util.stream.Collectors;
  * (inactive, not allocated, project not ACTIVE) is not listed: that is a coverage problem, not a missed report.
  *
  * <h3>Reminders</h3>
- * One notification to the POC naming the project and the missing dates, at most ONCE per project per business day by anyone (the V124 lock),
+ * One notification to the POC naming the project and the missing dates, at most ONCE per project per business day by anyone (the V125 lock), or, once V126 is applied (SYNC-911), once per missing DAY per business day, so different days can be sent one after another,
  * written to the status-report audit trail with the sender, the POC, the project and the dates.
  */
 @Service
@@ -226,7 +226,8 @@ public class MissingStatusReportService {
         repo.requireReminderTable();
         Row row = build(actor, r, new Filters(projectId, null, f.from(), f.to())).rows().stream().filter(x -> x.projectId() == projectId).findFirst()
                 .orElseThrow(() -> StatusReportRejection.conflict("NOTHING_MISSING", "No Daily status report is missing for this project in this date range."));
-        if (row.remindedAt() != null) throw StatusReportRejection.conflict("ALREADY_REMINDED", "This POC was already reminded today.");
+        boolean perDate = repo.hasDateTable();     // V126 (SYNC-911): a reminder is blocked per missing DAY, not per project
+        if (!perDate && row.remindedAt() != null) throw StatusReportRejection.conflict("ALREADY_REMINDED", "This POC was already reminded today.");
         if (dates != null && !dates.isEmpty()) {
             java.util.Set<LocalDate> picked = new java.util.TreeSet<>(dates);
             if (!new java.util.HashSet<>(row.dates()).containsAll(picked)) {
@@ -235,7 +236,15 @@ public class MissingStatusReportService {
             row = new Row(row.projectId(), row.projectName(), row.pocId(), row.pocName(), row.designation(), row.employeeCode(), row.missedDays(),
                     row.workingDays(), row.missedPct(), row.status(), List.copyOf(picked), row.remindedAt());
         }
-        if (!send(actor, r, row)) throw StatusReportRejection.conflict("ALREADY_REMINDED", "This POC was already reminded today.");
+        if (perDate && dates != null && !dates.isEmpty()) {
+            // days the sender picked by hand: none of them may have been reminded today already (said by name, so they can unpick them)
+            java.util.Set<LocalDate> already = new java.util.TreeSet<>(repo.remindedDates(projectId, clock.today()));
+            already.retainAll(row.dates());
+            if (!already.isEmpty()) {
+                throw StatusReportRejection.conflict("ALREADY_REMINDED", "This POC was already reminded today about " + datesText(List.copyOf(already)) + ". Unselect those days and send the rest.");
+            }
+        }
+        if (!send(actor, r, row)) throw StatusReportRejection.conflict("ALREADY_REMINDED", "This POC was already reminded today" + (perDate ? " about every one of these days." : "."));
         return new RemindResult(1, 0);
     }
 
@@ -249,7 +258,7 @@ public class MissingStatusReportService {
         int sent = 0;
         int skipped = 0;
         for (Row row : rows) {
-            if (row.remindedAt() == null && send(actor, r, row)) sent++; else skipped++;
+            if ((repo.hasDateTable() || row.remindedAt() == null) && send(actor, r, row)) sent++; else skipped++;
         }
         return new RemindResult(sent, skipped);
     }
@@ -258,7 +267,14 @@ public class MissingStatusReportService {
     private boolean send(AppUser actor, String role, Row row) {
         LocalDate today = clock.today();
         String dates = datesText(row.dates());
-        if (!repo.tryLock(row.projectId(), today, row.pocId(), actor.getId(), dates)) return false;
+        if (repo.hasDateTable()) {
+            // SYNC-911: only the days not already reminded today are sent; none left = nothing to send
+            List<LocalDate> fresh = repo.lockDates(row.projectId(), today, row.pocId(), actor.getId(), row.dates(), datesText(row.dates()));
+            if (fresh.isEmpty()) return false;
+            dates = datesText(fresh);
+        } else if (!repo.tryLock(row.projectId(), today, row.pocId(), actor.getId(), dates)) {
+            return false;
+        }
         String title = "Missing status reports: " + row.projectName();
         String message = actor.getFullName() + " reminded you: the Daily status report for " + row.projectName() + " is missing for " + dates + ". Please submit it.";
         notifications.send(row.pocId(), TYPE, title, message, LINK);

@@ -67,6 +67,10 @@ class MissingStatusReportServiceTest {
         assertEquals(status, ex.getStatusCode().value(), ex.getMessage());
     }
 
+    private static StatusReportRejection rejection(Executable e) {
+        return assertThrows(StatusReportRejection.class, e);
+    }
+
     private Filters range(String from, String to) { return new Filters(null, null, LocalDate.parse(from), LocalDate.parse(to)); }
 
     private Response asLead(String from, String to) { return service.list(w.lead1.getEmail(), "tl", range(from, to)); }
@@ -251,6 +255,57 @@ class MissingStatusReportServiceTest {
         assertStatus(409, () -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26")));
         verify(notifications, never()).send(anyLong(), anyString(), anyString(), anyString(), anyString());
         assertTrue(w.store.events.stream().noneMatch(e -> e.startsWith("MISSING_REMINDER")));
+    }
+
+    // ---- SYNC-911 (V126 applied): a reminder is blocked per missing DAY, not per project
+
+    /** V126 present: the per-date record answers as the real repository does, from what was already reminded today. */
+    private java.util.Set<LocalDate> remindedToday = new java.util.TreeSet<>();
+
+    private void withDateTable() {
+        when(repo.hasDateTable()).thenReturn(true);
+        when(repo.remindedDates(anyLong(), any())).thenAnswer(i -> remindedToday);
+        when(repo.lockDates(anyLong(), any(), anyLong(), anyLong(), any(), anyString())).thenAnswer(i -> {
+            List<LocalDate> fresh = new java.util.ArrayList<>();
+            for (LocalDate d : new java.util.TreeSet<LocalDate>(i.<List<LocalDate>>getArgument(4))) if (remindedToday.add(d)) fresh.add(d);
+            return fresh;
+        });
+    }
+
+    @Test
+    void aSecondReminderForDifferentDaysTheSameDayIsAllowed_SYNC911() {
+        withDateTable();
+        // the project was already reminded today (for the 23rd): the row says so, and that must not block the 24th
+        when(repo.remindedAt(any(), eq(THU))).thenReturn(Map.of(10L, Instant.parse("2026-11-26T04:00:00Z")));
+        remindedToday.add(LocalDate.of(2026, 11, 23));
+
+        RemindResult r = service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"), List.of(LocalDate.of(2026, 11, 24)));
+
+        assertEquals(1, r.sent());
+        verify(notifications).send(eq(w.a.getId()), eq("STATUS_REPORT_MISSING_REMINDER"), eq("Missing status reports: P1"),
+                eq("Lead One reminded you: the Daily status report for P1 is missing for 24-11-2026. Please submit it."), eq("/status-report"));
+    }
+
+    @Test
+    void aDayAlreadyRemindedTodayCannotBePickedAgainButTheMessageSaysWhich_SYNC911() {
+        withDateTable();
+        remindedToday.add(LocalDate.of(2026, 11, 23));
+        StatusReportRejection e = rejection(() -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"),
+                List.of(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 24))));
+        assertEquals(409, e.getStatusCode().value());
+        assertTrue(e.getReason().contains("23-11-2026"), e.getReason());
+        verify(notifications, never()).send(anyLong(), anyString(), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void remindingEveryMissingDaySendsOnlyTheOnesNotYetRemindedToday_andNothingWhenAllWere_SYNC911() {
+        withDateTable();
+        remindedToday.add(LocalDate.of(2026, 11, 23));
+        service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"));
+        verify(notifications).send(eq(w.a.getId()), eq("STATUS_REPORT_MISSING_REMINDER"), eq("Missing status reports: P1"),
+                eq("Lead One reminded you: the Daily status report for P1 is missing for 24-11-2026, 25-11-2026. Please submit it."), eq("/status-report"));
+        // now every missing day has been reminded today
+        assertStatus(409, () -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26")));
     }
 
     @Test
