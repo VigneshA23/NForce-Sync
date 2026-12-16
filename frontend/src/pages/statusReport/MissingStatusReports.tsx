@@ -334,7 +334,7 @@ function RemindConfirm({ row, filters, role, onClose }: { row: MissingRow | null
     if (!row) return;
     try {
       await remind.mutateAsync({ projectId: row.projectId, filters });
-      show(`Reminder sent to ${row.pocName} for ${row.missedDays} missing day${row.missedDays === 1 ? '' : 's'}.`, 'success');
+      show(`Reminder sent to ${row.pocName}.`, 'success');   // SYNC-911: days already reminded today are left out, so no count here
     } catch (err) {
       show(extractError(err), 'error');
     } finally {
