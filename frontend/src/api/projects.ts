@@ -154,7 +154,7 @@ export async function listAssignableEmployees(): Promise<EmployeeRefDto[]> {
   return res.data;
 }
 
-/** Users who may be a project's Team Lead — active Employee- or PM-role accounts (a per-project assignment). */
+/** Users who may be a project's Team Lead — any active user, any role (a per-project assignment). */
 export async function listAssignableLeads(): Promise<EmployeeRefDto[]> {
   const res = await api.get<EmployeeRefDto[]>('/projects/leads');
   return res.data;

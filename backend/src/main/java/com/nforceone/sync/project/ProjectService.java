@@ -94,16 +94,14 @@ public class ProjectService {
     }
 
     /**
-     * Users assignable as a project's Team Lead: active EMPLOYEE-role users only. Leading is a
-     * delivery role, not a management one — PM, Admin and Super Admin accounts oversee projects,
-     * they do not lead one (the only per-project rule beyond that is that the same person cannot be
-     * both the Team Lead and the PM of the SAME project — that would put him on both sides of his
-     * own escalation).
+     * Users assignable as a project's Team Lead: any active user, any role (Employee, PM, Admin,
+     * Super Admin). The only per-project rule is that the same person cannot be both the Team Lead
+     * and the PM of the SAME project — that would put them on both sides of their own escalation.
      */
     @Transactional(readOnly = true)
     public List<EmployeeRefDto> listAssignableLeads() {
         return appUserRepository
-                .findByRoleAndStatusAndDeletedAtIsNullOrderByFullNameAsc(AppUser.Role.EMPLOYEE, AppUser.Status.ACTIVE)
+                .findByStatusAndDeletedAtIsNullOrderByFullNameAsc(AppUser.Status.ACTIVE)
                 .stream()
                 .map(EmployeeRefDto::from)
                 .toList();
@@ -239,7 +237,7 @@ public class ProjectService {
     /**
      * Assigns a new Team Lead to a project via the explicit lead-assignment endpoint.
      * Validation:
-     *   1. Candidate must be an EMPLOYEE-role user — leading is a delivery role, not a management one.
+     *   1. Candidate may hold any role (Employee, PM, Admin, Super Admin).
      *   2. Candidate must not already be this project's PM (same-person check, per project).
      *   3. Candidate must have an active allocation on this project today.
      * Each rule returns a specific 400 naming the failure.
@@ -250,11 +248,6 @@ public class ProjectService {
         AppUser candidate = appUserRepository.findById(leadId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "User not found: " + leadId));
-
-        if (candidate.getRole() != AppUser.Role.EMPLOYEE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    candidate.getFullName() + " cannot be assigned as Team Lead (only Employee accounts can).");
-        }
 
         if (project.getPm() != null && project.getPm().getId().equals(leadId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -283,10 +276,9 @@ public class ProjectService {
     }
 
     /**
-     * Resolves the project's Team Lead. Only an active EMPLOYEE-role user may lead a project.
-     * Grandfathers an unchanged current holder so editing an unrelated field cannot force
-     * reassignment, and so a legacy/ineligible holder left over from before this rule does not
-     * break saving the rest of the form.
+     * Resolves the project's Team Lead. Any active user, of any role, may lead a project.
+     * An unchanged current holder is accepted as-is so editing an unrelated field cannot force
+     * reassignment.
      */
     private AppUser resolveLead(Long leadId, AppUser currentHolder) {
         AppUser lead = appUserRepository.findById(leadId)
@@ -300,10 +292,6 @@ public class ProjectService {
         if (lead.getStatus() != AppUser.Status.ACTIVE || lead.getDeletedAt() != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Team Lead must be an active user");
-        }
-        if (lead.getRole() != AppUser.Role.EMPLOYEE) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Only an Employee account can be assigned as Team Lead.");
         }
         return lead;
     }
