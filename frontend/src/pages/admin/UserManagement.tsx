@@ -77,20 +77,13 @@ const WORK_MODES = [
 // constraint. Super Admin is the only role with an optional manager (everyone else requires one).
 const MANDATORY_MANAGER_ROLES = ['EMPLOYEE', 'PM', 'ADMIN'];
 
-// Who may be picked as a given role's Reporting Manager. There is no standalone "Team Lead" role —
-// a Team Lead is just an EMPLOYEE (or PM) assigned as a project's lead — so "TL" for an Employee's
-// candidate list means any EMPLOYEE-role account, not a separate lookup of who already leads a
-// project. PM and ADMIN sit above the employee line and report only to a Super Admin; a Super
-// Admin's manager (if any) can only be another Super Admin, never someone they'd outrank.
-const MANAGER_ELIGIBLE_ROLES: Record<string, string[]> = {
-  EMPLOYEE: ['EMPLOYEE', 'PM', 'SUPERADMIN'],
-  PM: ['SUPERADMIN'],
-  ADMIN: ['SUPERADMIN'],
-  SUPERADMIN: ['SUPERADMIN'],
-};
+// Who may be picked as a Reporting Manager: any active user of any role (Employee, PM, Admin,
+// Super Admin), whatever the role of the user being created/edited. The backend still rejects
+// self-assignment and reporting cycles.
+const MANAGER_ELIGIBLE_ROLES = ['EMPLOYEE', 'PM', 'ADMIN', 'SUPERADMIN'];
 
-function reportingManagerRoleFilter(role: string): string[] {
-  return MANAGER_ELIGIBLE_ROLES[role] ?? [];
+function reportingManagerRoleFilter(_role: string): string[] {
+  return MANAGER_ELIGIBLE_ROLES;
 }
 
 /**
