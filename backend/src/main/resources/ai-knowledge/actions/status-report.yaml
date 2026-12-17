@@ -1,0 +1,64 @@
+knowledge:
+  - knowledgeId: action.status-report.file
+    type: ACTION
+    module: status-report
+    pageId: status-report
+    actionId: status-report.file
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: POC - filing, withdrawing and resubmitting a Daily or Weekly status report
+    synonyms:
+      - how do i submit the status report
+      - file a daily status report
+      - create the weekly status report
+      - withdraw a status report
+      - edit the status report
+      - resubmit the status report
+      - where do I file the status report
+      - status report menu
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportController.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/WeeklyReportController.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportService.java
+    body: |
+      Only the project's Status Report POC does this, from the "Status Report" menu (it appears only for
+      a POC). Choose the project, create the report for the working day (Daily) or the week (Weekly),
+      fill it in, save, and submit. Submitting sends it to its approver (the Team Lead, or the PM when
+      the POC is the Team Lead).
+
+      Until someone decides it, the POC can withdraw it, which turns it back into a Draft to edit and
+      submit again. After a rejection, edit the same report using the reviewer's comment and submit it
+      again. An approved report is locked. The POC's own Daily reports with their state and reviewer are
+      listed in "Daily Project Status History".
+
+  - knowledgeId: action.status-report.review
+    type: ACTION
+    module: status-report
+    actionId: status-report.review
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Team Lead and PM - reviewing, approving and rejecting status reports
+    synonyms:
+      - how do I approve a status report
+      - reject a status report
+      - status reports waiting for me
+      - pending status reports
+      - where do I review status reports
+      - status report approvals
+      - report review
+      - escalated status reports
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportReviewController.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportReviewService.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/views/ScopedStatusReportService.java
+    body: |
+      Team Lead: open Status Report Approvals (Team Lead menu) for the reports waiting on you, or Status
+      Reports for every report of the projects you lead. PM: open Report Review or Status Reports (PM
+      menu) for the projects you manage. Open a report, read it, then Approve or Reject; a rejection
+      needs a comment of 5 to 1000 characters. A report that waited 48 hours is escalated and the PM can
+      then decide it too; the first decision wins.
+
+      Reports can be filtered by state, project and date. You can only see reports of your own projects.
+      The Missing tab lists days without a report and lets the Team Lead or PM send a reminder to the
+      POC. Admins and Super Admins can read every report in Status Reports, Report Review and Status Report
+      Audit, but cannot approve, reject or remind.

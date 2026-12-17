@@ -26,6 +26,8 @@ import com.nforceone.sync.ai.response.ResponseValidator;
 import com.nforceone.sync.ai.response.UnknownResponses;
 import com.nforceone.sync.auth.AppUser;
 import com.nforceone.sync.auth.AppUserRepository;
+import com.nforceone.sync.project.ProjectRepository;
+import com.nforceone.sync.statusreport.PocCapabilityService;
 import com.nforceone.sync.teamlead.LeadAccessService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,12 +65,15 @@ public class AiAssistantService {
     private final ConversationService conversationService;
     private final AiInteractionLogger interactionLogger;
     private final LeadAccessService leadAccess;
+    private final PocCapabilityService pocCapability;
+    private final ProjectRepository projects;
 
     public AiAssistantService(AppUserRepository appUserRepository, AiProperties properties,
             AiRateLimiter rateLimiter, NavigationValidator navigationValidator, KnowledgeRetriever retriever,
             AssistantDataService dataService, PromptBuilder promptBuilder, LlmProvider llmProvider,
             ResponseValidator responseValidator, ConversationService conversationService,
-            AiInteractionLogger interactionLogger, LeadAccessService leadAccess) {
+            AiInteractionLogger interactionLogger, LeadAccessService leadAccess,
+            PocCapabilityService pocCapability, ProjectRepository projects) {
         this.appUserRepository = appUserRepository;
         this.properties = properties;
         this.rateLimiter = rateLimiter;
@@ -81,6 +86,8 @@ public class AiAssistantService {
         this.conversationService = conversationService;
         this.interactionLogger = interactionLogger;
         this.leadAccess = leadAccess;
+        this.pocCapability = pocCapability;
+        this.projects = projects;
     }
 
     public AssistantResponse chat(String actorEmail, String message, String conversationId, String currentPageId) {
@@ -106,8 +113,11 @@ public class AiAssistantService {
         }
         AppUser user = userOpt.get();
 
-        Set<String> capabilities = leadAccess.leadsAnyProject(user.getId())
-                ? Set.of(AssistantDataProvider.CAPABILITY_LEADS_PROJECT) : Set.of();
+        Set<String> capabilities = new java.util.HashSet<>();
+        if (leadAccess.leadsAnyProject(user.getId())) capabilities.add(AssistantDataProvider.CAPABILITY_LEADS_PROJECT);
+        // SYNC-832: the same sources the menu and the status report screens use, so chat never knows more than the screens do
+        if (!pocCapability.forUser(user).pocProjectIds().isEmpty()) capabilities.add(AssistantDataProvider.CAPABILITY_STATUS_POC);
+        if (!projects.findByPmIdOrderByNameAsc(user.getId()).isEmpty()) capabilities.add(AssistantDataProvider.CAPABILITY_MANAGES_PROJECT);
         AssistantRequestContext context = new AssistantRequestContext(
                 user.getId(), user.getEmail(), user.getRole(), RoleLabels.label(user.getRole()), null, null, capabilities);
 

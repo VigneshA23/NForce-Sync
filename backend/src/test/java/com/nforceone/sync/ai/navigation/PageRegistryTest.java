@@ -22,9 +22,11 @@ class PageRegistryTest {
 
     @Test
     void loadsAllExpectedPages() {
-        assertEquals(24, registry.size());
+        assertEquals(32, registry.size()); // 24 + the 8 status report pages (SYNC-832)
         assertTrue(registry.exists("dashboard"));
         assertTrue(registry.exists("eod-submit"));
+        assertTrue(registry.exists("status-report"));
+        assertTrue(registry.exists("report-review"));
         assertFalse(registry.exists("no-such-page"));
     }
 

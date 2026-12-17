@@ -137,8 +137,8 @@ app:
       embed-model: ${MISTRAL_EMBED_MODEL:mistral-embed}   # coupled to the vector(1024) column — see V92
       timeout-seconds: 30
       connect-timeout-seconds: 5
-      max-attempts: 3
-      retry-backoff-millis: 500
+      max-attempts: 4                 # SYNC-832: Mistral 429 / 5xx came back often enough to show "temporarily unavailable"; one more patient try
+      retry-backoff-millis: 1000      # waits 1s, 2s, 3s between tries (a 429 with Retry-After uses that instead); the 45s turn deadline still caps it
       temperature: 0.2
       max-tokens: 1200
     retrieval:
