@@ -67,7 +67,7 @@ export function useMissingStatusReports(role: ScopedRole, f: MissingFilters, ena
   });
 }
 
-/** Reminds ONE project's POC. The server answers 409 when nothing is missing or the POC was already reminded today. */
+/** Reminds ONE project's POC. The server answers 409 when nothing is missing; a POC can be reminded again and again (SYNC-911, like Missing EOD). */
 export function useRemindPoc(role: ScopedRole) {
   const qc = useQueryClient();
   return useMutation({

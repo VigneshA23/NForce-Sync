@@ -209,7 +209,7 @@ public class MissingStatusReportService {
 
     /* ----------------------------------------------------------------------------------------------- remind */
 
-    /** Reminds ONE project's POC. 409 when nothing is missing there or the POC was already reminded today. */
+    /** Reminds ONE project's POC. 409 when nothing is missing there. Like Missing EOD, it may be repeated: every call sends (SYNC-911). */
     public RemindResult remind(String email, String role, long projectId, Filters f) {
         return remind(email, role, projectId, f, null);
     }
@@ -223,11 +223,8 @@ public class MissingStatusReportService {
         String r = ScopedStatusReportService.role(role);
         store.requireSchema();
         AppUser actor = actor(email);
-        repo.requireReminderTable();
         Row row = build(actor, r, new Filters(projectId, null, f.from(), f.to())).rows().stream().filter(x -> x.projectId() == projectId).findFirst()
                 .orElseThrow(() -> StatusReportRejection.conflict("NOTHING_MISSING", "No Daily status report is missing for this project in this date range."));
-        boolean perDate = repo.hasDateTable();     // V126 (SYNC-911): a reminder is blocked per missing DAY, not per project
-        if (!perDate && row.remindedAt() != null) throw StatusReportRejection.conflict("ALREADY_REMINDED", "This POC was already reminded today.");
         if (dates != null && !dates.isEmpty()) {
             java.util.Set<LocalDate> picked = new java.util.TreeSet<>(dates);
             if (!new java.util.HashSet<>(row.dates()).containsAll(picked)) {
@@ -236,50 +233,31 @@ public class MissingStatusReportService {
             row = new Row(row.projectId(), row.projectName(), row.pocId(), row.pocName(), row.designation(), row.employeeCode(), row.missedDays(),
                     row.workingDays(), row.missedPct(), row.status(), List.copyOf(picked), row.remindedAt());
         }
-        if (perDate && dates != null && !dates.isEmpty()) {
-            // days the sender picked by hand: none of them may have been reminded today already (said by name, so they can unpick them)
-            java.util.Set<LocalDate> already = new java.util.TreeSet<>(repo.remindedDates(projectId, clock.today()));
-            already.retainAll(row.dates());
-            if (!already.isEmpty()) {
-                throw StatusReportRejection.conflict("ALREADY_REMINDED", "This POC was already reminded today about " + datesText(List.copyOf(already)) + ". Unselect those days and send the rest.");
-            }
-        }
-        if (!send(actor, r, row)) throw StatusReportRejection.conflict("ALREADY_REMINDED", "This POC was already reminded today" + (perDate ? " about every one of these days." : "."));
+        send(actor, r, row);
         return new RemindResult(1, 0);
     }
 
-    /** Reminds every POC in the filtered list who has not been reminded today for that project; the rest are counted, not sent twice. */
+    /** Reminds every POC in the filtered list about their own project's missing days (every call sends, as in Missing EOD). */
     public RemindResult remindAll(String email, String role, Filters f) {
         String r = ScopedStatusReportService.role(role);
         store.requireSchema();
         AppUser actor = actor(email);
-        repo.requireReminderTable();
         List<Row> rows = build(actor, r, f).rows();           // re-run here: the page's own list is never trusted
         int sent = 0;
-        int skipped = 0;
         for (Row row : rows) {
-            if ((repo.hasDateTable() || row.remindedAt() == null) && send(actor, r, row)) sent++; else skipped++;
+            send(actor, r, row);
+            sent++;
         }
-        return new RemindResult(sent, skipped);
+        return new RemindResult(sent, 0);
     }
 
-    /** Takes today's lock, then notifies and audits. False when someone else already reminded this project today. */
-    private boolean send(AppUser actor, String role, Row row) {
-        LocalDate today = clock.today();
+    /** Notifies the POC and audits it. No once-a-day limit: a reminder may be repeated, even for the same day (SYNC-911, like Missing EOD). */
+    private void send(AppUser actor, String role, Row row) {
         String dates = datesText(row.dates());
-        if (repo.hasDateTable()) {
-            // SYNC-911: only the days not already reminded today are sent; none left = nothing to send
-            List<LocalDate> fresh = repo.lockDates(row.projectId(), today, row.pocId(), actor.getId(), row.dates(), datesText(row.dates()));
-            if (fresh.isEmpty()) return false;
-            dates = datesText(fresh);
-        } else if (!repo.tryLock(row.projectId(), today, row.pocId(), actor.getId(), dates)) {
-            return false;
-        }
         String title = "Missing status reports: " + row.projectName();
         String message = actor.getFullName() + " reminded you: the Daily status report for " + row.projectName() + " is missing for " + dates + ". Please submit it.";
         notifications.send(row.pocId(), TYPE, title, message, LINK);
         store.addEvent(row.projectId(), null, actor.getId(), AUDIT_ACTION, role, "Reminded " + row.pocName() + " about " + row.projectName() + ": " + dates);
-        return true;
     }
 
     /** "02-12-2026, 03-12-2026 and 4 more": the notification stays readable for a long gap, the audit line names the same text. */
