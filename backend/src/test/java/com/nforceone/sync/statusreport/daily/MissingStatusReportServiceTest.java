@@ -31,10 +31,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -58,7 +60,6 @@ class MissingStatusReportServiceTest {
     private MissingStatusReportService build() {
         ScopedStatusReportService scoped = new ScopedStatusReportService(w.users, w.projects, w.leads, w.store, w.policy, mock(ScopedStatusReportRepository.class));
         when(repo.remindedAt(any(), any())).thenReturn(Map.of());
-        when(repo.tryLock(anyLong(), any(), anyLong(), anyLong(), anyString())).thenReturn(true);
         return new MissingStatusReportService(w.users, w.projects, w.holidays, shifts, designations, w.clock, w.window, w.policy, w.store, notifications, repo, scoped);
     }
 
@@ -218,7 +219,6 @@ class MissingStatusReportServiceTest {
     void aReminderNotifiesThePocWithTheProjectAndDatesAndIsAudited() {
         RemindResult r = service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"));
         assertEquals(1, r.sent());
-        verify(repo).tryLock(10L, THU, w.a.getId(), w.lead1.getId(), "23-11-2026, 24-11-2026, 25-11-2026");
         verify(notifications).send(eq(w.a.getId()), eq("STATUS_REPORT_MISSING_REMINDER"), eq("Missing status reports: P1"),
                 eq("Lead One reminded you: the Daily status report for P1 is missing for 23-11-2026, 24-11-2026, 25-11-2026. Please submit it."), eq("/status-report"));
         assertTrue(w.store.events.contains("MISSING_REMINDER:10:null:" + w.lead1.getId() + ":tl:Reminded Emp A about P1: 23-11-2026, 24-11-2026, 25-11-2026"), w.store.events.toString());
@@ -229,7 +229,6 @@ class MissingStatusReportServiceTest {
         RemindResult r = service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"),
                 List.of(LocalDate.of(2026, 11, 25), LocalDate.of(2026, 11, 23)));
         assertEquals(1, r.sent());
-        verify(repo).tryLock(10L, THU, w.a.getId(), w.lead1.getId(), "23-11-2026, 25-11-2026");   // only the picked days, oldest first
         verify(notifications).send(eq(w.a.getId()), eq("STATUS_REPORT_MISSING_REMINDER"), eq("Missing status reports: P1"),
                 eq("Lead One reminded you: the Daily status report for P1 is missing for 23-11-2026, 25-11-2026. Please submit it."), eq("/status-report"));
     }
@@ -242,70 +241,24 @@ class MissingStatusReportServiceTest {
         verify(notifications, never()).send(anyLong(), anyString(), anyString(), anyString(), anyString());
     }
 
-    @Test
-    void aPocAlreadyRemindedTodayGetsNothingAndTheCallerIsTold() {
-        when(repo.remindedAt(any(), eq(THU))).thenReturn(Map.of(10L, Instant.parse("2026-11-26T04:00:00Z")));
-        assertStatus(409, () -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26")));
-        verify(notifications, never()).send(anyLong(), anyString(), anyString(), anyString(), anyString());
-    }
+    // ---- SYNC-911: like Missing EOD, a reminder may be sent again, for the same day too
 
     @Test
-    void twoPeopleRemindingAtOnceSendOnlyOne() {
-        when(repo.tryLock(anyLong(), any(), anyLong(), anyLong(), anyString())).thenReturn(false);                   // somebody else took today's lock first
-        assertStatus(409, () -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26")));
-        verify(notifications, never()).send(anyLong(), anyString(), anyString(), anyString(), anyString());
-        assertTrue(w.store.events.stream().noneMatch(e -> e.startsWith("MISSING_REMINDER")));
-    }
-
-    // ---- SYNC-911 (V126 applied): a reminder is blocked per missing DAY, not per project
-
-    /** V126 present: the per-date record answers as the real repository does, from what was already reminded today. */
-    private java.util.Set<LocalDate> remindedToday = new java.util.TreeSet<>();
-
-    private void withDateTable() {
-        when(repo.hasDateTable()).thenReturn(true);
-        when(repo.remindedDates(anyLong(), any())).thenAnswer(i -> remindedToday);
-        when(repo.lockDates(anyLong(), any(), anyLong(), anyLong(), any(), anyString())).thenAnswer(i -> {
-            List<LocalDate> fresh = new java.util.ArrayList<>();
-            for (LocalDate d : new java.util.TreeSet<LocalDate>(i.<List<LocalDate>>getArgument(4))) if (remindedToday.add(d)) fresh.add(d);
-            return fresh;
-        });
-    }
-
-    @Test
-    void aSecondReminderForDifferentDaysTheSameDayIsAllowed_SYNC911() {
-        withDateTable();
-        // the project was already reminded today (for the 23rd): the row says so, and that must not block the 24th
-        when(repo.remindedAt(any(), eq(THU))).thenReturn(Map.of(10L, Instant.parse("2026-11-26T04:00:00Z")));
-        remindedToday.add(LocalDate.of(2026, 11, 23));
-
-        RemindResult r = service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"), List.of(LocalDate.of(2026, 11, 24)));
-
-        assertEquals(1, r.sent());
-        verify(notifications).send(eq(w.a.getId()), eq("STATUS_REPORT_MISSING_REMINDER"), eq("Missing status reports: P1"),
-                eq("Lead One reminded you: the Daily status report for P1 is missing for 24-11-2026. Please submit it."), eq("/status-report"));
-    }
-
-    @Test
-    void aDayAlreadyRemindedTodayCannotBePickedAgainButTheMessageSaysWhich_SYNC911() {
-        withDateTable();
-        remindedToday.add(LocalDate.of(2026, 11, 23));
-        StatusReportRejection e = rejection(() -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"),
-                List.of(LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 24))));
-        assertEquals(409, e.getStatusCode().value());
-        assertTrue(e.getReason().contains("23-11-2026"), e.getReason());
-        verify(notifications, never()).send(anyLong(), anyString(), anyString(), anyString(), anyString());
-    }
-
-    @Test
-    void remindingEveryMissingDaySendsOnlyTheOnesNotYetRemindedToday_andNothingWhenAllWere_SYNC911() {
-        withDateTable();
-        remindedToday.add(LocalDate.of(2026, 11, 23));
+    void theSameDaysCanBeRemindedTwiceInARow_SYNC911() {
         service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"));
-        verify(notifications).send(eq(w.a.getId()), eq("STATUS_REPORT_MISSING_REMINDER"), eq("Missing status reports: P1"),
-                eq("Lead One reminded you: the Daily status report for P1 is missing for 24-11-2026, 25-11-2026. Please submit it."), eq("/status-report"));
-        // now every missing day has been reminded today
-        assertStatus(409, () -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26")));
+        service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"));
+        verify(notifications, times(2)).send(eq(w.a.getId()), eq("STATUS_REPORT_MISSING_REMINDER"), eq("Missing status reports: P1"),
+                eq("Lead One reminded you: the Daily status report for P1 is missing for 23-11-2026, 24-11-2026, 25-11-2026. Please submit it."), eq("/status-report"));
+    }
+
+    @Test
+    void aPickedDayCanBeRemindedAgainAndAnotherDayTheSameDay_SYNC911() {
+        when(repo.remindedAt(any(), eq(THU))).thenReturn(Map.of(10L, Instant.parse("2026-11-26T04:00:00Z")));   // already reminded today
+        service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"), List.of(LocalDate.of(2026, 11, 23)));
+        service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"), List.of(LocalDate.of(2026, 11, 23)));
+        service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26"), List.of(LocalDate.of(2026, 11, 24)));
+        verify(notifications, times(2)).send(eq(w.a.getId()), anyString(), anyString(), contains("missing for 23-11-2026."), anyString());
+        verify(notifications).send(eq(w.a.getId()), anyString(), anyString(), contains("missing for 24-11-2026."), anyString());
     }
 
     @Test
@@ -316,23 +269,14 @@ class MissingStatusReportServiceTest {
     }
 
     @Test
-    void withoutTheV124TableSendingIsA503ButTheListStillWorks() {
-        doThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "no table")).when(repo).requireReminderTable();
-        assertStatus(503, () -> service.remind(w.lead1.getEmail(), "tl", 10L, range("2026-11-23", "2026-11-26")));
-        assertStatus(503, () -> service.remindAll(w.lead1.getEmail(), "tl", range("2026-11-23", "2026-11-26")));
-        assertEquals(1, asLead("2026-11-23", "2026-11-26").rows().size());
-    }
-
-    @Test
-    void remindEveryoneSendsToEachPocNotYetRemindedAndCountsTheRest() {
+    void remindEveryoneSendsToEveryPocInTheListEachTime_SYNC911() {
         w.setPoc(w.p6, w.b);
         w.allocate(w.p6, w.b);
-        when(repo.tryLock(eq(60L), any(), anyLong(), anyLong(), anyString())).thenReturn(false);                     // P6 was reminded a moment ago by somebody else
         RemindResult r = service.remindAll(w.lead1.getEmail(), "tl", range("2026-11-23", "2026-11-26"));
-        assertEquals(1, r.sent());
-        assertEquals(1, r.alreadyReminded());
-        verify(notifications).send(eq(w.a.getId()), eq("STATUS_REPORT_MISSING_REMINDER"), anyString(), anyString(), anyString());
-        verify(notifications, never()).send(eq(w.b.getId()), anyString(), anyString(), anyString(), anyString());
+        assertEquals(2, r.sent());
+        assertEquals(0, r.alreadyReminded());
+        service.remindAll(w.lead1.getEmail(), "tl", range("2026-11-23", "2026-11-26"));
+        verify(notifications, times(2)).send(eq(w.a.getId()), eq("STATUS_REPORT_MISSING_REMINDER"), anyString(), anyString(), anyString());
     }
 
     @Test

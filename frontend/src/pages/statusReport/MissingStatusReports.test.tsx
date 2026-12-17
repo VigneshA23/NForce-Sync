@@ -71,7 +71,6 @@ describe('Missing status reports tab', () => {
 
   it('Gaps (SYNC-874, like Missing EOD) shows a calendar of the missing days; nothing is sent until days are picked and confirmed', async () => {
     renderTab();
-    answer = response([row(1, { remindedAt: '2026-12-08T05:05:00Z' }), row(2)]);   // the list is refetched after the POST
     fireEvent.click(await screen.findByRole('button', { name: 'Gaps for Alpha Platform' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('November 2026')).toBeTruthy();
@@ -100,10 +99,9 @@ describe('Missing status reports tab', () => {
       { params: expect.objectContaining({ dates: '2026-11-30,2026-12-01,2026-12-02,2026-12-03,2026-12-04' }) }));
   });
 
-  it('Remind (SYNC-874, like Missing EOD) asks once, then reminds about every missing day; the row then shows "Reminded" with the time', async () => {
+  it('Remind (SYNC-874, like Missing EOD) asks once, then reminds about every missing day; the button stays, so it can be sent again (SYNC-911)', async () => {
     renderTab();
     const remind = await screen.findByRole('button', { name: 'Remind Olu Poc about Alpha Platform' });
-    answer = response([row(1, { remindedAt: '2026-12-08T05:05:00Z' }), row(2)]);
     fireEvent.click(remind);
     const dialog = await screen.findByRole('dialog');
     expect(post).not.toHaveBeenCalled();
@@ -111,10 +109,13 @@ describe('Missing status reports tab', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/missing/1/remind', null,
       { params: expect.not.objectContaining({ dates: expect.anything() }) }));
-    await waitFor(() => expect(screen.getByRole('button', { name: /Olu Poc was reminded at 10:35 AM IST/ })).toBeTruthy());
-    const done = screen.getByRole('button', { name: /Olu Poc was reminded/ }) as HTMLButtonElement;
-    expect(done.disabled).toBe(true);
-    expect(done.textContent).toBe('Reminded 10:35 AM');
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    // still there, enabled: a second Remind for the same POC sends again
+    const again = await screen.findByRole('button', { name: 'Remind Olu Poc about Alpha Platform' }) as HTMLButtonElement;
+    expect(again.disabled).toBe(false);
+    fireEvent.click(again);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
   });
 
   it('"Send reminder to everyone" asks first, then posts the current filters; Cancel sends nothing', async () => {
@@ -131,11 +132,11 @@ describe('Missing status reports tab', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('/status-reports/missing/remind-all', null, { params: expect.objectContaining({ role: 'tl', from: expect.any(String), to: expect.any(String) }) }));
   });
 
-  it('everyone already reminded today: the bulk button is disabled', async () => {
+  it('a POC reminded earlier today still has an enabled Remind, and the bulk button stays enabled (SYNC-911)', async () => {
     answer = response([row(1, { remindedAt: '2026-12-08T05:05:00Z' })]);
     renderTab();
-    await screen.findByRole('button', { name: /Olu Poc was reminded/ });
-    expect((screen.getByRole('button', { name: /Send reminder to everyone/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findByRole('button', { name: 'Remind Olu Poc about Alpha Platform' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: /Send reminder to everyone/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('typing in the POC search asks the server with that text, the project filter with that project', async () => {
