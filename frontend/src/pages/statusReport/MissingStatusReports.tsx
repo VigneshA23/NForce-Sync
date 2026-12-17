@@ -22,17 +22,10 @@ import { btnNeutral, btnPrimary, btnSm, fieldLabelStyle, fieldStyle, selectStyle
 const SEARCH_DELAY_MS = 400;
 const GRID = 'minmax(180px,1.2fr) minmax(220px,1.5fr) minmax(110px,0.8fr) minmax(90px,0.6fr) minmax(190px,auto)';
 
-/** "10:35 AM" in IST: when the POC was reminded today. */
-function timeIst(iso: string): string {
-  const t = new Date(iso);
-  if (Number.isNaN(t.getTime())) return '';
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }).format(t).toUpperCase();
-}
-
 /**
  * Missing status reports (SYNC-752), laid out like the Sync Reports "Missing EOD" tab: the projects whose POC has not filed the Daily report on
- * some working days, summary tiles, the Gaps list and Remind. The server decides what is missing and who may be reminded; a project is
- * reminded at most once a day, and the button then says "Reminded" with the time.
+ * some working days, summary tiles, the Gaps list and Remind. The server decides what is missing and who may be reminded; like Missing EOD, a
+ * POC can be reminded as often as needed (SYNC-911).
  */
 export function MissingStatusReports({ role }: { role: ScopedRole }) {
   const [filters, setFilters] = useState<MissingFilters>(() => ({ project: null, q: '', ...initialReportRange() }));
@@ -76,16 +69,13 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
   async function confirmedRemindAll() {
     try {
       const res = await remindAll.mutateAsync(filters);
-      const skipped = res.alreadyReminded > 0 ? ` ${res.alreadyReminded} already reminded today.` : '';
-      show(`${res.sent} reminder${res.sent === 1 ? '' : 's'} sent.${skipped}`, 'success');
+      show(`${res.sent} reminder${res.sent === 1 ? '' : 's'} sent.`, 'success');
     } catch (err) {
       show(extractError(err), 'error');
     } finally {
       setConfirmAll(false);
     }
   }
-
-  const notYetReminded = rows.filter(r => r.remindedAt === null).length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -96,8 +86,7 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
           ) : ' '}
         </div>
         <button
-          type="button" className="nf-btn nf-btn--primary" style={btnPrimary} disabled={rows.length === 0 || notYetReminded === 0 || remindAll.isPending}
-          title={rows.length > 0 && notYetReminded === 0 ? 'Every POC in this list was already reminded today' : undefined}
+          type="button" className="nf-btn nf-btn--primary" style={btnPrimary} disabled={rows.length === 0 || remindAll.isPending}
           onClick={() => setConfirmAll(true)}
         >
           <Bell size={14} aria-hidden="true" style={{ marginRight: 6, verticalAlign: -2 }} />Send reminder to everyone
@@ -189,15 +178,9 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
                 </div>
                 <div role="cell" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                   <button type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} aria-label={`Gaps for ${r.projectName}`} onClick={() => setGapsFor(r)}>Gaps</button>
-                  {r.remindedAt ? (
-                    <button type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} disabled aria-label={`${r.pocName} was reminded at ${timeIst(r.remindedAt)} IST`}>
-                      Reminded {timeIst(r.remindedAt)}
-                    </button>
-                  ) : (
-                    <button type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} aria-label={`Remind ${r.pocName} about ${r.projectName}`} onClick={() => setRemindFor(r)}>
-                      <Bell size={12} aria-hidden="true" style={{ marginRight: 4, verticalAlign: -1 }} />Remind
-                    </button>
-                  )}
+                  <button type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} aria-label={`Remind ${r.pocName} about ${r.projectName}`} onClick={() => setRemindFor(r)}>
+                    <Bell size={12} aria-hidden="true" style={{ marginRight: 4, verticalAlign: -1 }} />Remind
+                  </button>
                 </div>
               </div>
             ))}
@@ -210,8 +193,8 @@ export function MissingStatusReports({ role }: { role: ScopedRole }) {
 
       <ConfirmModal
         open={confirmAll} onClose={() => setConfirmAll(false)} onConfirm={() => void confirmedRemindAll()} isPending={remindAll.isPending}
-        title="Send reminder to everyone?" confirmLabel={`Remind ${notYetReminded}`} confirmTone="primary" initialFocus="cancel"
-        message={`Send a reminder to the ${notYetReminded} ${notYetReminded === 1 ? 'POC' : 'POCs'} in this list who ${notYetReminded === 1 ? 'has' : 'have'} not been reminded today, each about their own project's missing days.`}
+        title="Send reminder to everyone?" confirmLabel={`Remind ${rows.length}`} confirmTone="primary" initialFocus="cancel"
+        message={`Send a reminder to the ${rows.length} ${rows.length === 1 ? 'POC' : 'POCs'} in this list, each about their own project's missing days.`}
       />
     </div>
   );
