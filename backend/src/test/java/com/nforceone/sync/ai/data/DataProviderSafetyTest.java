@@ -58,8 +58,12 @@ class DataProviderSafetyTest {
                 "utilization.mine",
                 "blockers.mine", "blockers.team", "blockers.pm",
                 "approvals.summary",
-                "team.summary", "project-dashboard.summary", "executive.summary");
-        assertEquals(16, expected.size());
+                "team.summary", "project-dashboard.summary", "executive.summary",
+                // SYNC-832 status report providers (see StatusReportDataProvidersTest for their self-scope assertions)
+                "srpoc.mine", "srlead.team", "srpm.team", "srweekly.review", "sradmin.all",
+                // SYNC-912: own per-project roles (POC / Team Lead / PM)
+                "srroles.mine");
+        assertEquals(22, expected.size());
     }
 
     @Test
@@ -67,7 +71,7 @@ class DataProviderSafetyTest {
         EodService service = mock(EodService.class);
         when(service.listEntries(isNull(), any(), any(), eq(false), eq(EMPLOYEE_CTX.email()))).thenReturn(List.of());
 
-        new EodDataProviders.EodTodayProvider(service).fetch(EMPLOYEE_CTX);
+        new EodDataProviders.EodTodayProvider(service, new com.nforceone.sync.config.BusinessClock("Asia/Kolkata")).fetch(EMPLOYEE_CTX);
 
         verify(service).listEntries(isNull(), any(), any(), eq(false), eq(EMPLOYEE_CTX.email()));
         verifyNoMoreInteractions(service);
@@ -78,7 +82,7 @@ class DataProviderSafetyTest {
         EodService service = mock(EodService.class);
         when(service.listEntries(isNull(), any(), any(), eq(true), eq(EMPLOYEE_CTX.email()))).thenReturn(List.of());
 
-        new EodDataProviders.EodRecentProvider(service).fetch(EMPLOYEE_CTX);
+        new EodDataProviders.EodRecentProvider(service, new com.nforceone.sync.config.BusinessClock("Asia/Kolkata")).fetch(EMPLOYEE_CTX);
 
         verify(service).listEntries(isNull(), any(), any(), eq(true), eq(EMPLOYEE_CTX.email()));
         verifyNoMoreInteractions(service);
@@ -90,7 +94,7 @@ class DataProviderSafetyTest {
         when(service.getTimeAdjustmentContext(any(), eq(EMPLOYEE_CTX.email())))
                 .thenReturn(TimeAdjustmentContextDto.unassigned());
 
-        new EodDataProviders.EodTimeAdjustmentProvider(service).fetch(EMPLOYEE_CTX);
+        new EodDataProviders.EodTimeAdjustmentProvider(service, new com.nforceone.sync.config.BusinessClock("Asia/Kolkata")).fetch(EMPLOYEE_CTX);
 
         verify(service).getTimeAdjustmentContext(any(), eq(EMPLOYEE_CTX.email()));
         verifyNoMoreInteractions(service);

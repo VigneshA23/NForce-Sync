@@ -4,16 +4,18 @@ import type { AssistantMessage } from './assistantState';
 import { assistantBubbleStyle, userBubbleStyle } from './assistantStyles';
 import { resolvePageTarget } from '../../lib/ai/pageTargets';
 import type { Role } from '../../lib/types';
+import type { ServerUserCapabilities } from '../../api/auth';
 
 interface MessageListProps {
   messages: AssistantMessage[];
   role: Role;
+  capabilities?: ServerUserCapabilities;
   onNavigate: (route: string) => void;
   onAskRelated: (label: string) => void;
   onFeedback: (messageId: string, rating: 'UP' | 'DOWN', comment?: string) => void;
 }
 
-export function MessageList({ messages, role, onNavigate, onAskRelated, onFeedback }: MessageListProps) {
+export function MessageList({ messages, role, capabilities, onNavigate, onAskRelated, onFeedback }: MessageListProps) {
   return (
     <>
       {messages.map((message) =>
@@ -26,6 +28,7 @@ export function MessageList({ messages, role, onNavigate, onAskRelated, onFeedba
             key={message.id}
             message={message}
             role={role}
+            capabilities={capabilities}
             onNavigate={onNavigate}
             onAskRelated={onAskRelated}
             onFeedback={onFeedback}
@@ -39,12 +42,14 @@ export function MessageList({ messages, role, onNavigate, onAskRelated, onFeedba
 function AssistantBubble({
   message,
   role,
+  capabilities,
   onNavigate,
   onAskRelated,
   onFeedback,
 }: {
   message: AssistantMessage;
   role: Role;
+  capabilities?: ServerUserCapabilities;
   onNavigate: (route: string) => void;
   onAskRelated: (label: string) => void;
   onFeedback: (messageId: string, rating: 'UP' | 'DOWN', comment?: string) => void;
@@ -53,7 +58,7 @@ function AssistantBubble({
   const [showCommentBox, setShowCommentBox] = useState(false);
   const [comment, setComment] = useState('');
 
-  const navTarget = message.navigation ? resolvePageTarget(message.navigation.pageId, role) : null;
+  const navTarget = message.navigation ? resolvePageTarget(message.navigation.pageId, role, capabilities) : null;
   const showLowConfidenceNote = message.confidence === 'LOW' && message.responseType !== 'UNKNOWN';
 
   function copyAnswer() {

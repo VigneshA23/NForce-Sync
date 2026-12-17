@@ -16,6 +16,8 @@ knowledge:
       - View their own utilization and the projects they are allocated to.
       - Raise blockers on their own tasks and follow the replies.
       - View their own notifications, profile and preferences.
+      - If the PM of a project made them its Status Report POC: file that project's Daily and Weekly
+        status reports. Being a POC is a per-project assignment, not a role.
       An Employee who has no reporting manager has no EOD form (Submit EOD needs a reporting
       manager). An Employee cannot approve anyone's EOD, cannot see another employee's EOD or
       utilization, and has no administration access. If the Employee also leads a project, see
@@ -41,6 +43,8 @@ knowledge:
         (Approvals, /team/approvals). Each project in an EOD entry is reviewed separately.
       - Open, reply to and resolve clarifications on a pending piece they review (Team Inbox,
         /team/eod-inbox).
+      - Approve or reject the Daily and Weekly status reports of the projects they lead (Status Report
+        Approvals); a report not decided in 48 hours also goes to the PM.
       - See the team dashboard, team utilization, team blockers and team reports (EOD by employee,
         Missing EOD).
       A Team Lead cannot approve or reject their own EOD piece. A Team Lead's own EOD for a project
@@ -63,6 +67,9 @@ knowledge:
       - Create and update the projects they manage and allocate employees to them.
       - See a project dashboard, projects utilization, project blockers, an EOD inbox and project
         reports (including Missing EOD) scoped to their projects.
+      - Assign and change the Status Report POC of each project they manage (Status Report POC in the
+        PM menu), see every submitted status report of their projects, and decide the ones escalated
+        to them after 48 hours or filed by a POC who is the Team Lead.
       - Approve or reject only the EOD pieces that were escalated to them (Escalated Approvals,
         /projects/approvals), or pieces of a project that has no Team Lead. A PM cannot approve
         other pieces; the app says "Project Managers can approve or reject only the pieces
@@ -91,6 +98,9 @@ knowledge:
         and time-adjustment limits), alongside Super Admin.
       - View Roles & Access and the Audit Log; use Projects & Allocation.
       - Submit their own EOD (or Daily Log) if they have a reporting manager.
+      - Read every submitted Daily and Weekly status report of all projects, the Status Report Audit
+        and the projects with no POC, and excuse a missed status report day. An Admin cannot assign a
+        POC and cannot approve or reject status reports.
       An Admin has no Approvals page in the sidebar. The only EOD pieces an Admin can act on are
       "admin-group" pieces (an employee with no reporting manager), and only through the API, plus
       clarification review on those pieces. An Admin can pick any role (including Super Admin) when
@@ -116,6 +126,9 @@ knowledge:
         Unallocated Resources) with organization-wide data, reusing the PM's pages.
       - Use AI & Automation (assistant operational settings).
       - Read EOD history and clarification threads organization-wide.
+      - Read every submitted Daily and Weekly status report and the Status Report Audit, read only:
+        no approve, reject or POC assignment. A Super Admin can excuse a missed status report day
+        (Report Excuses), like an Admin.
       A Super Admin has NO Approvals item in the sidebar and no approve or reject button anywhere in
       the UI (the API technically lets Super Admin act on a piece, but the app does not offer it, so
       do not describe steps). A Super Admin cannot add or edit users, reset passwords or open the

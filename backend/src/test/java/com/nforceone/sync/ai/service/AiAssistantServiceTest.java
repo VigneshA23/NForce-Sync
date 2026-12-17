@@ -20,6 +20,9 @@ import com.nforceone.sync.ai.prompt.PromptBuilder;
 import com.nforceone.sync.ai.response.ResponseValidator;
 import com.nforceone.sync.auth.AppUser;
 import com.nforceone.sync.auth.AppUserRepository;
+import com.nforceone.sync.project.Project;
+import com.nforceone.sync.project.ProjectRepository;
+import com.nforceone.sync.statusreport.PocCapabilityService;
 import com.nforceone.sync.teamlead.LeadAccessService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +51,8 @@ class AiAssistantServiceTest {
     private ConversationService conversationService;
     private AiInteractionLogger interactionLogger;
     private LeadAccessService leadAccess;
+    private PocCapabilityService pocCapability;
+    private ProjectRepository projects;
     private AiProperties properties;
     private AiAssistantService service;
 
@@ -65,6 +70,10 @@ class AiAssistantServiceTest {
         interactionLogger = mock(AiInteractionLogger.class);
         leadAccess = mock(LeadAccessService.class);
         when(leadAccess.leadsAnyProject(any())).thenReturn(false);
+        pocCapability = mock(PocCapabilityService.class);
+        when(pocCapability.forUser(any())).thenReturn(PocCapabilityService.PocCapability.none());
+        projects = mock(ProjectRepository.class);
+        when(projects.findByPmIdOrderByNameAsc(any())).thenReturn(List.of());
 
         properties = new AiProperties();
         properties.setEnabled(true);
@@ -72,7 +81,7 @@ class AiAssistantServiceTest {
 
         service = new AiAssistantService(appUserRepository, properties, rateLimiter, navigationValidator,
                 retriever, dataService, promptBuilder, llmProvider, responseValidator, conversationService,
-                interactionLogger, leadAccess);
+                interactionLogger, leadAccess, pocCapability, projects);
 
         when(navigationValidator.validateCurrentPage(any(), any())).thenReturn(Optional.empty());
         when(dataService.fetch(any(), any(), any())).thenReturn(new AssistantDataService.Selection(List.of(), List.of()));
@@ -380,6 +389,40 @@ class AiAssistantServiceTest {
                 ArgumentCaptor.forClass(com.nforceone.sync.ai.contract.RetrievalQuery.class);
         verify(retriever).retrieve(captor.capture(), any());
         assertEquals(longQuestion, captor.getValue().rawQuery());
+    }
+
+    private java.util.Set<String> audienceSentToRetrieval() {
+        when(appUserRepository.findByEmailAndDeletedAtIsNull(anyString())).thenReturn(Optional.of(activeEmployee()));
+        AiConversation conv = conversation();
+        when(conversationService.resolve(any(), eq(1L))).thenReturn(conv);
+        when(retriever.retrieve(any(), any())).thenReturn(List.of(sampleResult()));
+        when(llmProvider.complete(any(), any())).thenReturn(
+                new LlmCompletion("{\"type\":\"EXPLANATION\",\"answer\":\"ans\"}", "mistral", "m", 1, 1, 1, 1));
+        when(responseValidator.validate(anyString(), any())).thenReturn(
+                new AssistantResponse(AssistantResponseType.EXPLANATION, "ans", List.of(), null, List.of(),
+                        ConfidenceLevel.MEDIUM, null, null));
+        service.chat("employee@nforceone.com", "which status reports are pending?", conv.getId().toString(), null);
+        ArgumentCaptor<com.nforceone.sync.ai.contract.RetrievalQuery> captor =
+                ArgumentCaptor.forClass(com.nforceone.sync.ai.contract.RetrievalQuery.class);
+        verify(retriever).retrieve(captor.capture(), any());
+        return captor.getValue().audience();
+    }
+
+    @Test
+    void plainEmployeeGetsNoStatusReportCapability() {
+        java.util.Set<String> audience = audienceSentToRetrieval();
+        assertFalse(audience.contains("STATUS_POC"));
+        assertFalse(audience.contains("MANAGES_PROJECT"));
+        assertFalse(audience.contains("LEADS_PROJECT"));
+    }
+
+    @Test
+    void pocAndPmCapabilitiesAreDerivedFromLiveDataAndSentToRetrieval() {
+        when(pocCapability.forUser(any())).thenReturn(new PocCapabilityService.PocCapability(List.of(7L), true));
+        when(projects.findByPmIdOrderByNameAsc(any())).thenReturn(List.of(mock(Project.class)));
+        java.util.Set<String> audience = audienceSentToRetrieval();
+        assertTrue(audience.contains("STATUS_POC"));
+        assertTrue(audience.contains("MANAGES_PROJECT"));
     }
 
     private static RetrievalResult sampleResult() {

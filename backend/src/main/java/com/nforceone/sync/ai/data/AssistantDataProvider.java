@@ -25,6 +25,10 @@ public interface AssistantDataProvider {
 
     /** Known capability tokens. */
     String CAPABILITY_LEADS_PROJECT = "LEADS_PROJECT";
+    /** The user is the Status Report POC of at least one project they may file for today (SYNC-832). */
+    String CAPABILITY_STATUS_POC = "STATUS_POC";
+    /** The user is the PM of at least one project (SYNC-832). */
+    String CAPABILITY_MANAGES_PROJECT = "MANAGES_PROJECT";
 
     /** {@code "<family>.<subtype>"}, e.g. {@code "eod.today"} — prefix before first dot groups providers for the diversity rule in {@link AssistantDataService}. */
     String id();

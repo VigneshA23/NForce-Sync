@@ -29,7 +29,9 @@ knowledge:
 
       Roles are Employee, PM (Project Manager), Admin and Super Admin. Team Lead is not a role; it
       is a project assignment held by an Employee. What a person can see and do depends on their
-      role and on those assignments. Status Reports are covered separately.
+      role and on those assignments. Status Reports (a project's Daily and Weekly report, filed by its
+      Status Report POC and approved by the Team Lead, then the PM after 48 hours) are a separate
+      feature from EOD and have their own workflow and access rules.
 
   - knowledgeId: foundation.eod-cycle
     type: FOUNDATION

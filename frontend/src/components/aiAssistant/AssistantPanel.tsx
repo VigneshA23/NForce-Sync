@@ -241,6 +241,7 @@ export function AssistantPanel({ open, onClose, currentPathname, health }: Assis
             <MessageList
               messages={state.messages}
               role={user.role}
+              capabilities={user.capabilities}
               onNavigate={handleNavigate}
               onAskRelated={ask}
               onFeedback={handleFeedback}
