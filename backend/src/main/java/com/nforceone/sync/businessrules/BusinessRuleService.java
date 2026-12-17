@@ -288,9 +288,12 @@ public class BusinessRuleService {
         }
         AppUser actor = requireActorByEmail(actingEmail);
         Map<String, Object> before = ruleSnapshot(holiday.getName(), holiday.getHolidayDate());
+        java.time.LocalDate previousDate = holiday.getHolidayDate();
         holiday.setName(req.name().trim());
         holiday.setHolidayDate(req.holidayDate());
         holiday = holidayRepository.save(holiday);
+        // SYNC-920: moving the holiday frees its old date; clear the placeholders recorded there
+        if (!previousDate.equals(req.holidayDate())) holidayRepository.deleteAutoRecordedHolidayEntries(previousDate);
         writeAudit(holiday.getId(), "UPDATE", before, ruleSnapshot(holiday.getName(), holiday.getHolidayDate()), actor);
         return HolidayDto.from(holiday);
     }
@@ -301,6 +304,8 @@ public class BusinessRuleService {
         AppUser actor = requireActorByEmail(actingEmail);
         Map<String, Object> before = ruleSnapshot(holiday.getName(), holiday.getHolidayDate());
         holidayRepository.deleteById(id);
+        // SYNC-920: the date is a working day again, so the "Holiday" placeholders already recorded for it must go
+        holidayRepository.deleteAutoRecordedHolidayEntries(holiday.getHolidayDate());
         writeAudit(id, "DELETE", before, null, actor);
     }
 

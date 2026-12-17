@@ -28,4 +28,14 @@ describe('Breadcrumb', () => {
     expect(screen.getByText('Project settings').getAttribute('aria-current')).toBe('page');
     expect(parent.getAttribute('aria-current')).toBeNull();
   });
+
+  // SYNC-918: the header is dark in every theme; a theme token (dark grey in the light theme) made the link unreadable.
+  it('uses fixed light colors on the dark header, never a theme token', () => {
+    renderCrumb({ label: 'Status Reports', crumb: 'Report', parentPath: '/team-lead/status-reports' });
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    for (const el of Array.from(nav.querySelectorAll<HTMLElement>('span, a'))) {
+      expect(el.style.color, el.textContent ?? '').toMatch(/^(#|rgb)/);
+      expect(el.style.color).not.toContain('var(');
+    }
+  });
 });
