@@ -90,6 +90,12 @@ public class EodController {
         return eodService.getTimeAdjustmentContext(date, actingEmail());
     }
 
+    /** The date the caller is currently working per their own shift; Submit EOD's default and latest date. */
+    @GetMapping("/work-date")
+    public com.nforceone.sync.eod.dto.EodWorkDateDto getCurrentWorkDate() {
+        return eodService.getCurrentWorkDate(actingEmail());
+    }
+
     /**
      * Day Type / Work Location defaults for the caller on a given date, so the Submit EOD form
      * can auto-populate those fields when the employee picks an Entry Date with no saved entry
