@@ -1,4 +1,5 @@
 import { getLeadNavPaths, getNavPaths } from "../nav";
+import type { ServerUserCapabilities } from "../../api/auth";
 import type { Role } from "../types";
 
 /**
@@ -37,6 +38,42 @@ const PAGE_TARGETS: Partial<Record<string, Partial<Record<Role, { route: string;
   },
   "team-eod-inbox": {
     employee: { route: "/team/eod-inbox", label: "Team Inbox" },
+  },
+  // SYNC-832: Status Report pages. Whether a person has one in their menu depends on assignments (POC / Team Lead / PM), so
+  // the runtime check against the live nav (below) is what decides if the link is offered.
+  "status-report": {
+    employee: { route: "/status-report", label: "Status Report" },
+    pm: { route: "/status-report", label: "Status Report" },
+    admin: { route: "/status-report", label: "Status Report" },
+    superadmin: { route: "/status-report", label: "Status Report" },
+  },
+  "poc-status-history": {
+    employee: { route: "/status-report/history", label: "Daily Project Status History" },
+    pm: { route: "/status-report/history", label: "Daily Project Status History" },
+    admin: { route: "/status-report/history", label: "Daily Project Status History" },
+    superadmin: { route: "/status-report/history", label: "Daily Project Status History" },
+  },
+  "team-status-reports": {
+    employee: { route: "/team/status-reports", label: "Status Reports" },
+  },
+  "team-status-report-approvals": {
+    employee: { route: "/team/status-report-approvals", label: "Status Report Approvals" },
+  },
+  "pm-status-reports": {
+    pm: { route: "/projects/status-reports", label: "Status Reports" },
+  },
+  "report-review": {
+    pm: { route: "/report-review", label: "Report Review" },
+    admin: { route: "/report-review", label: "Report Review" },
+    superadmin: { route: "/report-review", label: "Report Review" },
+  },
+  "admin-status-reports": {
+    admin: { route: "/admin/status-reports", label: "Status Reports" },
+    superadmin: { route: "/admin/status-reports", label: "Status Reports" },
+  },
+  "admin-status-report-audit": {
+    admin: { route: "/admin/status-report-audit", label: "Status Report Audit" },
+    superadmin: { route: "/admin/status-report-audit", label: "Status Report Audit" },
   },
   "my-projects": {
     employee: { route: "/my-projects", label: "My Projects" },
@@ -108,7 +145,7 @@ export interface PageTarget {
 }
 
 /** Resolves pageId -> route for this role, or null if unreachable, placeholder, or unknown — never falls back to a guess. */
-export function resolvePageTarget(pageId: string, role: Role): PageTarget | null {
+export function resolvePageTarget(pageId: string, role: Role, capabilities?: ServerUserCapabilities): PageTarget | null {
   if (SHARED_PAGE_IDS.has(pageId)) {
     const shared = PAGE_TARGETS[pageId]?.employee; // route/label are role-independent for shared pages
     return shared ?? null;
@@ -121,14 +158,16 @@ export function resolvePageTarget(pageId: string, role: Role): PageTarget | null
   // Re-validated against the live nav, not just this static map — see module javadoc.
   // An employee who leads a project also sees the Team Lead section; the role alone cannot tell, so those routes count.
   const leadRoute = role === "employee" && getLeadNavPaths().includes(entry.route);
-  if (!leadRoute && !getNavPaths(role).includes(entry.route)) {
+  // Status Report pages (POC, Report Review) are in the menu by assignment, not by role: when the caller's capabilities are known they decide.
+  const byCapability = capabilities !== undefined && getNavPaths(role, capabilities).includes(entry.route);
+  if (!leadRoute && !byCapability && !getNavPaths(role).includes(entry.route)) {
     return null;
   }
   return entry;
 }
 
-export function canNavigateTo(pageId: string, role: Role): boolean {
-  return resolvePageTarget(pageId, role) !== null;
+export function canNavigateTo(pageId: string, role: Role, capabilities?: ServerUserCapabilities): boolean {
+  return resolvePageTarget(pageId, role, capabilities) !== null;
 }
 
 /**

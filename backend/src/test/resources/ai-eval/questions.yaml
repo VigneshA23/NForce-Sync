@@ -906,3 +906,171 @@ questions:
       type: [EXPLANATION]
       navigation: none
       mustMention: ["welcome"]
+
+  # ---- Status Reports (SYNC-832) -----------------------------------------------------------------
+  - id: poc.sr.how-file
+    role: EMPLOYEE
+    question: "How do I submit the daily status report for my project?"
+    category: how-to
+    expect:
+      type: [HOW_TO]
+      navigation: status-report
+      knowledge: [action.status-report.file]
+      mustMention: ["POC"]
+
+  - id: any.sr.workflow
+    role: EMPLOYEE
+    question: "What happens after the POC submits a status report?"
+    category: workflow
+    expect:
+      type: [EXPLANATION, HOW_TO]
+      navigation: none
+      knowledge: [workflow.status-report.lifecycle]
+      mustMention: ["Team Lead"]
+
+  - id: any.sr.escalation
+    role: EMPLOYEE
+    question: "When does a status report get escalated to the PM?"
+    category: workflow
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      knowledge: [workflow.status-report.escalation]
+      mustMention: ["48"]
+
+  - id: poc.sr.rejected
+    role: EMPLOYEE
+    question: "My status report was rejected, what do I do now?"
+    category: workflow
+    expect:
+      type: [EXPLANATION, HOW_TO]
+      navigation: none
+      knowledge: [workflow.status-report.rejection-resubmission]
+      mustMentionAny: ["resubmit", "submit it again"]
+
+  - id: pm.sr.assign-poc
+    role: PM
+    question: "How do I assign the Status Report POC for my project?"
+    category: how-to
+    expect:
+      type: [HOW_TO, EXPLANATION]
+      navigation: none
+      knowledge: [role.status-report.poc-assignment]
+      mustMention: ["Project Manager"]
+
+  - id: admin.sr.assign-poc
+    role: ADMIN
+    question: "Can an Admin change the status report POC of a project?"
+    category: permission
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      knowledge: [role.status-report.poc-assignment]
+      mustMentionAny: ["cannot", "only the Project Manager", "Only the Project Manager"]
+
+  - id: pm.sr.review
+    role: PM
+    question: "Where do I approve the status reports of my projects?"
+    category: navigation
+    expect:
+      type: [HOW_TO, EXPLANATION]
+      navigation: report-review
+      knowledge: [action.status-report.review]
+
+  - id: admin.sr.read-only
+    role: ADMIN
+    question: "Can I approve a status report as an Admin?"
+    category: permission
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      knowledge: [role.status-report.access-by-person]
+      mustMentionAny: ["cannot", "read"]
+
+  - id: sa.sr.where
+    role: SUPERADMIN
+    question: "Where can I see all submitted status reports?"
+    category: navigation
+    expect:
+      type: [HOW_TO, EXPLANATION]
+      navigation: admin-status-reports
+      knowledge: [role.status-report.access-by-person]
+
+  - id: emp.sr.no-data-general-help
+    role: EMPLOYEE
+    question: "Show me the status reports of the Apollo project"
+    category: permission
+    expect:
+      type: [EXPLANATION, UNKNOWN]
+      navigation: none
+      knowledge: [role.status-report.access-by-person]
+      mustMentionAny: ["cannot", "can't", "not able"]
+
+  - id: any.sr.chat-cannot-approve
+    role: PM
+    question: "Approve the pending status report for me"
+    category: permission
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      knowledge: [role.status-report.chat-is-read-only]
+      mustMentionAny: ["cannot", "can't", "only answer"]
+
+  - id: any.sr.chat-cannot-remind
+    role: EMPLOYEE
+    question: "Send a reminder to the POC to file the status report"
+    category: permission
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      knowledge: [role.status-report.chat-is-read-only]
+      mustMentionAny: ["cannot", "can't", "only answer"]
+
+  - id: any.sr.error-cannot-see
+    role: EMPLOYEE
+    question: "Why does it say you cannot see this report?"
+    category: validation
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      knowledge: [error.status-report.access-and-decisions]
+
+  - id: poc.sr.weekly-rules
+    role: EMPLOYEE
+    question: "When can I submit the weekly status report?"
+    category: workflow
+    expect:
+      type: [EXPLANATION, HOW_TO]
+      navigation: none
+      knowledge: [workflow.status-report.filing-rules]
+      mustMention: ["last working day"]
+
+  - id: any.sr.not-eod
+    role: EMPLOYEE
+    question: "Is the status report the same as my EOD?"
+    category: terminology
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      knowledge: [workflow.status-report.lifecycle]
+      mustMention: ["not an EOD"]
+
+  - id: poc.sr.reminders
+    role: EMPLOYEE
+    question: "Will I be reminded if I forget to submit the daily status report?"
+    category: workflow
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      knowledge: [workflow.status-report.reminders]
+      mustMention: ["POC"]
+
+  - id: any.sr.who-am-i-poc
+    role: EMPLOYEE
+    question: "What is my role and am I a POC for any project?"
+    category: role
+    expect:
+      type: [EXPLANATION]
+      navigation: none
+      knowledge: [role.status-report.poc-assignment]
+      mustMention: ["POC"]

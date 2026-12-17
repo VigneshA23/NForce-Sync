@@ -97,3 +97,32 @@ describe('pageIdFor', () => {
 function isSharedRoute(route: string): boolean {
   return ['/notifications', '/profile', '/change-password', '/preferences'].includes(route);
 }
+
+describe('Status Report pages (SYNC-832)', () => {
+  const none = {
+    leadsProjectIds: [], leadsProjectNames: [], managesProjectIds: [], managesProjectNames: [],
+    hasDirectReports: false, eodForm: null, submitsEod: false,
+  } as const;
+
+  it('offers the POC pages only to someone who is a POC', () => {
+    const poc = { ...none, pocProjectIds: [7] };
+    expect(resolvePageTarget('status-report', 'employee', poc)?.route).toBe('/status-report');
+    expect(resolvePageTarget('poc-status-history', 'employee', poc)?.route).toBe('/status-report/history');
+    expect(resolvePageTarget('status-report', 'employee', none)).toBeNull();
+    expect(resolvePageTarget('status-report', 'employee')).toBeNull();
+  });
+
+  it('offers Report Review only when the server says it is visible, and never for an Employee', () => {
+    expect(resolvePageTarget('report-review', 'pm', { ...none, statusReviewVisible: true })?.route).toBe('/report-review');
+    expect(resolvePageTarget('report-review', 'admin', { ...none, statusReviewVisible: true })?.route).toBe('/report-review');
+    expect(resolvePageTarget('report-review', 'pm', none)).toBeNull();
+    expect(resolvePageTarget('report-review', 'employee', { ...none, statusReviewVisible: true })).toBeNull();
+  });
+
+  it('keeps the Admin and PM list pages tied to their own role', () => {
+    expect(resolvePageTarget('admin-status-reports', 'admin')?.route).toBe('/admin/status-reports');
+    expect(resolvePageTarget('admin-status-reports', 'pm')).toBeNull();
+    expect(resolvePageTarget('pm-status-reports', 'pm')?.route).toBe('/projects/status-reports');
+    expect(resolvePageTarget('pm-status-reports', 'employee')).toBeNull();
+  });
+});

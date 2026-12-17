@@ -1,0 +1,139 @@
+knowledge:
+  - knowledgeId: role.status-report.poc-assignment
+    type: ROLE
+    module: status-report
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Status Report POC - who assigns it, who can be one, when it is cleared
+    synonyms:
+      - status report poc
+      - who is the poc
+      - how do I assign a poc
+      - change the status report poc
+      - poc assignment
+      - why am I not the poc any more
+      - project has no poc
+      - point of contact status report
+      - who can file the status report
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/StatusReportPocPolicy.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/PocValidity.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/PocAutoClearer.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/PocNotifier.java
+    body: |
+      The Status Report POC (POC = point of contact, not "project owner") is the one person who files a
+      project's Daily and Weekly status reports.
+      Each project has at most one POC.
+
+      Who assigns it: only the Project Manager (PM) of that project, from the project's settings
+      under "Status Report POC" in the PM menu. Another project's PM, a Team Lead, an Employee, an
+      Admin and a Super Admin cannot assign or change it (an Admin or Super Admin can see which
+      projects have no usable POC, read only).
+
+      Who can be chosen: an active user who is allocated to that project today, on a project that is
+      Active or On Hold. It can be an Employee or the Team Lead.
+
+      When it is cleared: Sync clears the POC automatically when the holder stops qualifying, for
+      example their allocation ends, they are deactivated or deleted, or the project is closed. A
+      daily check also catches this. The PM and the person affected are notified in the app. Until a
+      new POC is set nobody can file that project's reports.
+
+      A person is a POC per project, not by role: any role (Employee, PM, Admin, Super Admin) can be
+      a POC, and the "Status Report" menu appears only for someone who is a POC of at least one
+      project.
+
+  - knowledgeId: role.status-report.access-by-person
+    type: ROLE
+    module: status-report
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Who can see and do what with status reports (POC, Team Lead, PM, Admin, Super Admin)
+    synonyms:
+      - who can see status reports
+      - status report permissions
+      - status report access
+      - can I see the status report of another project
+      - what can the team lead do with status reports
+      - what can the pm do with status reports
+      - what can an admin do with status reports
+      - status report visibility
+      - do I get status report data
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportPolicy.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/views/ScopedStatusReportService.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/views/MyStatusHistoryService.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/admin/AdminStatusReportController.java
+    body: |
+      Status Report access is by project assignment, the same as on the screens:
+      - POC of a project: files that project's Daily and Weekly reports (Status Report menu) and sees
+        their own reports with state and reviewer in Daily Project Status History.
+      - Team Lead of a project: sees the Daily and Weekly reports of the projects they lead and
+        approves or rejects the reports routed to them (Team Lead menu: Status Reports and Status
+        Report Approvals). A Team Lead who was replaced keeps access to a report that was waiting on
+        them.
+      - PM of a project: sees every submitted report of the projects they manage (Status Reports, Report
+        Review), decides reports that were escalated to them, and decides reports from a POC who is
+        the Team Lead.
+      - Admin and Super Admin: read every submitted Daily and Weekly report of every project (Status
+        Reports, Report Review, Status Report Audit) with filters and downloads. They cannot approve,
+        reject, file or remind.
+      - Anyone else (for example an Employee who is not a POC, Team Lead or PM of any project): no
+        status report data, only how the workflow works.
+
+      Nobody can open a report of a project they have no role on, and a draft is private to the POC
+      who owns it. When someone asks about a project or report outside their own scope, Ask NISA says
+      it cannot share that information.
+
+  - knowledgeId: role.status-report.chat-is-read-only
+    type: ROLE
+    module: status-report
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Ask NISA answers status report questions only - it cannot file, approve, reject or remind
+    synonyms:
+      - approve the status report for me
+      - reject this status report
+      - submit my status report
+      - send a reminder for the status report
+      - can you file the status report
+      - can nisa approve
+      - do it for me status report
+      - remind the poc
+    sources:
+      - backend/src/main/java/com/nforceone/sync/ai/action/DisabledActionExecutor.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportReviewController.java
+    body: |
+      Ask NISA only answers questions about Daily and Weekly status reports. It cannot create, edit,
+      submit, withdraw, approve, reject, excuse or remind anything, and it never changes a report.
+      To do any of those, use the Status Report page (POC), Status Report Approvals or Report Review
+      (Team Lead and PM) and the Missing reports tab where reminders live. Ask NISA can explain the
+      steps and take you to the right page.
+
+      When there is no matching status report data for the question, Ask NISA says so plainly instead
+      of guessing a project, date or state.
+
+  - knowledgeId: term.status-report-poc
+    type: TERM
+    module: status-report
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: "What \"Status Report POC\" means (POC = point of contact)"
+    synonyms:
+      - what is meant by status report poc
+      - what is a status report poc
+      - what does poc stand for
+      - poc full form
+      - poc meaning
+      - what is poc
+      - define poc
+      - who is the poc
+      - poc in status report
+    body: |
+      In Sync, POC stands for "point of contact". The Status Report POC of a project is the one person
+      who files that project's Daily and Weekly status reports: they create and edit the report, submit it,
+      can withdraw it while nobody has decided it, and resubmit it after a rejection. It is not the
+      project owner, and it is not a role. It is an assignment per project, made by that project's PM,
+      and a project has at most one POC at a time.
+
+      The POC does not approve anything. The report goes to the project's Team Lead (or to the PM when the
+      POC is the Team Lead) for approval, and to the PM as well if nobody decides within 48 hours.

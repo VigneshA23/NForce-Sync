@@ -1,0 +1,188 @@
+knowledge:
+  - knowledgeId: workflow.status-report.lifecycle
+    type: WORKFLOW
+    module: status-report
+    workflowId: status-report.lifecycle
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: How a Daily or Weekly Status Report moves (POC, Team Lead, PM)
+    synonyms:
+      - status report workflow
+      - how does a status report get approved
+      - daily status report process
+      - weekly status report process
+      - what happens after the poc submits the status report
+      - status report states
+      - who approves the status report
+      - status report is pending
+      - project status report
+      - daily project status
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportService.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportPolicy.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportReviewService.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/WeeklyReportService.java
+    body: |
+      A Status Report is a project-level report, not an EOD. Each project has one Status Report POC
+      (point of contact) who files the project's Daily report for each working day and its Weekly
+      report for each week. It is a different feature from an employee's EOD entry.
+
+      Flow: the POC saves a Draft, then submits it. On submit the report goes to its approver, who
+      is fixed at that moment: the project's Team Lead, or the project's PM when the POC is the Team
+      Lead (nobody approves their own report) or the project has no usable Team Lead. A later change
+      of Team Lead does not move a report that is already waiting, and the new Team Lead can decide it
+      too (the first decision wins).
+
+      The approver either approves it (state Approved) or rejects it with a comment (state
+      Rejected, shown in the data as "sent back"). If nobody decides within 48 hours of the submit it
+      is escalated to the project's PM, who may then approve or reject it alongside the Team Lead;
+      the first decision wins.
+
+      States you will see: Draft, Pending (waiting for the Team Lead), Pending PM (the POC is the Team
+      Lead, so the PM decides), Escalated (no decision in 48 hours, now with the PM too), Approved
+      and Rejected. A report that waits for a decision can be withdrawn by its POC, which turns it
+      back into a Draft. An Approved report cannot be withdrawn or edited.
+
+      Admins and Super Admins can see every report but cannot approve or reject any. No one ever
+      decides their own report.
+
+  - knowledgeId: workflow.status-report.escalation
+    type: WORKFLOW
+    module: status-report
+    workflowId: status-report.escalation
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: 48-hour escalation of a status report to the PM
+    synonyms:
+      - status report escalation
+      - escalated status report
+      - 48 hours status report
+      - why is my status report escalated
+      - when does a status report go to the pm
+      - team lead did not approve the status report
+      - status report not approved in 48 hours
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportEscalationScheduler.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportPolicy.java
+    body: |
+      When a submitted Daily or Weekly Status Report has not been approved or rejected within 48
+      hours of its submit time (the limit is a business setting and 48 hours is the default), Sync
+      escalates it to the project's PM. A background job checks every 5 minutes, so an escalation
+      happens at most a few minutes after the limit. The clock is the submit time, and it restarts
+      when a rejected report is resubmitted.
+
+      After escalation the PM can approve or reject the report, alongside the Team Lead. The first
+      decision wins; the other person then sees that it was already decided. The PM and the Team
+      Lead are told when it escalates.
+
+      A report is escalated once. It is not escalated when the project has no active PM, when the PM
+      is the person who filed the report, or when the PM already is the approver (the POC is the Team
+      Lead, so the report went to the PM from the start). Admins and Super Admins are never an
+      escalation target because they cannot decide reports.
+
+  - knowledgeId: workflow.status-report.rejection-resubmission
+    type: WORKFLOW
+    module: status-report
+    workflowId: status-report.rejection-resubmission
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: A rejected status report - reason, editing and resubmitting
+    synonyms:
+      - status report rejected
+      - my status report was sent back
+      - how to resubmit a status report
+      - rejection reason status report
+      - edit rejected status report
+      - status report send back
+      - why was my status report rejected
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportReviewService.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportService.java
+    body: |
+      A reviewer who rejects a Status Report must write a comment of 5 to 1000 characters; that
+      comment is the rejection reason the POC sees on the report and in Daily Project Status History.
+      The POC then edits the same report and submits it again.
+
+      A resubmission is routed like a first submit: it goes to the Team Lead first (or the PM when the
+      POC is the Team Lead), even if the PM rejected it after an escalation, and the 48-hour clock
+      starts again. The earlier rejected version is kept and shown as a "Superseded" version with its
+      rejection comment, so the history of what was rejected is not lost.
+
+      Only the project's current POC can edit and resubmit. If the POC has changed since, the new POC
+      files the report instead; the old one can no longer edit it.
+
+  - knowledgeId: workflow.status-report.filing-rules
+    type: WORKFLOW
+    module: status-report
+    workflowId: status-report.filing-rules
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Rules for filing a Daily or Weekly Status Report
+    synonyms:
+      - why can't I submit the status report
+      - status report weekend holiday
+      - status report future date
+      - duplicate status report
+      - status report duplicate content
+      - weekly report monday
+      - when can I submit the weekly report
+      - status report sprint plan
+      - missing status report
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/DailyReportRules.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/WeeklyReportRules.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportService.java
+    body: |
+      Only the project's current Status Report POC can create, edit and submit its reports.
+
+      Daily report: one per project per working day. It cannot be for a weekend, a company holiday,
+      a future date, or a day before reporting started for that project. A second report for a day
+      that already has one is refused (open the existing one instead). The POC may file any owed
+      working day, in any order, without filing earlier days first. Submitting needs a sprint plan on
+      the project, and a report with exactly the same content as another submitted report of the
+      project is refused until it is updated with that day's real information.
+
+      Weekly report: one per project per week, identified by its Monday. No future weeks, no weeks
+      before the project's first owed week, and no week where every working day is a holiday or
+      excused. A draft can be saved early in the week, but the week is submitted from its last
+      working day. A late submission is allowed and is only labelled late.
+
+      A day the POC did not file shows as missing; Admins and Super Admins can excuse a missed day with a reason (Report Excuses).
+
+  - knowledgeId: workflow.status-report.reminders
+    type: WORKFLOW
+    module: status-report
+    workflowId: status-report.reminders
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Reminders for a missing Daily or Weekly Status Report
+    synonyms:
+      - status report reminder
+      - missing status report reminder
+      - will i be reminded to submit the status report
+      - who gets the status report reminder
+      - daily status report not submitted reminder
+      - weekly status report due reminder
+      - remind the poc
+      - status report missing notification
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/DailyReportReminder.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/WeeklyReportReminder.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/views/MissingStatusReportService.java
+    body: |
+      Status Report reminders go only to the project's Status Report POC who owes the report, never to every
+      employee. They are separate from the EOD reminders.
+
+      Daily: once a working day's cutoff has passed (the POC's shift end plus the EOD cutoff hours, the same
+      deadline the EOD reminder uses) and the project's Daily report for that day is still not Submitted or
+      Approved, the POC gets one in-app notification that lists every project they owe for that day. A Draft or
+      a rejected report still counts as not filed. Weekends, company holidays, days before reporting started
+      and days an Admin excused are never owed. A POC with no shift has no deadline and is not reminded.
+
+      Weekly: the POC is reminded on the week's last working day (normally Friday afternoon) that the week's
+      report is due, and again on the following Monday morning as a last call if it is still not submitted.
+
+      Team Lead or PM: the Missing tab (Status Reports) lists the days without a report, and they can send the
+      POC a reminder from there. Admins and Super Admins cannot send reminders.
+
+      Ask NISA cannot send a reminder; it only explains how reminders work.

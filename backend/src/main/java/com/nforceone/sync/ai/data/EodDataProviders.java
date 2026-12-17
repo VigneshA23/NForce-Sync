@@ -2,6 +2,7 @@ package com.nforceone.sync.ai.data;
 
 import com.nforceone.sync.ai.contract.AssistantRequestContext;
 import com.nforceone.sync.auth.AppUser;
+import com.nforceone.sync.config.BusinessClock;
 import com.nforceone.sync.eod.EodClarificationService;
 import com.nforceone.sync.eod.EodService;
 import com.nforceone.sync.eod.dto.EodEntryDto;
@@ -31,9 +32,11 @@ final class EodDataProviders {
     @Component
     static class EodTodayProvider implements AssistantDataProvider {
         private final EodService eodService;
+        private final BusinessClock clock;
 
-        EodTodayProvider(EodService eodService) {
+        EodTodayProvider(EodService eodService, BusinessClock clock) {
             this.eodService = eodService;
+            this.clock = clock;
         }
 
         @Override public String id() { return "eod.today"; }
@@ -43,22 +46,24 @@ final class EodDataProviders {
 
         @Override
         public Optional<String> fetch(AssistantRequestContext context) {
-            LocalDate today = LocalDate.now();
+            LocalDate today = clock.today();
             List<EodEntryDto> entries = eodService.listEntries(null, today, today, false, context.email());
             if (entries.isEmpty()) {
-                return Optional.of("No EOD entry has been logged for today (" + today.format(DATE) + ") yet.");
+                return Optional.of("Checked today's record (" + today.format(DATE) + "): no EOD entry has been logged for today yet.");
             }
             EodEntryDto entry = entries.get(0);
-            return Optional.of("Today's (" + today.format(DATE) + ") EOD entry status: " + entry.status() + ".");
+            return Optional.of("Checked today's record (" + today.format(DATE) + "): the EOD entry status is " + entry.status() + ".");
         }
     }
 
     @Component
     static class EodRecentProvider implements AssistantDataProvider {
         private final EodService eodService;
+        private final BusinessClock clock;
 
-        EodRecentProvider(EodService eodService) {
+        EodRecentProvider(EodService eodService, BusinessClock clock) {
             this.eodService = eodService;
+            this.clock = clock;
         }
 
         @Override public String id() { return "eod.recent"; }
@@ -68,7 +73,7 @@ final class EodDataProviders {
 
         @Override
         public Optional<String> fetch(AssistantRequestContext context) {
-            LocalDate to = LocalDate.now();
+            LocalDate to = clock.today();
             LocalDate from = to.minusDays(14);
             List<EodEntryDto> entries = eodService.listEntries(null, from, to, true, context.email());
             if (entries.isEmpty()) {
@@ -78,16 +83,18 @@ final class EodDataProviders {
             String counts = byStatus.entrySet().stream()
                     .map(e -> e.getValue() + " " + e.getKey())
                     .collect(Collectors.joining(", "));
-            return Optional.of("In the last 14 days (" + from.format(DATE) + " to " + to.format(DATE) + "): " + counts + ".");
+            return Optional.of("History only, not today's status. In the last 14 days (" + from.format(DATE) + " to " + to.format(DATE) + "): " + counts + ". Never infer today's EOD status from this; use the \"Today's EOD status\" section.");
         }
     }
 
     @Component
     static class EodTimeAdjustmentProvider implements AssistantDataProvider {
         private final EodService eodService;
+        private final BusinessClock clock;
 
-        EodTimeAdjustmentProvider(EodService eodService) {
+        EodTimeAdjustmentProvider(EodService eodService, BusinessClock clock) {
             this.eodService = eodService;
+            this.clock = clock;
         }
 
         @Override public String id() { return "eod.time-adjustment"; }
@@ -97,7 +104,7 @@ final class EodDataProviders {
 
         @Override
         public Optional<String> fetch(AssistantRequestContext context) {
-            TimeAdjustmentContextDto ctx = eodService.getTimeAdjustmentContext(LocalDate.now(), context.email());
+            TimeAdjustmentContextDto ctx = eodService.getTimeAdjustmentContext(clock.today(), context.email());
             if (!ctx.shiftAssigned()) {
                 return Optional.of("No shift is assigned, so time adjustments are not available.");
             }

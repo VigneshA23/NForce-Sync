@@ -1,0 +1,85 @@
+knowledge:
+  - knowledgeId: error.status-report.access-and-decisions
+    type: ERROR
+    module: status-report
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Status report errors - cannot see, cannot decide, comment, already decided
+    synonyms:
+      - you cannot see this report
+      - you cannot decide this report
+      - status report approve error
+      - status report reject error
+      - comment is required to reject a report
+      - status report already decided
+      - status report changed reload
+      - only this project's status report poc can do that
+      - status report 403
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportPolicy.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportReviewService.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportService.java
+    errorMessages:
+      - "You cannot see this report."
+      - "You cannot decide this report."
+      - "Only this project's Status Report POC can do that."
+      - "Say what needs to change: a comment is required to reject a report."
+      - "The comment must be at least 5 characters."
+      - "Only a report that is waiting for approval can be approved or rejected."
+      - "This report was changed since you opened it. Reload it."
+      - "This report is approved and cannot be withdrawn."
+      - "This report was replaced by a newer report for the same day and cannot be decided."
+    body: |
+      "You cannot see this report": the person has no role on that project. Only the project's POC,
+      Team Lead and PM, and Admins and Super Admins, can open its reports.
+
+      "You cannot decide this report": only the approver the report was routed to (the Team Lead, or
+      the PM when the POC is the Team Lead) can decide it, and the project's PM once it has escalated
+      after 48 hours. Admins and Super Admins can read but never decide, and nobody decides their own
+      report.
+
+      "Only this project's Status Report POC can do that": filing, editing, submitting and withdrawing
+      belong to the project's current POC.
+
+      A rejection needs a comment of 5 to 1000 characters. "Only a report that is waiting for approval
+      can be approved or rejected" and "changed since you opened it" mean someone else already decided
+      it or it was edited or resubmitted; reload the page to see its current state. An approved report
+      cannot be withdrawn.
+
+  - knowledgeId: error.status-report.filing
+    type: ERROR
+    module: status-report
+    version: 1
+    audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+    title: Status report filing errors - no approver, duplicate content, weekend, holiday, future
+    synonyms:
+      - this project has no active team lead or project manager
+      - status report has exactly the same content
+      - cannot create a report for a future date
+      - status report weekend
+      - company holiday status report
+      - a daily report for this date already exists
+      - status report no approver
+      - status report sprint plan missing
+      - cannot submit the status report
+    sources:
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportService.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/DailyReportRules.java
+      - backend/src/main/java/com/nforceone/sync/statusreport/daily/WeeklyReportRules.java
+    errorMessages:
+      - "This project has no active Team Lead or Project Manager who can approve the report. Ask an administrator to fix the project."
+      - "You cannot create a report for a future date"
+      - "is a weekend day. Reports are filed on working days only."
+      - "is a company holiday. Reports are filed on working days only."
+      - "A daily report for this date already exists. Open that report instead of creating another."
+      - "This report has exactly the same content as another report. Update it with this day's real information before submitting."
+      - "This report was changed or locked since you opened it. Reload it."
+    body: |
+      The submit is refused when the rules are not met: no future dates, working days only (not
+      weekends or company holidays), one report per project per day (or per week), and a report that is
+      identical in content to another submitted report must be updated first. A report also needs a
+      sprint plan on the project.
+
+      "No active Team Lead or Project Manager": the report has nobody to go to, so ask an Admin to fix
+      the project's Team Lead or PM. "Changed or locked since you opened it": reload the report and
+      try again.

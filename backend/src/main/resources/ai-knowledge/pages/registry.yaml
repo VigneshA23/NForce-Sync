@@ -241,3 +241,69 @@ pages:
         label: "Preferences"
         route: /preferences
         description: "Appearance preferences: theme, accent color, density, font size."
+
+  # SYNC-832: Daily / Weekly Status Report pages. Which of them a person actually has in the menu depends on assignments
+  # (POC, Team Lead, PM), not on the role alone, so the frontend re-checks every target against the live nav before linking.
+  - pageId: status-report
+    module: status-report
+    variants:
+      - roles: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+        label: "Status Report"
+        route: /status-report
+        description: "The project's Status Report POC files the Daily and Weekly status reports here (create, edit, submit, withdraw, resubmit after a rejection). Shown only to a POC."
+
+  - pageId: poc-status-history
+    module: status-report
+    variants:
+      - roles: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
+        label: "Daily Project Status History"
+        route: /status-report/history
+        description: "The POC's own Daily reports with their state (Draft, Pending, Escalated, Approved, Rejected), who decided them and the rejection reason."
+
+  - pageId: team-status-reports
+    module: status-report
+    variants:
+      - roles: [EMPLOYEE]
+        label: "Status Reports"
+        route: /team/status-reports
+        description: "Team Lead: the Daily status reports of the projects the user leads, with state, who decided and the missing-reports tab."
+
+  - pageId: team-status-report-approvals
+    module: status-report
+    variants:
+      - roles: [EMPLOYEE]
+        label: "Status Report Approvals"
+        route: /team/status-report-approvals
+        description: "Team Lead: Daily and Weekly status reports waiting for the user's decision (approve or reject with a comment)."
+
+  - pageId: pm-status-reports
+    module: status-report
+    variants:
+      - roles: [PM]
+        label: "Status Reports"
+        route: /projects/status-reports
+        description: "PM: every submitted Daily status report of the projects the user manages, including reports escalated to the PM."
+
+  - pageId: report-review
+    module: status-report
+    variants:
+      - roles: [PM, ADMIN, SUPERADMIN]
+        label: "Report Review"
+        route: /report-review
+        description: "The review queue for Daily and Weekly status reports (filters by state, project and date). PM can decide; Admin and Super Admin only read."
+
+  - pageId: admin-status-reports
+    module: status-report
+    variants:
+      - roles: [ADMIN, SUPERADMIN]
+        label: "Status Reports"
+        route: /admin/status-reports
+        description: "Admin and Super Admin, read only: every submitted Daily and Weekly status report across all projects, with filters and Excel / PDF downloads."
+
+  - pageId: admin-status-report-audit
+    module: status-report
+    variants:
+      - roles: [ADMIN, SUPERADMIN]
+        label: "Status Report Audit"
+        route: /admin/status-report-audit
+        description: "Admin and Super Admin, read only: the audit trail of every status report action (submit, escalate, approve, reject, POC changes)."
