@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { listEntries, getDayDefaults } from '../../api/eod';
 import { useEntryPieces } from '../../api/approvalPieces';
+import { historyStatusKey } from '../../lib/eodHistoryStatus';
 import { GlobalLoader } from '../../components/GlobalLoader';
 import { Pagination } from '../../components/Pagination';
 import { ClarificationChatPopup } from '../../components/ClarificationChatPopup';
@@ -50,6 +51,8 @@ const STATUS_META: Record<string, { color: string; label: string; Icon: React.FC
   // Amber, not the old #6B7280 — index.css flags that grey as failing AA, and these rows only
   // started rendering once missing days were synthesized. Distinct from Draft's grey too.
   MISSED:             { color: '#E0A93B', label: 'Missing',            Icon: AlertTriangle },
+  // SYNC-919: a holiday is not an approval. The dashboard calendar's Holiday purple, calendar icon; see historyStatusKey.
+  HOLIDAY:            { color: '#7C6AD8', label: 'Holiday',            Icon: CalendarIcon },
 };
 
 function StatusBadge({ status }: { status: string }) {
@@ -758,9 +761,9 @@ export default function EodHistory() {
                 })()}
               </div>
               <div>
-                {entry.id != null
+                {entry.id != null && historyStatusKey(entry) !== 'HOLIDAY'
                   ? <EntryPieceChipsWithFallback entryId={entry.id} status={entry.status} />
-                  : <StatusBadge status={entry.status} />}
+                  : <StatusBadge status={historyStatusKey(entry)} />}
                 {entry.id != null && (openRoundsByEntry.get(entry.id) ?? []).map(round => (
                   <button
                     key={round.clarificationId}
