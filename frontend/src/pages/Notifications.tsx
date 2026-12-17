@@ -158,7 +158,9 @@ const STATUS_REPORT_META: Record<string, Omit<NotificationMeta, 'category'>> = {
   STATUS_REPORT_POC_CHANGED: { icon: <Users size={15} />, color: 'var(--info)', bg: 'rgba(76,141,214,.12)', generatedBy: 'Project' },
   STATUS_REPORT_POC_AUTO_CLEARED: { icon: <Users size={15} />, color: 'var(--warn)', bg: 'rgba(224,169,59,.12)', generatedBy: 'System' },
   PROJECT_PM_ASSIGNED: { icon: <FolderKanban size={15} />, color: 'var(--info)', bg: 'rgba(76,141,214,.12)', generatedBy: 'Project' },
+  PROJECT_PM_REMOVED: { icon: <FolderKanban size={15} />, color: 'var(--info)', bg: 'rgba(76,141,214,.12)', generatedBy: 'Project' },
   PROJECT_LEAD_ASSIGNED: { icon: <FolderKanban size={15} />, color: 'var(--info)', bg: 'rgba(76,141,214,.12)', generatedBy: 'Project' },
+  PROJECT_LEAD_REMOVED: { icon: <FolderKanban size={15} />, color: 'var(--info)', bg: 'rgba(76,141,214,.12)', generatedBy: 'Project' },
 };
 
 /** Icon/colour per type, with the category pill taken from the shared category map so it always matches the tabs. */
