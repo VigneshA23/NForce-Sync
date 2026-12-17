@@ -95,7 +95,7 @@ export function EodReportView({ entry }: { entry: EodEntryDto }) {
         {adjustment && <Meta label="Time adjustment">{adjustment}</Meta>}
         {entry.isOvertime && entry.overtimeHours != null && (
           <Meta label="Overtime">
-            <span style={{ fontFamily: '"JetBrains Mono", monospace' }}>{Number(entry.overtimeHours)}h</span>
+            <span style={{ fontFamily: '"JetBrains Mono", monospace' }}>{Number(entry.overtimeHours).toFixed(2)}h</span>
           </Meta>
         )}
         {entry.submittedAt && <Meta label="Submitted">{formatDateTime(entry.submittedAt)}</Meta>}

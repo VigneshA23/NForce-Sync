@@ -37,6 +37,11 @@ export function hrs(v: number): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(1);
 }
 
+/** Overtime-related hours are always shown to two decimals (8.00, 1.50, 0.25) so small amounts are never rounded away. */
+function hrs2(v: number): string {
+  return v.toFixed(2);
+}
+
 export function entryProjects(e: EodEntryDto): string[] {
   return [...new Set(e.tasks.map(t => t.projectCode).filter((p): p is string => !!p))];
 }
@@ -85,7 +90,7 @@ export function daySummary(entry: EodEntryDto): string | null {
 
   if (overtime > 0) {
     const regular = Math.max(0, worked - overtime);
-    parts.push(`worked ${hrs(regular)}h + ${hrs(overtime)}h OT = ${hrs(worked)}h`);
+    parts.push(`worked ${hrs2(regular)}h + ${hrs2(overtime)}h OT = ${hrs2(worked)}h`);
   } else if (parts.length > 0 && worked > 0) {
     parts.push(`worked ${hrs(worked)}h`);
   }

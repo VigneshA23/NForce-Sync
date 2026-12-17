@@ -9,6 +9,7 @@ import { ClarificationChatPopup } from '../../components/ClarificationChatPopup'
 import { useToast } from '../../lib/toast';
 import { useAuth } from '../../lib/auth';
 import { todayISO, formatDate } from '../../lib/date';
+import { effectiveLoggedHoursFor, shortfallLabel } from '../../lib/eodHours';
 import { listProjects } from '../../api/projects';
 import { useMyEmployeeProjects } from '../../api/employeeProjects';
 import { useEntryPieces } from '../../api/approvalPieces';
@@ -789,7 +790,12 @@ export default function SubmitEOD() {
   // the real decimal-hours arithmetic below (overtime, min/max-hours validation) — never the
   // formatted STRING. Mirrors EodService.applyOvertime/validateLoggedDay.
   const totalMinutesLogged = Math.round(totalHours * 60) + (adjActive ? adjMins : 0);
-  const effectiveLoggedHours = totalMinutesLogged / 60;
+  // The decimal value is NOT totalMinutesLogged / 60: that rounds the typed task hours to whole minutes
+  // (7.99h became 479 min = 7.983h, so the shortfall showed 0.02 instead of 0.01). Task hours stay exact and an
+  // adjustment is credited as hours rounded to 2 decimals — exactly what EodService.validateLoggedDay does, so
+  // the number on screen can never disagree with the server's accept/reject. totalMinutesLogged above is only
+  // for the "H.MM" indicator.
+  const effectiveLoggedHours = effectiveLoggedHoursFor(totalHours, adjMins, adjActive);
   const overtimeHrs  = Math.max(0, effectiveLoggedHours - expectedHrs);
   const hasOvertime  = !isNonWorkDay && overtimeHrs > 0.001;
   // Pre-emptively disables Submit (not just an error after clicking) once logged hours are below
@@ -797,7 +803,8 @@ export default function SubmitEOD() {
   // day (it's 0 only for Weekend, which has no floor) — see validate()'s requiredMinHours, which
   // computes the identical value for the server-mirrored backstop check on submit.
   const hoursShort   = !isNonWorkDay && !isWeekend && effectiveLoggedHours < expectedHrs - 0.001;
-  const hoursShortBy = Math.max(0, expectedHrs - effectiveLoggedHours);
+  // Shown to 2 decimals, rounded UP so a real shortfall never reads as 0.00 (see lib/eodHours).
+  const hoursShortLabel = shortfallLabel(expectedHrs, effectiveLoggedHours);
 
 
   // ── Mutations ──────────────────────────────────────────────────────────────
@@ -1289,7 +1296,7 @@ export default function SubmitEOD() {
             dailyHoursCap={dailyHoursCap}
             isEditable={isEditable}
             isReadOnly={isReadOnly}
-            recapNote={<>{minutesLabel(adjMins)} counted toward this day's logged hours - the {expectedHrs.toFixed(1)}h target is unchanged.</>}
+            recapNote={<>{minutesLabel(adjMins)} counted toward this day's logged hours - the {expectedHrs.toFixed(2)}h target is unchanged.</>}
           />
 
           {/* Holiday, Leave and Weekend information banner */}
@@ -1344,7 +1351,7 @@ export default function SubmitEOD() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     {hasOvertime && (
                       <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--warn)' }}>
-                        +{overtimeHrs.toFixed(1)} hrs overtime
+                        +{overtimeHrs.toFixed(2)} hrs overtime
                       </span>
                     )}
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -1513,7 +1520,7 @@ export default function SubmitEOD() {
                 }}>
                   <AlertTriangle size={14} style={{ flexShrink: 0 }} aria-hidden />
                   <span>
-                    Log {hoursShortBy.toFixed(2)} more hours to submit
+                    Log {hoursShortLabel} more hours to submit
                     {' '}({effectiveLoggedHours.toFixed(2)} / {expectedHrs.toFixed(2)} hrs)
                   </span>
                 </div>
@@ -1534,7 +1541,7 @@ export default function SubmitEOD() {
                 <button
                   onClick={handleSubmit}
                   disabled={draftMutation.isPending || submitMutation.isPending || hoursShort}
-                  title={hoursShort ? `Log ${hoursShortBy.toFixed(2)} more hours to submit` : undefined}
+                  title={hoursShort ? `Log ${hoursShortLabel} more hours to submit` : undefined}
                   style={{
                     padding: '9px 22px', borderRadius: 10,
                     background: !submitReady ? 'var(--raised2)' : 'var(--brand)',
