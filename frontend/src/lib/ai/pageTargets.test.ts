@@ -102,7 +102,7 @@ describe('Status Report pages (SYNC-832)', () => {
   const none = {
     leadsProjectIds: [], leadsProjectNames: [], managesProjectIds: [], managesProjectNames: [],
     hasDirectReports: false, eodForm: null, submitsEod: false,
-  } as const;
+  };
 
   it('offers the POC pages only to someone who is a POC', () => {
     const poc = { ...none, pocProjectIds: [7] };
