@@ -15,7 +15,7 @@ import { useEntryPieces } from '../../api/approvalPieces';
 import { listTaskCategories } from '../../api/taskCategories';
 import {
   saveDraft, submitEntry, listEntries, getDayDefaults, markHoliday, clearHoliday, isAutoHolidayEntry,
-  uploadEodAttachment, deleteEodAttachment, getEodAttachmentDataUrl,
+  uploadEodAttachment, deleteEodAttachment, getEodAttachmentDataUrl, useWorkDate,
 } from '../../api/eod';
 import { DatePicker } from '../../components/DatePicker';
 import { Dropdown } from '../../components/Dropdown';
@@ -415,8 +415,16 @@ export default function SubmitEOD() {
   const qc = useQueryClient();
   const [searchParams] = useSearchParams();
 
-  // Date selector
-  const [selectedDate, setSelectedDate] = useState<string>(() => searchParams.get('date') ?? todayISO());
+  // Date selector. The default and the latest selectable date are the employee's current WORK date from the
+  // server (their shift decides it, not midnight): on a 15:30-00:30 shift the 17th stays selected until 15:30 on
+  // the 18th. `workDate` is live (it moves the calendar limit when the next shift starts); the default is latched
+  // on first load so it can never swap the day under an employee who is mid-way through filling it in.
+  const { data: workDateInfo, isLoading: loadingWorkDate } = useWorkDate();
+  const workDate = workDateInfo?.workDate ?? todayISO();
+  const [pickedDate, setPickedDate] = useState<string | null>(() => searchParams.get('date'));
+  const [latchedWorkDate, setLatchedWorkDate] = useState<string | null>(null);
+  if (latchedWorkDate === null && workDateInfo) setLatchedWorkDate(workDateInfo.workDate);
+  const selectedDate = pickedDate ?? latchedWorkDate ?? workDate;
 
   // Entry state — updated from backend responses
   const [entryId, setEntryId] = useState<number | null>(null);
@@ -610,7 +618,7 @@ export default function SubmitEOD() {
   function handleDateChange(d: string) {
     appliedRef.current = null;
     holidayOptOutDate.current = null;
-    setSelectedDate(d);
+    setPickedDate(d);
     setErrors([]);
   }
 
@@ -737,7 +745,8 @@ export default function SubmitEOD() {
 
   // Gates the entry spinner/form-body split below — also waits on dayDefaults so the form
   // doesn't render with stale field values for the beat before auto-population runs.
-  const formLoading = loadingEntry || loadingDayDefaults;
+  // Also waits for the work date when no date was asked for, so the form never flashes the wrong day first.
+  const formLoading = loadingEntry || loadingDayDefaults || (loadingWorkDate && pickedDate === null);
 
   const isHoliday  = dayType === 'HOLIDAY';
   const isLeaveDay = dayType === 'LEAVE';
@@ -1083,7 +1092,7 @@ export default function SubmitEOD() {
     return (
       <div style={pageBackdropWrapperStyle}>
         <PageBackdrop />
-        <PageHeader selectedDate={selectedDate} onDateChange={handleDateChange} entryStatus={null} />
+        <PageHeader selectedDate={selectedDate} workDate={workDate} onDateChange={handleDateChange} entryStatus={null} />
         <GlobalLoader fullScreen={false} label="Loading EOD form..." />
       </div>
     );
@@ -1101,6 +1110,7 @@ export default function SubmitEOD() {
       {/* Page header */}
       <PageHeader
         selectedDate={selectedDate}
+        workDate={workDate}
         onDateChange={handleDateChange}
         entryStatus={entryStatus}
       />
@@ -1231,7 +1241,7 @@ export default function SubmitEOD() {
                 <DatePicker
                   value={selectedDate}
                   onChange={handleDateChange}
-                  max={todayISO()}
+                  max={workDate}
                   inputStyle={inputStyle}
                 />
               )}
@@ -1551,10 +1561,13 @@ export default function SubmitEOD() {
 
 function PageHeader({
   selectedDate,
+  workDate,
   onDateChange,
   entryStatus,
 }: {
   selectedDate: string;
+  /** Latest date the stepper offers: the employee's shift-aware current work date. */
+  workDate: string;
   onDateChange?: (d: string) => void;
   entryStatus: string | null;
 }) {
@@ -1568,7 +1581,7 @@ function PageHeader({
       <div>
         {onDateChange ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <DateStepper date={selectedDate} onChange={onDateChange}>
+            <DateStepper date={selectedDate} onChange={onDateChange} today={workDate}>
               <h1 style={{ fontFamily: '"Inter", "Segoe UI", "Roboto", "Helvetica Neue", Arial, sans-serif', fontSize: 26, fontWeight: 700, color: 'var(--txt)', margin: 0, letterSpacing: '-0.01em' }}>
             End-of-Day Report
           </h1>

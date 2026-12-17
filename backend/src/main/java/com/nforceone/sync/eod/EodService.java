@@ -1470,6 +1470,18 @@ public class EodService {
      * Unlike dayType/workLocation this is returned regardless of whether a saved entry exists —
      * an employee re-opening an already-submitted day should still see today's configured value.
      */
+    /**
+     * The caller's current work date from their own shift (see {@link ShiftSchedule#currentWorkDate}), so a
+     * night-shift employee keeps filing under the day the shift started until the next shift begins.
+     * Read-only guidance for the Submit EOD form; it is not a server-side submission lock.
+     */
+    @Transactional(readOnly = true)
+    public com.nforceone.sync.eod.dto.EodWorkDateDto getCurrentWorkDate(String actingEmail) {
+        AppUser employee = requireUserByEmail(actingEmail);
+        LocalDate workDate = ShiftSchedule.currentWorkDate(shiftFor(employee), businessClock.now());
+        return new com.nforceone.sync.eod.dto.EodWorkDateDto(workDate, businessClock.zone().getId());
+    }
+
     @Transactional(readOnly = true)
     public EodDayDefaultsDto getDayDefaults(LocalDate date, String actingEmail) {
         requireUserByEmail(actingEmail); // enforces authentication, mirrors other endpoints here
