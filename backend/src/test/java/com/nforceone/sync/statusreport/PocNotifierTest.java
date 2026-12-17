@@ -353,6 +353,57 @@ class PocNotifierTest {
     }
 
     @Test
+    void thePreviousTeamLeadIsToldTheyWereRemoved_SYNC916() {
+        notifier.onProjectLeadChanged(new ProjectLeadChanged(7L, "PX", "Apollo", NEW, ADMIN, OLD));
+        verify(notifications).send(OLD, "PROJECT_LEAD_REMOVED", "You are no longer a Team Lead",
+                "You have been removed as Team Lead for Apollo.", null);
+        verify(notifications).send(NEW, "PROJECT_LEAD_ASSIGNED", "You are now a Team Lead",
+                "You have been assigned as Team Lead for Apollo.", null);
+        verifyNoMoreInteractions(notifications);
+    }
+
+    @Test
+    void aClearedTeamLeadIsToldAndNobodyIsToldTheyWereAssigned_SYNC916() {
+        notifier.onProjectLeadChanged(new ProjectLeadChanged(7L, "PX", "Apollo", null, ADMIN, OLD));
+        verify(notifications).send(OLD, "PROJECT_LEAD_REMOVED", "You are no longer a Team Lead",
+                "You have been removed as Team Lead for Apollo.", null);
+        verifyNoMoreInteractions(notifications);
+    }
+
+    @Test
+    void thePreviousLeadIsNotToldWhenTheyMadeTheChangeOrAreStillTheLeadOrInactive_SYNC916() {
+        notifier.onProjectLeadChanged(new ProjectLeadChanged(7L, "PX", "Apollo", NEW, OLD, OLD));    // removed by themself
+        notifier.onProjectLeadChanged(new ProjectLeadChanged(7L, "PX", "Apollo", OLD, ADMIN, OLD)); // same person
+        verify(notifications, never()).send(eq(OLD), eq("PROJECT_LEAD_REMOVED"), anyString(), anyString(), any());
+    }
+
+    // ------------------------------------------------------------------ the previous Project Manager (SYNC-917)
+
+    @Test
+    void thePreviousProjectManagerIsToldTheyWereRemoved_SYNC917() {
+        notifier.onProjectPmChanged(new ProjectPmChanged(7L, "PX", "Apollo", PM, ADMIN, null, OLD));
+        verify(notifications).send(OLD, "PROJECT_PM_REMOVED", "You are no longer the Project Manager",
+                "You have been removed as Project Manager for Apollo.", null);
+        verify(notifications).send(eq(PM), eq(PM_ASSIGNED), anyString(), anyString(), any());
+        verifyNoMoreInteractions(notifications);
+    }
+
+    @Test
+    void thePreviousPmIsNotToldWhenTheyMadeTheChangeOrStayPmOrAreInactive_SYNC917() {
+        notifier.onProjectPmChanged(new ProjectPmChanged(7L, "PX", "Apollo", PM, OLD, null, OLD));   // removed by themself
+        notifier.onProjectPmChanged(new ProjectPmChanged(7L, "PX", "Apollo", OLD, ADMIN, null, OLD)); // same person
+        live(OLD, AppUser.Role.PM).setStatus(AppUser.Status.INACTIVE);
+        notifier.onProjectPmChanged(new ProjectPmChanged(7L, "PX", "Apollo", PM, ADMIN, null, OLD));
+        verify(notifications, never()).send(eq(OLD), eq("PROJECT_PM_REMOVED"), anyString(), anyString(), any());
+    }
+
+    @Test
+    void thePmRemovedNoticeIsInTheProjectStatusCategory_SYNC917() {
+        assertEquals(com.nforceone.sync.notification.NotificationCategory.PROJECT_STATUS,
+                com.nforceone.sync.notification.NotificationCategory.of(PocNotifier.TYPE_PM_REMOVED));
+    }
+
+    @Test
     void theEditorAndInactiveOrDeletedLeadsAreNeverTold() {
         notifier.onProjectLeadChanged(new ProjectLeadChanged(7L, "PX", "Apollo", ADMIN, ADMIN));   // made themself lead
         AppUser inactive = live(NEW, AppUser.Role.EMPLOYEE);

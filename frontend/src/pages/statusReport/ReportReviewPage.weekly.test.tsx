@@ -15,6 +15,7 @@ import ReportReviewPage from './ReportReviewPage';
 
 vi.mock('../../api/client', () => ({ api: { get: vi.fn(), post: vi.fn() } }));
 vi.mock('../NotAuthorized', () => ({ NotAuthorized: () => <div data-testid="not-authorized">Not authorized</div> }));
+vi.mock('../../lib/auth', () => ({ useAuth: () => ({ user: { id: 1, role: 'pm' } }) }));
 
 const get = vi.mocked(api.get);
 const post = vi.mocked(api.post);

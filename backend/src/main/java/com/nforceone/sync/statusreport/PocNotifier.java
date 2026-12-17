@@ -51,13 +51,17 @@ public class PocNotifier {
     public static final String TYPE_REMOVED = "STATUS_REPORT_POC_REMOVED";
     public static final String TYPE_AUTO_CLEARED = "STATUS_REPORT_POC_AUTO_CLEARED";
     public static final String TYPE_PM_ASSIGNED = "PROJECT_PM_ASSIGNED";
+    public static final String TYPE_PM_REMOVED = "PROJECT_PM_REMOVED";
     public static final String TYPE_LEAD_ASSIGNED = "PROJECT_LEAD_ASSIGNED";
+    public static final String TYPE_LEAD_REMOVED = "PROJECT_LEAD_REMOVED";
 
     public static final String TITLE_ASSIGNED = "You are now the Status Report POC";
     public static final String TITLE_REMOVED = "You are no longer the Status Report POC";
     public static final String TITLE_AUTO_CLEARED = "Status Report POC cleared";
     public static final String TITLE_PM_ASSIGNED = "You are now the Project Manager";
+    public static final String TITLE_PM_REMOVED = "You are no longer the Project Manager";
     public static final String TITLE_LEAD_ASSIGNED = "You are now a Team Lead";
+    public static final String TITLE_LEAD_REMOVED = "You are no longer a Team Lead";
 
     /** Reasons for which the OLD POC is told (they stopped being allocated, or the project ended). */
     static final Set<PocChangeReason> TELLS_OLD_POC = Set.of(PocChangeReason.ALLOCATION_REMOVED,
@@ -109,6 +113,7 @@ public class PocNotifier {
     }
 
     private void deliverLeadAssigned(ProjectLeadChanged e) {
+        deliverLeadRemoved(e);
         if (e.newLeadId() == null || e.newLeadId().equals(e.actorId())) {
             return;
         }
@@ -121,7 +126,38 @@ public class PocNotifier {
                 "You have been assigned as Team Lead for " + e.projectName() + ".", null);
     }
 
+    /** SYNC-916: the Team Lead who was replaced (or cleared) is told; never the actor, never the same person as the new lead, never a non-active user. */
+    private void deliverLeadRemoved(ProjectLeadChanged e) {
+        Long old = e.previousLeadId();
+        if (old == null || old.equals(e.newLeadId()) || old.equals(e.actorId())) {
+            return;
+        }
+        AppUser prev = users.findById(old)
+                .filter(u -> u.getStatus() == AppUser.Status.ACTIVE && u.getDeletedAt() == null).orElse(null);
+        if (prev == null) {
+            return;
+        }
+        notifications.send(prev.getId(), TYPE_LEAD_REMOVED, TITLE_LEAD_REMOVED,
+                "You have been removed as Team Lead for " + e.projectName() + ".", null);
+    }
+
+    /** SYNC-917: the Project Manager who was replaced is told; never the actor, never the new PM, never a non-active user. */
+    private void deliverPmRemoved(ProjectPmChanged e) {
+        Long old = e.previousPmId();
+        if (old == null || old.equals(e.newPmId()) || old.equals(e.actorId())) {
+            return;
+        }
+        AppUser prev = users.findById(old)
+                .filter(u -> u.getStatus() == AppUser.Status.ACTIVE && u.getDeletedAt() == null).orElse(null);
+        if (prev == null) {
+            return;
+        }
+        notifications.send(prev.getId(), TYPE_PM_REMOVED, TITLE_PM_REMOVED,
+                "You have been removed as Project Manager for " + e.projectName() + ".", null);
+    }
+
     private void deliverPmAssigned(ProjectPmChanged e) {
+        deliverPmRemoved(e);
         if (e.newPmId() == null || e.newPmId().equals(e.actorId())) {
             return;
         }

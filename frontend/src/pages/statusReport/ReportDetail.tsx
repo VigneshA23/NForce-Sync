@@ -4,6 +4,7 @@ import { Download, History, Layers } from 'lucide-react';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import { EmptyState } from '../../components/EmptyState';
 import { Modal } from '../../components/Modal';
+import { useAuth } from '../../lib/auth';
 import { extractError } from '../../lib/extractError';
 import { formatIstDateTime } from '../../lib/date';
 import { btnPrimary, btnSecondary, statusPillStyle, textareaStyle } from '../../lib/uiStyles';
@@ -27,6 +28,13 @@ const HISTORY_LABEL: Record<string, string> = {
   SUBMIT: 'Submitted for approval', ESCALATE: 'Escalated to the Project Manager', APPROVE: 'Approved', SEND_BACK: 'Rejected', TAKEOVER: 'Taken over by the new POC',
 };
 
+/** SYNC-914/915: the escalation note speaks to the reader: the Project Manager it moved to, the Team Lead who let it wait, or (anyone else) neutrally. */
+export function escalationNote(role: string | undefined): string {
+  if (role === 'pm') return 'This report was not reviewed by the Team Lead within the expected time, so it has been escalated to you. You can approve or reject it.';
+  if (role === 'employee') return 'This report was not reviewed within the expected time, so it has been escalated to the Project Manager. You can still approve or reject it.';
+  return 'Escalated to PM: the Team Lead did not decide in time, so the Project Manager may decide it too.';
+}
+
 /**
  * One report as a reviewer reads it: the header, the reviewer's comment, Approve / Reject (only for who may decide), an Excel download,
  * the History of the report, and the preview exactly as filed. Shared by the Team Lead's "Status Report Approvals" page and the
@@ -38,6 +46,7 @@ export function ReportDetail({ id, canDecide, type, escalated = false, versions 
   readOnly?: boolean;
 }) {
   const qc = useQueryClient();
+  const { user } = useAuth();
   // one of the two is asked for, by the open report's type; both answers have the same shape for what is shown here
   const dailyReport = useReport(type === 'daily' ? id : null);
   const weeklyReport = useWeeklyReport(type === 'weekly' ? id : null);
@@ -190,7 +199,7 @@ export function ReportDetail({ id, canDecide, type, escalated = false, versions 
         </div>
       )}
       {waiting && escalated && (
-        <div role="note" style={noticeStyle('var(--warn)')}>Escalated to PM: the Team Lead did not decide in time, so the Project Manager may decide it too.</div>
+        <div role="note" style={noticeStyle('var(--warn)')}>{escalationNote(user?.role)}</div>
       )}
       {r.superseded && <div role="note" style={noticeStyle('var(--info)')}>This report was replaced by a newer report for the same {weekly ? 'week' : 'day'} and cannot be decided.</div>}
       {banner && <div role={banner.kind === 'error' ? 'alert' : 'status'} style={noticeStyle(banner.kind === 'error' ? 'var(--risk)' : 'var(--ok)')}>{banner.text}</div>}

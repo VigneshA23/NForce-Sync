@@ -171,7 +171,7 @@ class ProjectServicePocHookTest {
 
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(events, times(1)).publishEvent(captor.capture());
-        assertEquals(new ProjectPmChanged(7L, "PX", "Apollo", 21L, 30L, "Ravi Kumar"), captor.getValue());
+        assertEquals(new ProjectPmChanged(7L, "PX", "Apollo", 21L, 30L, "Ravi Kumar", 20L), captor.getValue());
         verify(pocAutoClearer, never()).onProjectClosed(anyLong());
         verify(pocAutoClearer, never()).onUserLeft(any(), any());
         verify(pocAutoClearer, never()).onAllocationChanged(any(), any(), any(), any());
@@ -238,7 +238,7 @@ class ProjectServicePocHookTest {
 
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(events, times(1)).publishEvent(captor.capture());
-        assertEquals(new ProjectLeadChanged(7L, "PX", "Apollo", 11L, 30L), captor.getValue());
+        assertEquals(new ProjectLeadChanged(7L, "PX", "Apollo", 11L, 30L, 10L), captor.getValue());
     }
 
     @Test
@@ -289,5 +289,26 @@ class ProjectServicePocHookTest {
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(events, times(1)).publishEvent(captor.capture());
         assertEquals(11L, ((ProjectLeadChanged) captor.getValue()).newLeadId());
+        assertEquals(10L, ((ProjectLeadChanged) captor.getValue()).previousLeadId());
+    }
+
+    @Test
+    void replacingTheTeamLeadCarriesThePreviousLeadSoTheyCanBeToldTheyWereRemoved_SYNC916() {
+        AppUser newLead = user(11L, "Nina New", AppUser.Role.EMPLOYEE);
+        when(appUserRepository.findById(11L)).thenReturn(Optional.of(newLead));
+        service.update(7L, reqWithLead(11L), "ada@x.com");
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(captor.capture());
+        assertEquals(10L, ((ProjectLeadChanged) captor.getValue()).previousLeadId());
+    }
+
+    @Test
+    void clearingTheTeamLeadPublishesAnEventForThePreviousLead_SYNC916() {
+        service.clearLead(7L, "ada@x.com");
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(events).publishEvent(captor.capture());
+        ProjectLeadChanged e = (ProjectLeadChanged) captor.getValue();
+        assertNull(e.newLeadId());
+        assertEquals(10L, e.previousLeadId());
     }
 }

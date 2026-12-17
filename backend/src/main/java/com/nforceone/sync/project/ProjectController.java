@@ -88,7 +88,7 @@ public class ProjectController {
     @DeleteMapping("/{id}/lead")
     @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
     public ProjectFullDto clearLead(@PathVariable Long id) {
-        return projectService.clearLead(id);
+        return projectService.clearLead(id, actingEmail());
     }
 
     private String actingEmail() {
