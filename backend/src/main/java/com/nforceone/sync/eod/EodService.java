@@ -778,6 +778,7 @@ public class EodService {
         AppUser employee = requireUserById(targetId);
         List<EodEntryDto> merged = new java.util.ArrayList<>(dtos);
         merged.addAll(buildMissingDays(employee, entries, from, to));
+        merged.addAll(buildHolidayDays(employee, entries, from, to));
         // Newest first, matching the repository ordering the real rows already arrive in.
         merged.sort(java.util.Comparator.comparing(EodEntryDto::entryDate).reversed());
         return merged;
@@ -889,6 +890,40 @@ public class EodService {
     /** Identical to the helper in the Missing EOD report services — see the note there. */
     private boolean isPastDue(LocalDate date, ShiftDefinition shift, LocalDateTime now) {
         return ShiftSchedule.isPastDue(date, shift, now);
+    }
+
+    /**
+     * SYNC-919: a synthetic HOLIDAY row per configured holiday in the window that has no entry, so My EOD History lists the day
+     * (as "Holiday") whether or not the employee ever opened it. Same date window as the Missing rows, so a holiday that is still in
+     * the future is not listed. Like a Missing row it has a null id.
+     */
+    List<EodEntryDto> buildHolidayDays(AppUser employee, List<EodEntry> entries, LocalDate from, LocalDate to) {
+        LocalDate today = businessClock.now().toLocalDate();
+        LocalDate windowEnd = to != null && to.isBefore(today) ? to : today;
+        LocalDate windowStart = from != null ? from
+                : entries.stream().map(EodEntry::getEntryDate).min(LocalDate::compareTo).orElse(today);
+        LocalDate floor = windowEnd.minusDays(MISSING_LOOKBACK_DAYS);
+        if (from == null && windowStart.isBefore(floor)) windowStart = floor;
+        if (windowStart.isAfter(windowEnd)) return List.of();
+
+        Set<LocalDate> filled = entries.stream().map(EodEntry::getEntryDate)
+                .collect(java.util.stream.Collectors.toSet());
+        return holidayRepository.findByHolidayDateBetween(windowStart, windowEnd).stream()
+                .map(com.nforceone.sync.businessrules.Holiday::getHolidayDate)
+                .filter(d -> !filled.contains(d))
+                .map(d -> holidayDayDto(employee, d))
+                .toList();
+    }
+
+    /** A configured holiday the employee never opened, shaped like the recorded one: Holiday, Approved, no work, null id. */
+    private EodEntryDto holidayDayDto(AppUser employee, LocalDate date) {
+        return new EodEntryDto(
+                null, employee.getId(), employee.getFullName(), employee.getEmployeeCode(),
+                date, EodEntry.Status.APPROVED.name(), EodEntry.DayType.HOLIDAY.name(),
+                null, null, false, null, null, null, null,
+                null, null, null, List.of(), List.of(),
+                null, null, null, null, null, null, null, null, null, null,
+                EodEntry.EntryForm.PROJECT_GROUPED.name(), null, null, null, null, null, List.of(), false, null, null, false);
     }
 
     /** Placeholder row: a null id marks it as synthetic — there is nothing to open or edit. */
