@@ -50,6 +50,26 @@ public final class ShiftSchedule {
     }
 
     /**
+     * The date an employee on {@code shift} is currently working — the date their EOD is filed under
+     * "right now". For a shift that crosses midnight (15:30-00:30) the work date stays on the day the
+     * shift STARTED until the next shift starts: at 00:15 on the 18th it is still the 17th, and it
+     * becomes the 18th only at 15:30 on the 18th. For any other shift, or no shift, it is simply the
+     * calendar date of {@code now}.
+     *
+     * @param now business-zone wall-clock time (see {@code BusinessClock})
+     */
+    public static LocalDate currentWorkDate(ShiftDefinition shift, LocalDateTime now) {
+        LocalDate calendarDate = now.toLocalDate();
+        if (shift == null || !crossesMidnight(shift)) return calendarDate;
+        return now.toLocalTime().isBefore(shift.getStartTime()) ? calendarDate.minusDays(1) : calendarDate;
+    }
+
+    /** An end at or before the start means the shift ends the following day. */
+    public static boolean crossesMidnight(ShiftDefinition shift) {
+        return !shift.getEndTime().isAfter(shift.getStartTime());
+    }
+
+    /**
      * When the EOD for {@code workDate} becomes overdue: the shift's end plus its configured
      * cutoff hours. Returns null when the shift has no cutoff configured, meaning no deadline and
      * no reminder.

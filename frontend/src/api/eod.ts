@@ -228,6 +228,26 @@ export interface EodDayDefaultsDto {
   workingHoursPerDay: number;
 }
 
+/** The date the caller is currently working per their own shift (a night shift stays on the previous day until it starts). */
+export interface EodWorkDateDto {
+  workDate: string;
+  zone: string;
+}
+
+export async function getWorkDate(): Promise<EodWorkDateDto> {
+  const res = await api.get<EodWorkDateDto>('/eod/work-date');
+  return res.data;
+}
+
+/** Refetched every minute so the next work date opens on its own when the next shift starts. */
+export function useWorkDate() {
+  return useQuery({
+    queryKey: ['eod', 'work-date'],
+    queryFn: getWorkDate,
+    refetchInterval: 60_000,
+  });
+}
+
 export async function getDayDefaults(date: string): Promise<EodDayDefaultsDto> {
   const res = await api.get<EodDayDefaultsDto>('/eod/day-defaults', { params: { date } });
   return res.data;

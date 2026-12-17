@@ -19,13 +19,15 @@ const arrowStyle = {
  * the Daily Log and Submit EOD so both step through days identically. There is no future date: Next is disabled
  * (dimmed, still visible) while viewing today. The host owns the date and whatever resetting a date change implies.
  */
-export function DateStepper({ date, onChange, children }: {
+export function DateStepper({ date, onChange, children, today = todayISO() }: {
   date: string;
   onChange: (date: string) => void;
   /** The page title, rendered between the two arrows. */
   children: ReactNode;
+  /** The latest date offered. Defaults to the browser's calendar today; Submit EOD passes the employee's
+   *  shift-aware work date so a night shift does not roll to the next day at midnight. */
+  today?: string;
 }) {
-  const today = todayISO();
   const isToday = date === today;
   const isPast = date < today;
   return (
