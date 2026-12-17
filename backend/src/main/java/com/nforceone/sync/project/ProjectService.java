@@ -151,7 +151,7 @@ public class ProjectService {
         project.setCreatedAt(OffsetDateTime.now());
 
         Project saved = projectRepository.save(project);
-        publishLeadAssigned(saved, actingEmail);
+        publishLeadAssigned(saved, null, actingEmail);
         // SYNC-892: the Project Manager chosen at creation is told too (a new project has no POC yet)
         AppUser creator = actingEmail == null ? null : appUserRepository.findByEmailAndDeletedAtIsNull(actingEmail).orElse(null);
         events.publishEvent(new ProjectPmChanged(saved.getId(), saved.getCode(), saved.getName(),
@@ -233,14 +233,15 @@ public class ProjectService {
         boolean closing = status == Project.Status.COMPLETED || status == Project.Status.INACTIVE;
         boolean pmChanged = previousPm == null || !previousPm.getId().equals(saved.getPm().getId());
         if (previousLead == null || !previousLead.getId().equals(saved.getLead().getId())) {
-            publishLeadAssigned(saved, actingEmail);
+            publishLeadAssigned(saved, previousLead, actingEmail);
         }
         if (pmChanged) {
             Long pocId = saved.getStatusReportPocId();
             String pocName = closing || pocId == null ? null : appUserRepository.findById(pocId).map(AppUser::getFullName).orElse(null);
             AppUser actor = actingEmail == null ? null : appUserRepository.findByEmailAndDeletedAtIsNull(actingEmail).orElse(null);
             events.publishEvent(new ProjectPmChanged(saved.getId(), saved.getCode(), saved.getName(),
-                    saved.getPm().getId(), actor == null ? null : actor.getId(), pocName));
+                    saved.getPm().getId(), actor == null ? null : actor.getId(), pocName,
+                    previousPm == null ? null : previousPm.getId()));
         }
         if (closing) {
             pocAutoClearer.onProjectClosed(id);
@@ -279,31 +280,42 @@ public class ProjectService {
                     + "Allocate them first, then assign as Team Lead.");
         }
 
-        boolean changed = project.getLead() == null || !project.getLead().getId().equals(leadId);
+        AppUser previousLead = project.getLead();
+        boolean changed = previousLead == null || !previousLead.getId().equals(leadId);
         project.setLead(candidate);
         Project saved = projectRepository.save(project);
         if (changed) {
-            publishLeadAssigned(saved, actingEmail);
+            publishLeadAssigned(saved, previousLead, actingEmail);
         }
         return ProjectFullDto.from(saved, (int) allocationRepository.countByProjectIdAndEmployeeRole(saved.getId(), AppUser.Role.EMPLOYEE));
     }
 
     /** SYNC-890/891: tells (after the commit) the Team Lead the project now has; the person who made the change is never told. */
-    private void publishLeadAssigned(Project saved, String actingEmail) {
-        if (saved.getLead() == null) {
+    private void publishLeadAssigned(Project saved, AppUser previousLead, String actingEmail) {
+        if (saved.getLead() == null && previousLead == null) {
             return;
         }
         AppUser actor = actingEmail == null ? null : appUserRepository.findByEmailAndDeletedAtIsNull(actingEmail).orElse(null);
         events.publishEvent(new ProjectLeadChanged(saved.getId(), saved.getCode(), saved.getName(),
-                saved.getLead().getId(), actor == null ? null : actor.getId()));
+                saved.getLead() == null ? null : saved.getLead().getId(), actor == null ? null : actor.getId(),
+                previousLead == null ? null : previousLead.getId()));
     }
 
     /** Clears the Team Lead; the project falls back to PM-as-approver per existing routing. */
     public ProjectFullDto clearLead(Long projectId) {
+        return clearLead(projectId, null);
+    }
+
+    /** SYNC-916: the Team Lead who is removed is told (unless they made the change themselves). */
+    public ProjectFullDto clearLead(Long projectId, String actingEmail) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Project not found"));
+        AppUser previousLead = project.getLead();
         project.setLead(null);
         Project saved = projectRepository.save(project);
+        if (previousLead != null) {
+            publishLeadAssigned(saved, previousLead, actingEmail);
+        }
         return ProjectFullDto.from(saved, (int) allocationRepository.countByProjectIdAndEmployeeRole(saved.getId(), AppUser.Role.EMPLOYEE));
     }
 
