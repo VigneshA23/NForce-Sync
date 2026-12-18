@@ -66,11 +66,14 @@ public record UserDto(
             boolean      statusApprovalsPending,
             // SYNC-773 (EOD): this user was the approver of at least one EOD piece, in any status, and may no longer lead the project
             // (a replaced Team Lead). Keeps their Approvals page in the menu so they still reach what was routed to them.
-            boolean      eodApprovalsHeld
+            boolean      eodApprovalsHeld,
+            // SYNC-922: the projects this user is the POC of in ANY status (a superset of pocProjectIds, which is filing only). An On Hold, Inactive
+            // or Completed project is here, so its POC keeps the Status Reports page to read the reports; the filing controls stay with pocProjectIds.
+            List<Long>   pocViewProjectIds
     ) {
         static Capabilities empty() {
             return new Capabilities(List.of(), List.of(), List.of(), List.of(), false, null, false, false,
-                    com.nforceone.sync.eod.BenchModePolicy.BENCH_WORKING_DAY_HOURS, List.of(), false, false, false, false, false);
+                    com.nforceone.sync.eod.BenchModePolicy.BENCH_WORKING_DAY_HOURS, List.of(), false, false, false, false, false, List.of());
         }
 
         static Capabilities from(List<Project> led, List<Project> managed,
@@ -92,9 +95,20 @@ public record UserDto(
                     statusAppConfigured,
                     statusReviewVisible,
                     statusApprovalsPending,
-                    eodApprovalsHeld
+                    eodApprovalsHeld,
+                    pocProjectIds
             );
         }
+    }
+
+    /** The same user with the projects they are POC of in any status (SYNC-922). */
+    public UserDto withPocViewProjectIds(List<Long> viewIds) {
+        Capabilities c = capabilities;
+        return new UserDto(id, fullName, email, role, employeeCode, status, managerId, departmentId, designationId, locationId, shiftId, employmentType,
+                workMode, joiningDate, mustChangePassword,
+                new Capabilities(c.leadsProjectIds(), c.leadsProjectNames(), c.managesProjectIds(), c.managesProjectNames(), c.hasDirectReports(), c.eodForm(),
+                        c.submitsEod(), c.benchMode(), c.benchDailyHours(), c.pocProjectIds(), c.statusReportMenuVisible(), c.statusAppConfigured(),
+                        c.statusReviewVisible(), c.statusApprovalsPending(), c.eodApprovalsHeld(), viewIds));
     }
 
     public static UserDto from(AppUser user) {

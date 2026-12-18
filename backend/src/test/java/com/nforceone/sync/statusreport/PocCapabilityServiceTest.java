@@ -187,8 +187,9 @@ class PocCapabilityServiceTest {
         AppUser u = user(2, AppUser.Role.EMPLOYEE);
         pocOf(u, project(5, Project.Status.ON_HOLD));
         PocCapabilityService.PocCapability c = service.forUser(u);
-        assertEquals(List.of(), c.pocProjectIds());
-        assertFalse(c.statusReportMenuVisible());
+        assertEquals(List.of(), c.pocProjectIds());                  // nothing can be filed on a project that is on hold
+        assertEquals(List.of(5L), c.pocViewProjectIds());            // SYNC-922: but the POC keeps the page, view-only
+        assertFalse(c.statusReportMenuVisible());                    // the filing flag stays false: view-only access is pocViewProjectIds
     }
 
     @Test

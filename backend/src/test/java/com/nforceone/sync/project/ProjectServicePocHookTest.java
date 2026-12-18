@@ -57,6 +57,7 @@ class ProjectServicePocHookTest {
     @Mock PmScopeService pmScopeService;
     @Mock PocAutoClearer pocAutoClearer;
     @Mock ApplicationEventPublisher events;
+    @Mock ProjectRecordDates recordDates;
 
     ProjectService service;
     ProjectType type;
@@ -112,18 +113,19 @@ class ProjectServicePocHookTest {
     // ------------------------------------------------------------------------------ closing the project
 
     @Test
-    void closingAsCompletedClearsThePocAfterTheSave() {
+    void closingAsCompletedLeavesThePocAlone_SYNC922() {
         service.update(7L, req("COMPLETED", 20L), "ada@x.com");
 
-        InOrder order = inOrder(projectRepository, pocAutoClearer);
-        order.verify(projectRepository).save(project);
-        order.verify(pocAutoClearer).onProjectClosed(7L);
+        verify(projectRepository).save(project);
+        verify(pocAutoClearer, never()).onProjectClosed(anyLong());
+        assertEquals(2L, project.getStatusReportPocId());
     }
 
     @Test
-    void closingAsInactiveClearsItToo() {
+    void closingAsInactiveLeavesItAloneToo_SYNC922() {
         service.update(7L, req("INACTIVE", 20L), "ada@x.com");
-        verify(pocAutoClearer).onProjectClosed(7L);
+        verify(pocAutoClearer, never()).onProjectClosed(anyLong());
+        assertEquals(2L, project.getStatusReportPocId());
     }
 
     @Test
@@ -215,12 +217,12 @@ class ProjectServicePocHookTest {
     }
 
     @Test
-    void changingThePmAndClosingInOneEditClearsThePocAndTheNoticeSaysThereIsNone() {
+    void changingThePmAndClosingInOneEditKeepsThePoc_SYNC922() {
         service.update(7L, req("COMPLETED", 21L), "ada@x.com");
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(events).publishEvent(captor.capture());
-        assertNull(((ProjectPmChanged) captor.getValue()).pocName());
-        verify(pocAutoClearer).onProjectClosed(7L);
+        assertEquals("Ravi Kumar", ((ProjectPmChanged) captor.getValue()).pocName());
+        verify(pocAutoClearer, never()).onProjectClosed(anyLong());
     }
 
     // ------------------------------------------------------------------------------ the Team Lead changed (SYNC-890 / SYNC-891)
@@ -310,5 +312,59 @@ class ProjectServicePocHookTest {
         ProjectLeadChanged e = (ProjectLeadChanged) captor.getValue();
         assertNull(e.newLeadId());
         assertEquals(10L, e.previousLeadId());
+    }
+
+    // ------------------------------------------------------------------------------ the end date vs existing records (SYNC-925)
+
+    ProjectService withRecordCheck() {
+        return new ProjectService(projectRepository, allocationRepository, appUserRepository, projectTypeRepository,
+                pieceRepository, pmScopeService, pocAutoClearer, events, recordDates);
+    }
+
+    UpdateProjectRequest reqEnding(LocalDate end) {
+        return new UpdateProjectRequest("PX", "Apollo", null, 5L, "ACTIVE", LocalDate.of(2026, 1, 1), end, 10L, 20L);
+    }
+
+    @Test
+    void anEndDateBeforeTheLatestStatusReportOrEodIsRefusedWithTheDates_SYNC925() {
+        when(recordDates.latestStatusReportDate(7L)).thenReturn(Optional.of(LocalDate.of(2026, 12, 17)));
+        when(recordDates.latestEodDate(7L)).thenReturn(Optional.of(LocalDate.of(2026, 12, 17)));
+        var e = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> withRecordCheck().update(7L, reqEnding(LocalDate.of(2026, 12, 15)), "ada@x.com"));
+        assertEquals(400, e.getStatusCode().value());
+        org.junit.jupiter.api.Assertions.assertTrue(e.getReason().contains("17-12-2026"), e.getReason());
+        org.junit.jupiter.api.Assertions.assertTrue(e.getReason().contains("Daily status report") && e.getReason().contains("EOD"), e.getReason());
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
+    void anEodAloneOrAReportAloneIsEnoughToRefuse_SYNC925() {
+        when(recordDates.latestStatusReportDate(7L)).thenReturn(Optional.empty());
+        when(recordDates.latestEodDate(7L)).thenReturn(Optional.of(LocalDate.of(2026, 12, 17)));
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> withRecordCheck().update(7L, reqEnding(LocalDate.of(2026, 12, 15)), "ada@x.com"));
+        when(recordDates.latestStatusReportDate(7L)).thenReturn(Optional.of(LocalDate.of(2026, 12, 17)));
+        when(recordDates.latestEodDate(7L)).thenReturn(Optional.empty());
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> withRecordCheck().update(7L, reqEnding(LocalDate.of(2026, 12, 15)), "ada@x.com"));
+    }
+
+    @Test
+    void anEndDateOnOrAfterTheLatestRecordIsSaved_SYNC925() {
+        when(recordDates.latestStatusReportDate(7L)).thenReturn(Optional.of(LocalDate.of(2026, 12, 17)));
+        when(recordDates.latestEodDate(7L)).thenReturn(Optional.of(LocalDate.of(2026, 12, 16)));
+        withRecordCheck().update(7L, reqEnding(LocalDate.of(2026, 12, 17)), "ada@x.com");
+        verify(projectRepository).save(project);
+    }
+
+    @Test
+    void noRecordsAfterTheEndDateMeansItIsSaved_andAnUnchangedEndDateIsNotRechecked_SYNC925() {
+        when(recordDates.latestStatusReportDate(7L)).thenReturn(Optional.empty());
+        when(recordDates.latestEodDate(7L)).thenReturn(Optional.empty());
+        withRecordCheck().update(7L, reqEnding(LocalDate.of(2026, 12, 15)), "ada@x.com");
+
+        project.setEndDate(LocalDate.of(2026, 12, 15));
+        when(recordDates.latestEodDate(7L)).thenReturn(Optional.of(LocalDate.of(2026, 12, 17)));   // older data beyond the unchanged end date
+        withRecordCheck().update(7L, reqEnding(LocalDate.of(2026, 12, 15)), "ada@x.com");        // still saves
     }
 }

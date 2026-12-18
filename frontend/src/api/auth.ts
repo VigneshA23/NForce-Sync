@@ -25,6 +25,8 @@ export interface ServerUserCapabilities {
   benchDailyHours?: number;
   /** Status Report POC: projects this user is POC of and may file for today (project ACTIVE), recomputed by the server on every read. Optional for older servers. */
   pocProjectIds?: number[];
+  /** SYNC-922: every project this user is POC of, in any status (pocProjectIds is the ACTIVE ones, the ones they can file for). The Status Report page stays for these, view-only. */
+  pocViewProjectIds?: number[];
   /** Whether the Status Report (filing) item is shown: today's per-role rule while enforcement is off, else "pocProjectIds is not empty". A pure POC rule. */
   statusReportMenuVisible?: boolean;
   /** Whether the Project Status connection is set up on the server (address and secret). The Project Status menu section is hidden while false. Optional for older servers. */

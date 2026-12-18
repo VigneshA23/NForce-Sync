@@ -280,6 +280,7 @@ class StatusReportReviewServiceTest {
         w.store.escalate(id);
         w.review.sendBack(w.pm1.getEmail(), id, (long) version(id), "Fix it");
         w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected((long) version(id)));
+        w.store.touchContent(id);                                                  // SYNC-923: a rejected report must be edited before it is resubmitted
         w.service.submit(w.a.getEmail(), id);
         assertEquals(null, w.store.recs.get(id).escalatedAt);                                  // a fresh clock: not escalated any more
         assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);                        // back to the Team Lead first
@@ -293,6 +294,7 @@ class StatusReportReviewServiceTest {
         long id = submitted("2026-11-23");
         w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Fix it");
         w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected((long) version(id)));
+        w.store.touchContent(id);                                                  // SYNC-923: a rejected report must be edited before it is resubmitted
         w.service.submit(w.a.getEmail(), id);
         assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);
         assertStatus(403, () -> w.review.approve(w.pm1.getEmail(), id, (long) version(id)));  // the PM waits for escalation again
@@ -432,6 +434,7 @@ class StatusReportReviewServiceTest {
         long id = submitted("2026-11-23");
         w.review.sendBack(w.lead1.getEmail(), id, (long) version(id), "Fix the plan");
         w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected((long) version(id)));
+        w.store.touchContent(id);                                                  // SYNC-923: a rejected report must be edited before it is resubmitted
         w.service.submit(w.a.getEmail(), id);
         assertEquals("SUBMITTED", state(id));
         assertEquals(null, w.store.recs.get(id).reviewComment); // cleared on resubmission

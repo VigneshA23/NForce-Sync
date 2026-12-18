@@ -232,7 +232,7 @@ class PocAutoClearerTest {
         project.setStatus(Project.Status.COMPLETED);
         pocIs(person(RAVI, "Ravi", AppUser.Status.ACTIVE));
         clearer.revalidate(PROJECT, TODAY);
-        verify(writer).clearIfStillPoc(PROJECT, RAVI, null, PocChangeReason.PROJECT_CLOSED);
+        verify(writer, never()).clearIfStillPoc(PROJECT, RAVI, null, PocChangeReason.PROJECT_CLOSED);   // SYNC-922: a closed project keeps its POC
 
         project.setStatus(Project.Status.ACTIVE);
         when(allocations.isAllocatedOn(PROJECT, RAVI, TODAY)).thenReturn(false);

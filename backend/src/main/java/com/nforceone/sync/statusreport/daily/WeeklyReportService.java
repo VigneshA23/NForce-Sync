@@ -90,7 +90,8 @@ public class WeeklyReportService {
         store.requireSchema();
         AppUser user = actor(email);
         LocalDate today = clock.today();
-        List<Long> pocIds = capability.pocProjectIds(user, today);
+        List<Long> pocIds = capability.pocViewProjectIds(user, today);          // SYNC-922: view-only for a project that is not ACTIVE
+        Set<Long> filing = new HashSet<>(capability.pocProjectIds(user, today));
         List<Long> wanted;
         if (projectId != null) {
             if (!pocIds.contains(projectId)) throw forbidden(StatusReportPolicy.NOT_POC);
@@ -113,7 +114,7 @@ public class WeeklyReportService {
                 Map<LocalDate, DailyReportCalendar.Filed> filed = store.weeklyStates(pid, firstOwed, thisWeek);
                 strip = WeeklyReportCalendar.build(today, firstOwed, hol, excused, filed, pocId(project));
             }
-            strips.add(new ProjectStrip(pid, project.getName(), true, firstOwed, strip.weeks(), strip.missing(), strip.nextRequired()));
+            strips.add(new ProjectStrip(pid, project.getName(), filing.contains(pid), firstOwed, strip.weeks(), strip.missing(), strip.nextRequired()));
         }
         return new Board(today, thisWeek, strips, store.weeklyCounts(user.getId(), projectId));
     }
@@ -123,12 +124,12 @@ public class WeeklyReportService {
         store.requireSchema();
         AppUser user = actor(email);
         LocalDate today = clock.today();
-        List<Long> pocIds = capability.pocProjectIds(user, today);
+        List<Long> pocIds = capability.pocViewProjectIds(user, today);
         if (projectId != null) {
             Project project = projects.findById(projectId).orElse(null);
             if (project == null || !policy.canRead(user, project, -1L)) throw forbidden(StatusReportPolicy.CANNOT_SEE);
         }
-        Set<Long> pocSet = new HashSet<>(pocIds);
+        Set<Long> pocSet = new HashSet<>(capability.pocProjectIds(user, today));
         return store.weeklyList(user.getId(), pocIds, projectId, query).stream().map(r -> {
             boolean mine = r.ownerId() == user.getId();
             boolean editable = mine && pocSet.contains(r.projectId()) &&("DRAFT".equals(r.state()) || "SENT_BACK".equals(r.state()));
@@ -278,6 +279,10 @@ public class WeeklyReportService {
         StoredReport r = load(id);
         Project project = ownFilingProject(user, r);
         requireEditable(r);
+        // SYNC-923: a rejected week must be changed before it goes back for approval
+        if ("SENT_BACK".equals(r.state()) && RejectedContent.unchangedSinceRejection(store, id, r.body())) {
+            throw StatusReportRejection.conflict(RejectedContent.CODE, RejectedContent.MESSAGE);
+        }
 
         List<DailyReportIssue> issues = WeeklyReportValidator.validate(r.body());
         if (!issues.isEmpty()) throw StatusReportRejection.validation(issues);

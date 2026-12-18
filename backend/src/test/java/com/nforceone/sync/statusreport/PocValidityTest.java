@@ -15,6 +15,7 @@ import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -48,15 +49,33 @@ class PocValidityTest {
     }
 
     @Test
-    void anOnHoldProjectIsStillValidButCompletedAndInactiveAreClosed() {
+    void everyProjectStatusKeepsItsPoc_butOnlyAnActiveOneCanBeFiledFor_SYNC922() {
         project.setStatus(Project.Status.ON_HOLD);
         assertEquals(Optional.empty(), validity.failure(project, user, TODAY));
+        assertFalse(validity.isFilingValid(project, user, TODAY));
         project.setStatus(Project.Status.COMPLETED);
-        assertEquals(Optional.of(PocValidity.Failure.PROJECT_CLOSED), validity.failure(project, user, TODAY));
+        assertEquals(Optional.empty(), validity.failure(project, user, TODAY));
+        assertFalse(validity.isFilingValid(project, user, TODAY));
         project.setStatus(Project.Status.INACTIVE);
-        assertEquals(Optional.of(PocValidity.Failure.PROJECT_CLOSED), validity.failure(project, user, TODAY));
+        assertEquals(Optional.empty(), validity.failure(project, user, TODAY));
+        assertFalse(validity.isFilingValid(project, user, TODAY));
         // the person-level half says nothing about the project's status
         assertEquals(Optional.empty(), validity.personFailure(project, user, TODAY));
+        // a closed project does not ask for the allocation any more: the POC stays
+        when(allocations.isAllocatedOn(7L, 2L, TODAY)).thenReturn(false);
+        assertEquals(Optional.empty(), validity.failure(project, user, TODAY));
+    }
+
+    @Test
+    void aProjectIsNotFiledForFromItsEndDateEvenBeforeItsStatusIsSwitched_SYNC924() {
+        project.setEndDate(TODAY);
+        assertFalse(validity.isFilingValid(project, user, TODAY), "the end date itself is already closed for filing");
+        when(allocations.isAllocatedOn(7L, 2L, TODAY.minusDays(1))).thenReturn(true);
+        assertTrue(validity.isFilingValid(project, user, TODAY.minusDays(1)));
+        project.setEndDate(TODAY.plusDays(1));
+        assertTrue(validity.isFilingValid(project, user, TODAY));
+        project.setEndDate(null);
+        assertTrue(validity.isFilingValid(project, user, TODAY));
     }
 
     @Test
@@ -69,7 +88,7 @@ class PocValidityTest {
         user.setDeletedAt(null);
         assertEquals(Optional.of(PocValidity.Failure.USER_INACTIVE), validity.failure(project, user, TODAY));
         user.setStatus(AppUser.Status.ACTIVE);
-        assertEquals(Optional.of(PocValidity.Failure.PROJECT_CLOSED), validity.failure(project, user, TODAY));
+        assertEquals(Optional.empty(), validity.failure(project, user, TODAY));     // SYNC-922: closed = kept, whatever the allocation
         project.setStatus(Project.Status.ACTIVE);
         assertEquals(Optional.of(PocValidity.Failure.NOT_ALLOCATED), validity.failure(project, user, TODAY));
     }

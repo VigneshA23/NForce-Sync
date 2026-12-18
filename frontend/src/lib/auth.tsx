@@ -61,6 +61,7 @@ const EMPTY_CAPABILITIES: ServerUserCapabilities = {
   eodForm: null,
   submitsEod: false,
   pocProjectIds: [],
+  pocViewProjectIds: [],
   statusReportMenuVisible: false,
   statusAppConfigured: false,
   statusReviewVisible: false,

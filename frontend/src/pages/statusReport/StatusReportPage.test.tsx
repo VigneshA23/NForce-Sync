@@ -534,3 +534,21 @@ describe('a link from a notice about your own report (?report=ID)', () => {
     expect(screen.queryByTestId('where')).toBeNull();
   });
 });
+
+describe('a project that is on hold, inactive or completed is view-only (SYNC-922)', () => {
+  it('shows the reports and a note, and offers no New daily report', async () => {
+    const viewOnly: BoardDto = { ...BOARD, projects: [{ ...BOARD.projects[0], canFile: false }] };
+    serve({ board: viewOnly, list: ROWS });
+    renderPage();
+    expect((await screen.findAllByText(/Alpha Platform — 2 Nov/)).length).toBeGreaterThan(0);          // the reports stay readable
+    expect(screen.getByRole('note').textContent).toMatch(/Alpha Platform is On Hold, Inactive or Completed.*viewed but no new report/);
+    expect(screen.queryByRole('link', { name: /New daily report/ })).toBeNull();
+  });
+
+  it('a project that can be filed has the button and no note', async () => {
+    serve({ board: BOARD, list: ROWS });
+    renderPage();
+    expect(await screen.findByRole('link', { name: /New daily report/ })).toBeTruthy();
+    expect(screen.queryByText(/can be viewed but no new report/)).toBeNull();
+  });
+});
