@@ -1631,7 +1631,7 @@ public class EodService {
                 .anyMatch(p -> p.getStatus() == com.nforceone.sync.approval2.EodProjectApproval.Status.REJECTED);
         if (!rejected) return;
         String before = auditLogRepository.findTopByEntityTypeAndEntityIdAndActionOrderByOccurredAtDescIdDesc(
-                EodContent.AUDIT_ENTITY, entry.getId(), EodContent.AUDIT_ACTION).map(AuditLog::getAfterValue).orElse(null);
+                EodContent.AUDIT_ENTITY, entry.getId(), EodContent.AUDIT_ACTION).map(a -> EodContent.fromAudit(a.getAfterValue())).orElse(null);
         if (before == null) return;
         String now = EodContent.fingerprint(entry, logLineRepository.findByEntryIdOrderBySortOrderAscIdAsc(entry.getId()));
         if (before.equals(now)) {

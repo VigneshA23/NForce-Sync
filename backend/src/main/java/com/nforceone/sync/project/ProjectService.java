@@ -227,7 +227,7 @@ public class ProjectService {
         project.setName(req.name());
         project.setClient(client);
         project.setProjectType(projectType);
-        project.setStatus(status);
+        project.setStatus(endedStatus(status, req.endDate()));
         AppUser previousLead = project.getLead();
         AppUser previousPm = project.getPm();
         project.setLead(resolveLead(req.leadId(), previousLead));
@@ -424,6 +424,23 @@ public class ProjectService {
                 + (eod != null ? "an EOD dated " + eod.format(f) : "");
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "End Date cannot be " + proposed.format(f) + ": this project already has " + what + ". Choose an end date on or after the latest record.");
+    }
+
+    private com.nforceone.sync.config.BusinessClock clock;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setClock(com.nforceone.sync.config.BusinessClock clock) {
+        this.clock = clock;
+    }
+
+    /**
+     * SYNC-924: an Active or On Hold project whose end date is today or already past is saved as Completed straight away, not left for
+     * the scheduler. (A project built without a clock, as in hand-made unit tests, is left as it is.)
+     */
+    Project.Status endedStatus(Project.Status status, LocalDate endDate) {
+        if (clock == null || endDate == null) return status;
+        boolean open = status == Project.Status.ACTIVE || status == Project.Status.ON_HOLD;
+        return open && !endDate.isAfter(clock.today()) ? Project.Status.COMPLETED : status;
     }
 
     private void requireDateOrder(LocalDate startDate, LocalDate endDate) {
