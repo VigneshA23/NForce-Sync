@@ -43,9 +43,9 @@ export function fmtPct(n: number | null): string {
   return n === null ? '—' : `${Math.round(n)}%`;
 }
 
-/** 8 → "8h", 2.67 → "2.7h". */
+/** 8 → "8.00h", 2.67 → "2.67h". */
 export function fmtHours(n: number | null): string {
-  return n === null ? '—' : `${Number(n.toFixed(1))}h`;
+  return n === null ? '—' : `${n.toFixed(2)}h`;
 }
 
 /** Gauge / delta colour for the team average, against the payload's thresholds. */

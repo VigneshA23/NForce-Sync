@@ -431,7 +431,7 @@ function ResourceTable({ rows }: { rows: ResourceUtilizationRowDto[] }) {
             {row.projectName}
           </span>
           <span style={{ fontSize: 11, textAlign: 'right', color: 'var(--txt-mut)', fontVariantNumeric: 'tabular-nums' }}>
-            {row.productiveHours.toFixed(1)}h
+            {row.productiveHours.toFixed(2)}h
           </span>
           <span style={{ fontSize: 11, textAlign: 'right', color: 'var(--txt-dim)', fontVariantNumeric: 'tabular-nums' }}>
             {row.availableHours.toFixed(0)}h
@@ -655,7 +655,7 @@ function CategoryTable({ rows }: { rows: { category: string; hours: number; pctO
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
                 <span style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--txt)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '65%' }}>{row.category}</span>
                 <span style={{ fontSize: 11.5, color: 'var(--txt-mut)', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
-                  {row.hours.toFixed(1)}h
+                  {row.hours.toFixed(2)}h
                   <span style={{ color: 'var(--txt-dim)', marginLeft: 4 }}>({Math.round(row.pctOfTotal)}%)</span>
                 </span>
               </div>
@@ -755,17 +755,17 @@ function CategoryBreakdownPanel({ rows, resourceRows, cards }: {
         <div className="pm-util-cat-stats" style={{
           display: 'grid', gridTemplateColumns: 'repeat(2, minmax(120px, 1fr))', gap: 10,
         }}>
-          <CategoryStatTile label="Total Available Hours" value={`${totalAvailableHours.toFixed(1)}h`} sub="100%" />
-          <CategoryStatTile label="Total Approved Hours" value={`${totalApprovedHours.toFixed(1)}h`} sub={`${Math.round(approvedOfAvailablePct)}% of available`} />
+          <CategoryStatTile label="Total Available Hours" value={`${totalAvailableHours.toFixed(2)}h`} sub="100%" />
+          <CategoryStatTile label="Total Approved Hours" value={`${totalApprovedHours.toFixed(2)}h`} sub={`${Math.round(approvedOfAvailablePct)}% of available`} />
           <CategoryStatTile label="Overall Utilization" value={fmtPct(cards.overallUtilizationPct)} sub="Project average" accent="var(--ok)" />
           <CategoryStatTile label={`Under ${RULES.util.under}% (Employees)`} value={String(under60Count)} sub="Need attention" accent="var(--warn)" />
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-          <SegmentDonut segments={donutSegments} centerValue={`${donutTotal.toFixed(1)}h`} size={130} />
+          <SegmentDonut segments={donutSegments} centerValue={`${donutTotal.toFixed(2)}h`} size={130} />
           <DonutLegend items={donutSegments.map(s => ({
             label: s.label,
-            valueLabel: `${s.value.toFixed(1)}h`,
+            valueLabel: `${s.value.toFixed(2)}h`,
             pct: donutTotal > 0 ? (s.value / donutTotal) * 100 : 0,
             color: s.color,
           }))} />

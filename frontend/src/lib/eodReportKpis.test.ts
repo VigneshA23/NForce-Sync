@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { averageHoursPerEmployee, formatAverageHours, formatKpiHours } from './eodReportKpis';
 
 describe('averageHoursPerEmployee', () => {
-  it('divides total hours by employees and rounds to one decimal', () => {
+  it('divides total hours by employees and rounds to two decimals', () => {
     expect(averageHoursPerEmployee(80, 10)).toBe(8);
     expect(averageHoursPerEmployee(75, 10)).toBe(7.5);
-    expect(averageHoursPerEmployee(100, 3)).toBe(33.3);
-    expect(averageHoursPerEmployee(20, 3)).toBe(6.7);
+    expect(averageHoursPerEmployee(100, 3)).toBe(33.33);
+    expect(averageHoursPerEmployee(20, 3)).toBe(6.67);
   });
 
   it('guards divide-by-zero: no employees gives 0, never NaN or Infinity', () => {
@@ -28,15 +28,15 @@ describe('averageHoursPerEmployee', () => {
 });
 
 describe('formatting', () => {
-  it('hours: whole numbers stay whole, fractions get one decimal', () => {
-    expect(formatKpiHours(120)).toBe('120');
-    expect(formatKpiHours(7.5)).toBe('7.5');
-    expect(formatKpiHours(7.25)).toBe('7.3');
+  it('hours: always two decimals', () => {
+    expect(formatKpiHours(120)).toBe('120.00');
+    expect(formatKpiHours(7.5)).toBe('7.50');
+    expect(formatKpiHours(7.25)).toBe('7.25');
   });
 
-  it('average always shows one decimal', () => {
-    expect(formatAverageHours(8)).toBe('8.0');
-    expect(formatAverageHours(0)).toBe('0.0');
-    expect(formatAverageHours(33.3)).toBe('33.3');
+  it('average always shows two decimals', () => {
+    expect(formatAverageHours(8)).toBe('8.00');
+    expect(formatAverageHours(0)).toBe('0.00');
+    expect(formatAverageHours(33.3)).toBe('33.30');
   });
 });

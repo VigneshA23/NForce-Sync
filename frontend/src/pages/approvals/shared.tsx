@@ -34,7 +34,7 @@ export function sumHours(tasks: EodTaskDto[]): number {
 }
 
 export function hrs(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+  return Number.isInteger(v) ? String(v) : v.toFixed(2);
 }
 
 /** Overtime-related hours are always shown to two decimals (8.00, 1.50, 0.25) so small amounts are never rounded away. */

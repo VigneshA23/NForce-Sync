@@ -129,8 +129,8 @@ describe('formatting and colour', () => {
   it('formats percentages and hours', () => {
     expect(fmtPct(53.13)).toBe('53%');
     expect(fmtPct(null)).toBe('—');
-    expect(fmtHours(8)).toBe('8h');
-    expect(fmtHours(2.67)).toBe('2.7h');
+    expect(fmtHours(8)).toBe('8.00h');
+    expect(fmtHours(2.67)).toBe('2.67h');
     expect(fmtHours(null)).toBe('—');
   });
 

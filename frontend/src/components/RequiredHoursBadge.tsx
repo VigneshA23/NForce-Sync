@@ -20,7 +20,7 @@ export function RequiredHoursBadge({ dayType, workingHoursPerDay, loggedHours }:
 
   return (
     <span
-      title={`${halfLeaveLabel} — required ${required.toFixed(1)}h${short ? `, logged ${loggedHours.toFixed(1)}h` : ''}`}
+      title={`${halfLeaveLabel} — required ${required.toFixed(2)}h${short ? `, logged ${loggedHours.toFixed(2)}h` : ''}`}
       style={{
         ...statusPillStyle(short ? 'var(--warn)' : 'var(--txt-dim)'),
         gap: 4, marginTop: 3, padding: '1px 7px', fontSize: 10, fontWeight: 700, lineHeight: 1.5,

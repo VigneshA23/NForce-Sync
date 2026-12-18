@@ -69,7 +69,7 @@ function initials(name: string): string {
 }
 
 function hrs(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+  return Number.isInteger(v) ? String(v) : v.toFixed(2);
 }
 
 function fmtHeaderDate(iso: string): string {
@@ -779,7 +779,7 @@ export default function TeamUtilization() {
           <div>
             <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--txt-dim)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>Approved / Available</div>
             <div style={{ fontSize: 13, fontVariantNumeric: 'tabular-nums', color: 'var(--txt)' }}>
-              {teamSummary.totalApproved.toFixed(1)}h
+              {teamSummary.totalApproved.toFixed(2)}h
               <span style={{ color: 'var(--txt-dim)', marginLeft: 4, fontSize: 11 }}>/ {teamSummary.totalAvailable.toFixed(0)}h</span>
             </div>
           </div>

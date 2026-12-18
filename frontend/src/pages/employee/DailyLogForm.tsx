@@ -671,7 +671,7 @@ export default function DailyLogForm() {
             dailyHoursCap={dailyCap}
             isEditable={isEditable}
             isReadOnly={isReadOnly}
-            recapNote={<>{minutesLabel(ta.adjMins)} counted toward this day's logged hours{benchMode ? ` - the lines total ${benchTarget.toFixed(1)}h with it.` : '.'}</>}
+            recapNote={<>{minutesLabel(ta.adjMins)} counted toward this day's logged hours{benchMode ? ` - the lines total ${benchTarget.toFixed(2)}h with it.` : '.'}</>}
           />
 
           {(isNonWork || isWeekend) && (
@@ -710,8 +710,8 @@ export default function DailyLogForm() {
                         <div style={{ height:'100%', borderRadius:3, transition:'width 200ms ease', width:`${Math.min(100,(total/Math.max(0.01,shownCap))*100)}%`, background:hoursOver?'var(--warn)':'var(--ok)' }} />
                       </div>
                       <div style={{ fontSize:13, color:'var(--txt-mut)', fontVariantNumeric:'tabular-nums' }}>
-                        <span style={{ color:'var(--txt)', fontWeight:600 }}>{total.toFixed(1)}</span>
-                        {' '}/ {shownCap.toFixed(1)} hrs total
+                        <span style={{ color:'var(--txt)', fontWeight:600 }}>{total.toFixed(2)}</span>
+                        {' '}/ {shownCap.toFixed(2)} hrs total
                       </div>
                     </div>
                   )}
