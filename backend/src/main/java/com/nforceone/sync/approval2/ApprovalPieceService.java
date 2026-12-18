@@ -7,6 +7,7 @@ import com.nforceone.sync.auth.AuditLog;
 import com.nforceone.sync.auth.AuditLogRepository;
 import com.nforceone.sync.eod.EodClarification;
 import com.nforceone.sync.eod.EodClarificationRepository;
+import com.nforceone.sync.eod.EodContent;
 import com.nforceone.sync.eod.EodEntry;
 import com.nforceone.sync.eod.EodEntryRepository;
 import com.nforceone.sync.eod.EodLogLineRepository;
@@ -319,8 +320,12 @@ public class ApprovalPieceService {
 
         updateEntryStatus(piece.getEodEntry());
 
-        // Notify the submitter that their piece was rejected.
+        // SYNC-923: remember what was rejected, so the entry cannot be submitted again unchanged.
         EodEntry entry = piece.getEodEntry();
+        writeAuditLog(EodContent.AUDIT_ENTITY, entry.getId(), EodContent.AUDIT_ACTION, actor,
+                EodContent.fingerprint(entry, logLineRepository.findByEntryIdOrderBySortOrderAscIdAsc(entry.getId())));
+
+        // Notify the submitter that their piece was rejected.
         String dateLabel = NotificationDates.format(entry.getEntryDate());
         if (entry.getEntryForm() == EodEntry.EntryForm.PLAIN_LOG) {
             String body = actor.getFullName() + " rejected your daily log for " + dateLabel
