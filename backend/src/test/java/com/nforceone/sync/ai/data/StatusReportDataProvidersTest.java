@@ -250,4 +250,36 @@ class StatusReportDataProvidersTest {
         String out = rolesProvider(List.of(9L), List.of("Alpha"), List.of("Beta"), List.of("Gamma")).fetch(PM).orElseThrow();
         assertTrue(out.contains("POC of Alpha") && out.contains("Team Lead of Beta") && out.contains("PM of Gamma"), out);
     }
+
+    // ---- SYNC-921: a capped list of Approved rows must never read as "all Approved" ----
+
+    @Test
+    void pocProviderStatesTotalsPerStateEvenWhenRejectedRowsFallOutsideTheRowCap() {
+        MyStatusHistoryService daily = mock(MyStatusHistoryService.class);
+        WeeklyReportService weekly = mock(WeeklyReportService.class);
+        List<MyStatusHistoryService.Row> rows = new ArrayList<>();
+        for (int i = 0; i < StatusReportDataProviders.MAX_ROWS + 3; i++) {            // newest first: lots of Approved
+            rows.add(new MyStatusHistoryService.Row(100 + i, 3, "Apollo", LocalDate.of(2026, 12, 15).minusDays(i), "APPROVED", "Lena Lead", Instant.now(), null));
+        }
+        rows.add(new MyStatusHistoryService.Row(1, 3, "Apollo", LocalDate.of(2026, 1, 2), "REJECTED", "Lena Lead", Instant.now(), "Add the blockers"));
+        rows.add(new MyStatusHistoryService.Row(2, 3, "Apollo", LocalDate.of(2026, 1, 1), "REJECTED", "Lena Lead", Instant.now(), "Add the blockers"));
+        when(daily.list(eq(POC.email()), any())).thenReturn(new MyStatusHistoryService.Response(rows, Map.of(), List.of(), false));
+        when(weekly.list(eq(POC.email()), isNull(), isNull())).thenReturn(List.of());
+
+        String out = new StatusReportDataProviders.PocReportsProvider(daily, weekly).fetch(POC).orElseThrow();
+
+        assertTrue(out.contains("Daily | Apollo = 18 Approved, 2 Rejected"), out);
+        assertTrue(out.contains("never say all reports are in one state"), out);
+    }
+
+    @Test
+    void leadProviderAlsoStatesTotalsPerProjectAndState() {
+        ScopedStatusReportService svc = mock(ScopedStatusReportService.class);
+        when(svc.list(eq(TL.email()), eq("tl"), any())).thenReturn(scoped(List.of(
+                scopedRow("Apollo", "APPROVED", false), scopedRow("Apollo", "APPROVED", false), scopedRow("Apollo", "REJECTED", false))));
+
+        String out = new StatusReportDataProviders.LeadReportsProvider(svc).fetch(TL).orElseThrow();
+
+        assertTrue(out.contains("Daily | Apollo = 2 Approved, 1 Rejected"), out);
+    }
 }
