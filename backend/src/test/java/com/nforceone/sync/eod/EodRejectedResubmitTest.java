@@ -51,8 +51,8 @@ class EodRejectedResubmitTest {
         EodProjectApproval piece = new EodProjectApproval();
         piece.setStatus(EodProjectApproval.Status.REJECTED);
         when(pieces.findByEodEntryId(7L)).thenReturn(List.of(piece));
-        AuditLog log = new AuditLog();
-        log.setAfterValue(fingerprint);
+        AuditLog log = new AuditLog();      // stored as JSON: the column is jsonb
+        log.setAfterValue(fingerprint == null ? null : EodContent.toAudit(fingerprint));
         when(audit.findTopByEntityTypeAndEntityIdAndActionOrderByOccurredAtDescIdDesc(eq(EodContent.AUDIT_ENTITY), eq(7L), eq(EodContent.AUDIT_ACTION)))
                 .thenReturn(Optional.ofNullable(fingerprint == null ? null : log));
     }
@@ -90,6 +90,15 @@ class EodRejectedResubmitTest {
     void anEntryRejectedBeforeFingerprintsExistedStillResubmits() {
         rejectedWith(null);
         check(entry("Built the form", "4"));
+    }
+
+    @Test
+    void whatIsStoredIsValidJsonThatRoundTripsEvenWhenTheDatabaseRespacesIt() {
+        String f = fp(entry("a", "4"));
+        String stored = EodContent.toAudit(f);
+        assertEquals(f, EodContent.fromAudit(stored));
+        assertEquals(f, EodContent.fromAudit(stored.replace(":", " : ")));     // jsonb normalises spacing
+        assertEquals(null, EodContent.fromAudit(f));                          // a bare string is not what we store
     }
 
     @Test

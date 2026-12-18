@@ -24,6 +24,24 @@ public final class EodContent {
 
     private EodContent() {}
 
+    /** The audit log's value column is JSON (jsonb), so the fingerprint is stored as an object, never as a bare string. */
+    public static String toAudit(String fingerprint) {
+        return "{\"fingerprint\":\"" + fingerprint + "\"}";
+    }
+
+    /** The fingerprint inside a stored audit value, or null when it is not one (jsonb may re-space the text, so it is parsed). */
+    public static String fromAudit(String stored) {
+        if (stored == null) return null;
+        try {
+            var node = JSON.readTree(stored).get("fingerprint");
+            return node == null || node.isNull() ? null : node.asText();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+
     public static String fingerprint(EodEntry e, List<EodLogLine> logLines) {
         StringBuilder sb = new StringBuilder();
         add(sb, e.getDayType());

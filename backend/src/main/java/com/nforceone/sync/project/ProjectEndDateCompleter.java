@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * SYNC-924: a project becomes COMPLETED on its configured end date itself. Once a day, shortly after midnight in the BUSINESS zone, every
+ * SYNC-924: a project becomes COMPLETED on its configured end date itself. Every 15 minutes (so shortly after midnight in the BUSINESS zone), every
  * ACTIVE or ON_HOLD project whose end date is today or earlier is set to COMPLETED ({@link ProjectEndDateCompleterStartup} also runs it when
  * the application starts, to catch up after downtime). An INACTIVE project is left as it is, and a project with no end date is never touched.
  *
@@ -44,8 +44,8 @@ public class ProjectEndDateCompleter {
         this.perProject.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    /** 00:10 every day, business zone (after the 00:05 POC re-check). */
-    @Scheduled(cron = "0 10 0 * * *", zone = "${app.business-zone:" + BusinessClock.DEFAULT_ZONE + "}")
+    /** Every 15 minutes (business zone), so a project is Completed within minutes of its end date even if the app was down at midnight. */
+    @Scheduled(cron = "0 */15 * * * *", zone = "${app.business-zone:" + BusinessClock.DEFAULT_ZONE + "}")
     public void daily() {
         run("daily");
     }
