@@ -127,6 +127,7 @@ class StatusReportEscalationSchedulerTest {
         scheduler.escalateStale();
         w.review.sendBack(w.pm1.getEmail(), id, (long) w.store.recs.get(id).version, "Fix it");
         w.service.update(w.a.getEmail(), id, DailyFixtures.valid(10L, "2026-11-23").withExpected((long) w.store.recs.get(id).version));
+        w.store.touchContent(id);                                                  // SYNC-923: a rejected report must be edited before it is resubmitted
         w.service.submit(w.a.getEmail(), id);
         w.store.submittedAt(id, w.clock.instant().minus(1, ChronoUnit.HOURS));
         assertNull(w.store.recs.get(id).escalatedAt);

@@ -218,6 +218,7 @@ public interface AllocationRepository extends JpaRepository<Allocation, Long> {
     @Query("SELECT COUNT(a) > 0 FROM Allocation a " +
            "WHERE a.employee.id = :employeeId " +
            "AND a.project.status = com.nforceone.sync.project.Project.Status.ACTIVE " +
+           "AND (a.project.endDate IS NULL OR a.project.endDate > :date) " +      // SYNC-924: an ended project is no allocation from its end date
            "AND a.effectiveFrom <= :date " +
            "AND (a.effectiveTo IS NULL OR a.effectiveTo >= :date)")
     boolean existsActiveProjectAllocationOn(@Param("employeeId") Long employeeId,

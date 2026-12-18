@@ -61,8 +61,10 @@ public class PocAutoClearer {
      * @return true if this call cleared the POC
      */
     public boolean onAllocationChanged(Long employeeId, Long projectId, PocChangeReason reason, AppUser actor) {
+        // SYNC-922: a closed project (Completed / Inactive) keeps its POC whatever happens to the allocation
         return clearWhile(projectId, employeeId,
-                () -> !validity.allocatedOn(projectId, employeeId, validity.today()), reason, actor);
+                () -> !validity.allocatedOn(projectId, employeeId, validity.today())
+                        && !projectRepository.findById(projectId).map(PocValidity::isClosed).orElse(false), reason, actor);
     }
 
     /**
@@ -78,7 +80,10 @@ public class PocAutoClearer {
         return cleared;
     }
 
-    /** The project was closed (COMPLETED or INACTIVE): its POC, if any, is cleared. */
+    /**
+     * The project was closed (COMPLETED or INACTIVE): its POC, if any, is cleared. NOT used by the project edit any more (SYNC-922: a closed
+     * project keeps its POC, who can still read the reports); kept for an explicit "close and clear" caller.
+     */
     public boolean onProjectClosed(Long projectId) {
         Long poc = currentPoc(projectId);
         if (poc == null) return false;

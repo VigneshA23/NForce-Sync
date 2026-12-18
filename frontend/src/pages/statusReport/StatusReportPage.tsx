@@ -19,7 +19,7 @@ import {
 } from '../../lib/uiStyles';
 import {
   COUNTER_COLOR, COUNTER_LABEL, COUNTER_ORDER, DAY_COLORS, DAY_LABEL, DAY_ORDER, STAGE_COLOR, STAGE_LABEL,
-  newReportPath, reportPath, stageOf,
+  newReportPath, noticeStyle, reportPath, stageOf,
 } from './statusReportUi';
 
 type TabKey = 'daily' | 'weekly';
@@ -49,7 +49,10 @@ export default function StatusReportPage() {
 
   if (board.isError && httpStatusOf(board.error) === 403) return <NotAuthorized />;
 
-  const only = board.data?.projects.length === 1 ? board.data.projects[0].projectId : undefined;
+  // SYNC-922: only an ACTIVE project can be filed for; the others (On Hold, Inactive, Completed) are view-only
+  const fileableProjects = board.data?.projects.filter(p => p.canFile) ?? [];
+  const viewOnlyNames = board.data?.projects.filter(p => !p.canFile).map(p => p.projectName) ?? [];
+  const only = fileableProjects.length === 1 ? fileableProjects[0].projectId : undefined;
 
   return (
     <div>
@@ -57,12 +60,17 @@ export default function StatusReportPage() {
         title="Status Report"
         subtitle="File and follow your project's status reports."
         icon={ClipboardList}
-        actions={tab === 'weekly' ? <NewWeeklyButton board={weeklyBoard.data} /> : board.data ? (
+        actions={tab === 'weekly' ? <NewWeeklyButton board={weeklyBoard.data} /> : board.data && fileableProjects.length > 0 ? (
           <Link to={newReportPath(only)} className="nf-btn nf-btn--primary" style={{ ...btnPrimary, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Plus size={14} aria-hidden="true" /> New daily report
           </Link>
         ) : undefined}
       />
+      {viewOnlyNames.length > 0 && (
+        <div role="note" style={{ ...noticeStyle('var(--info)'), marginTop: 14 }}>
+          {viewOnlyNames.join(', ')} {viewOnlyNames.length === 1 ? 'is' : 'are'} On Hold, Inactive or Completed, so {viewOnlyNames.length === 1 ? 'its' : 'their'} status reports can be viewed but no new report can be filed or submitted.
+        </div>
+      )}
       <div role="tablist" aria-label="Report type" style={{ ...tabBarStyle, marginTop: 18 }}>
         {TABS.map(t => (
           <button

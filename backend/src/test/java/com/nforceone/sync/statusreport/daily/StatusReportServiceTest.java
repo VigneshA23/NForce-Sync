@@ -662,12 +662,27 @@ class StatusReportServiceTest {
 
         w.review.sendBack(w.lead1.getEmail(), id, (long) w.store.recs.get(id).version, "Add the failed ids");
         w.published.clear();
+        w.store.touchContent(id);                                                  // SYNC-923: a rejected report must be edited before it is resubmitted
         w.service.submit(w.a.getEmail(), id);
 
         List<StatusReportNotice> again = w.published.stream().filter(StatusReportNotice.class::isInstance).map(StatusReportNotice.class::cast).toList();
         assertEquals(1, again.size());
         assertEquals(StatusReportNotice.Kind.SUBMITTED, again.get(0).kind());
         assertEquals(2, again.get(0).submission(), "the resubmission is version 2");
+    }
+
+    @Test
+    void aRejectedReportCannotBeResubmittedUnchangedButCanOnceItIsEdited_SYNC923() {
+        long id = filed(w.a, "2026-11-23");
+        w.review.sendBack(w.lead1.getEmail(), id, (long) w.store.recs.get(id).version, "Add the failed ids");
+
+        StatusReportRejection e = org.junit.jupiter.api.Assertions.assertThrows(StatusReportRejection.class, () -> w.service.submit(w.a.getEmail(), id));
+        assertEquals("UNCHANGED_SINCE_REJECTION", e.getCode());
+        assertEquals("SENT_BACK", w.store.recs.get(id).state, "still rejected: nothing was submitted");
+
+        w.store.touchContent(id);
+        w.service.submit(w.a.getEmail(), id);
+        assertEquals("SUBMITTED", w.store.recs.get(id).state);
     }
 
     private List<StatusReportNotice> notices() {
@@ -682,6 +697,7 @@ class StatusReportServiceTest {
         w.review.sendBack(w.pm1.getEmail(), id, (long) w.store.recs.get(id).version, "PM: add the failed ids");
         w.published.clear();
 
+        w.store.touchContent(id);                                                  // SYNC-923: a rejected report must be edited before it is resubmitted
         w.service.submit(w.a.getEmail(), id);                                      // the POC resubmits
 
         assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId, "the Team Lead is the approver again");
@@ -697,6 +713,7 @@ class StatusReportServiceTest {
         w.review.sendBack(w.lead1.getEmail(), id, (long) w.store.recs.get(id).version, "TL: add the failed ids");
         w.published.clear();
 
+        w.store.touchContent(id);                                                  // SYNC-923: a rejected report must be edited before it is resubmitted
         w.service.submit(w.a.getEmail(), id);
 
         assertEquals(w.lead1.getId(), w.store.recs.get(id).approverId);

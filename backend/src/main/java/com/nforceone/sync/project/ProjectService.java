@@ -36,6 +36,7 @@ public class ProjectService {
     private final PmScopeService pmScopeService;
     private final PocAutoClearer pocAutoClearer;
     private final ApplicationEventPublisher events;
+    private final ProjectRecordDates recordDates;     // null in a hand-built service: the end-date check is then skipped
 
     public ProjectService(ProjectRepository projectRepository,
                           AllocationRepository allocationRepository,
@@ -45,6 +46,20 @@ public class ProjectService {
                           PmScopeService pmScopeService,
                           PocAutoClearer pocAutoClearer,
                           ApplicationEventPublisher events) {
+        this(projectRepository, allocationRepository, appUserRepository, projectTypeRepository, pieceRepository, pmScopeService, pocAutoClearer, events, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ProjectService(ProjectRepository projectRepository,
+                          AllocationRepository allocationRepository,
+                          AppUserRepository appUserRepository,
+                          ProjectTypeRepository projectTypeRepository,
+                          EodProjectApprovalRepository pieceRepository,
+                          PmScopeService pmScopeService,
+                          PocAutoClearer pocAutoClearer,
+                          ApplicationEventPublisher events,
+                          ProjectRecordDates recordDates) {
+        this.recordDates = recordDates;
         this.projectRepository = projectRepository;
         this.allocationRepository = allocationRepository;
         this.appUserRepository = appUserRepository;
@@ -168,8 +183,7 @@ public class ProjectService {
      * sent a notification about it (null = unknown). This method records no audit row of its own, so it does not record who closed
      * a project either.
      *
-     * <p>Status Report POC (Story 3): closing the project (COMPLETED or INACTIVE) clears its POC in this same transaction, audited
-     * with the system as actor; changing the Project Manager leaves the POC alone and tells the new PM, after the commit.
+     * <p>Status Report POC (Story 3): closing the project (COMPLETED or INACTIVE) no longer clears its POC (SYNC-922); changing the Project Manager leaves the POC alone and tells the new PM, after the commit.
      */
     public ProjectFullDto update(Long id, UpdateProjectRequest req, String actingEmail) {
         Project project = projectRepository.findById(id)
@@ -195,6 +209,8 @@ public class ProjectService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "End Date is required when status is Completed");
         }
+
+        requireEndDateNotBeforeRecords(id, project.getEndDate(), req.endDate());
 
         // Block closing a project while any EOD pieces are still awaiting approval.
         if ((status == Project.Status.COMPLETED || status == Project.Status.INACTIVE)
@@ -230,22 +246,19 @@ public class ProjectService {
 
         // Status Report POC (Story 3). Everything is read from the entity FIRST: clearing a POC flushes and detaches what this
         // method loaded, so the clear is the last thing that happens.
-        boolean closing = status == Project.Status.COMPLETED || status == Project.Status.INACTIVE;
         boolean pmChanged = previousPm == null || !previousPm.getId().equals(saved.getPm().getId());
         if (previousLead == null || !previousLead.getId().equals(saved.getLead().getId())) {
             publishLeadAssigned(saved, previousLead, actingEmail);
         }
         if (pmChanged) {
             Long pocId = saved.getStatusReportPocId();
-            String pocName = closing || pocId == null ? null : appUserRepository.findById(pocId).map(AppUser::getFullName).orElse(null);
+            String pocName = pocId == null ? null : appUserRepository.findById(pocId).map(AppUser::getFullName).orElse(null);
             AppUser actor = actingEmail == null ? null : appUserRepository.findByEmailAndDeletedAtIsNull(actingEmail).orElse(null);
             events.publishEvent(new ProjectPmChanged(saved.getId(), saved.getCode(), saved.getName(),
                     saved.getPm().getId(), actor == null ? null : actor.getId(), pocName,
                     previousPm == null ? null : previousPm.getId()));
         }
-        if (closing) {
-            pocAutoClearer.onProjectClosed(id);
-        }
+        // SYNC-922: closing (or pausing) a project leaves its POC as it is; the POC can still read the reports, and only filing stops.
         return result;
     }
 
@@ -394,6 +407,23 @@ public class ProjectService {
                     "Client name is required for client projects");
         }
         return client.trim();
+    }
+
+    /**
+     * SYNC-925: a new or changed end date may not be earlier than a day the project already has a Daily status report or an EOD for.
+     * An end date that is unchanged is not re-checked, so an unrelated edit of an older project still saves.
+     */
+    private void requireEndDateNotBeforeRecords(Long projectId, LocalDate current, LocalDate proposed) {
+        if (recordDates == null || proposed == null || proposed.equals(current)) return;
+        LocalDate report = recordDates.latestStatusReportDate(projectId).filter(d -> d.isAfter(proposed)).orElse(null);
+        LocalDate eod = recordDates.latestEodDate(projectId).filter(d -> d.isAfter(proposed)).orElse(null);
+        if (report == null && eod == null) return;
+        java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy");
+        String what = (report != null ? "a Daily status report dated " + report.format(f) : "")
+                + (report != null && eod != null ? " and " : "")
+                + (eod != null ? "an EOD dated " + eod.format(f) : "");
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "End Date cannot be " + proposed.format(f) + ": this project already has " + what + ". Choose an end date on or after the latest record.");
     }
 
     private void requireDateOrder(LocalDate startDate, LocalDate endDate) {

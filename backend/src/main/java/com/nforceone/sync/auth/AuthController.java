@@ -288,7 +288,8 @@ public class AuthController {
         boolean approvalsPending = holdsPendingApprovals(user);
         return UserDto.from(user, led, managed, hasDirectReports, eodForm, benchMode,
                 poc.pocProjectIds(), poc.statusReportMenuVisible(), statusAppSettings.configured(),
-                reviewVisible(user, ledAll, managedAll) || approvalsPending, approvalsPending, holdsEodApprovals(user));
+                reviewVisible(user, ledAll, managedAll) || approvalsPending, approvalsPending, holdsEodApprovals(user))
+                .withPocViewProjectIds(poc.pocViewProjectIds());
     }
 
     /** Optional on purpose (a field, not a constructor argument): a deployment without the Status Report store simply has nothing pending. */
