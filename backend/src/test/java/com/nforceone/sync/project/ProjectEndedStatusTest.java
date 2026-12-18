@@ -40,6 +40,24 @@ class ProjectEndedStatusTest {
     }
 
     @Test
+    void aCompletedProjectWhoseEndDateMovesToTheFutureIsActiveAgain() {
+        assertEquals(Project.Status.ACTIVE, service.reopenedStatus(Project.Status.COMPLETED, Project.Status.COMPLETED, TODAY.minusDays(2), TODAY.plusDays(30)));
+        assertEquals(Project.Status.ACTIVE, service.reopenedStatus(Project.Status.COMPLETED, Project.Status.COMPLETED, TODAY, TODAY.plusDays(1)));
+    }
+
+    @Test
+    void reopeningNeedsAChangedFutureEndDateAndAnUntouchedStatus() {
+        // end date still in the past, or unchanged: stays Completed
+        assertEquals(Project.Status.COMPLETED, service.reopenedStatus(Project.Status.COMPLETED, Project.Status.COMPLETED, TODAY.minusDays(2), TODAY.minusDays(1)));
+        assertEquals(Project.Status.COMPLETED, service.reopenedStatus(Project.Status.COMPLETED, Project.Status.COMPLETED, TODAY.plusDays(9), TODAY.plusDays(9)));
+        // completed early with a future end date: moving it does not reopen
+        assertEquals(Project.Status.COMPLETED, service.reopenedStatus(Project.Status.COMPLETED, Project.Status.COMPLETED, TODAY.plusDays(9), TODAY.plusDays(20)));
+        // the Admin picked a status in the same save: kept
+        assertEquals(Project.Status.INACTIVE, service.reopenedStatus(Project.Status.COMPLETED, Project.Status.INACTIVE, TODAY.minusDays(2), TODAY.plusDays(30)));
+        assertEquals(Project.Status.ACTIVE, service.reopenedStatus(Project.Status.ACTIVE, Project.Status.ACTIVE, TODAY.minusDays(2), TODAY.plusDays(30)));
+    }
+
+    @Test
     void withoutAClockNothingChanges() {
         ProjectService bare = new ProjectService(null, null, null, null, null, null, null, null);
         assertEquals(Project.Status.ACTIVE, bare.endedStatus(Project.Status.ACTIVE, TODAY));
