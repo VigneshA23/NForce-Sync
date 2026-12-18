@@ -122,8 +122,8 @@ export function benchHoursMessage(lines: { hours: number }[], targetHours: numbe
   if (q === quarters(targetHours)) return null;
   const current = (q * QUARTER).toFixed(2);
   return adjustmentMinutes > 0
-    ? `Bench Daily Log must total exactly ${targetHours.toFixed(1)} hrs with your time adjustment of ${adjustmentMinutes} minutes (currently ${current} hrs).`
-    : `Bench Daily Log must total exactly ${targetHours.toFixed(1)} hrs (currently ${current} hrs).`;
+    ? `Bench Daily Log must total exactly ${targetHours.toFixed(2)} hrs with your time adjustment of ${adjustmentMinutes} minutes (currently ${current} hrs).`
+    : `Bench Daily Log must total exactly ${targetHours.toFixed(2)} hrs (currently ${current} hrs).`;
 }
 
 /** Highest value this line may take so the total cannot pass the target: target minus the other lines, never below one step. */

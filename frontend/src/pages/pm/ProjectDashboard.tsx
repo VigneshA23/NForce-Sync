@@ -136,7 +136,7 @@ function SortableTh({ label, active, dir, onToggle }: {
 }
 
 function fmtHours(n: number): string {
-  return `${n.toFixed(1)}h`;
+  return `${n.toFixed(2)}h`;
 }
 
 function fmtPct(n: number): string {
@@ -363,7 +363,7 @@ function ProjectUtilizationTable({ rows, canManagePoc }: { rows: ProjectUtilizat
                   <td style={tdStyle}>{fmtHours(r.plannedHours)}</td>
                   <td style={tdStyle}>{fmtHours(r.actualHours)}</td>
                   <td style={{ ...tdStyle, color: r.variance < 0 ? 'var(--risk)' : 'var(--ok)' }}>
-                    {r.variance >= 0 ? '+' : ''}{r.variance.toFixed(1)}h
+                    {r.variance >= 0 ? '+' : ''}{r.variance.toFixed(2)}h
                   </td>
                   <td style={{ ...tdStyle, color: utilColor(r.utilizationPct), fontWeight: 600 }}>{fmtPct(r.utilizationPct)}</td>
                   {canManagePoc && (

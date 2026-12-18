@@ -36,8 +36,8 @@ export function LegacyLogNotice({ entry, isEditable, dailyCap }: {
             <div style={{ height:'100%', borderRadius:3, width:`${Math.min(100, (legacy.hours / Math.max(0.01, dailyCap)) * 100)}%`, background: over ? 'var(--warn)' : 'var(--ok)' }} />
           </div>
           <div style={{ fontSize:13, color:'var(--txt-mut)', fontVariantNumeric:'tabular-nums' }}>
-            <span style={{ color:'var(--txt)', fontWeight:600 }}>{legacy.hours.toFixed(1)}</span>
-            {' '}/ {dailyCap.toFixed(1)} hrs
+            <span style={{ color:'var(--txt)', fontWeight:600 }}>{legacy.hours.toFixed(2)}</span>
+            {' '}/ {dailyCap.toFixed(2)} hrs
           </div>
         </div>
       </div>

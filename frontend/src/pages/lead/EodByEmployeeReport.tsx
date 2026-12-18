@@ -51,7 +51,7 @@ function initials(name: string): string {
 }
 
 function hrs(v: number): string {
-  return Number.isInteger(v) ? String(v) : v.toFixed(1);
+  return Number.isInteger(v) ? String(v) : v.toFixed(2);
 }
 
 const STATUS_CFG: Record<string, { label: string; color: string }> = {
