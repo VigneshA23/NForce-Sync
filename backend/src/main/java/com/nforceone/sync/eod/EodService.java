@@ -551,6 +551,7 @@ public class EodService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Entry in status " + entry.getStatus() + " cannot be submitted");
         }
+        requireChangedSinceRejection(entry);
         if (entry.getEntryForm() == EodEntry.EntryForm.PLAIN_LOG) {
             // Type, duration, shift length and the shared monthly pool — the same check the task form runs, and
             // first, so the bench target below is computed from an adjustment already known to be sane. The
@@ -1617,6 +1618,25 @@ public class EodService {
                         attachments.byTaskId(),
                         logLinesByEntryId.getOrDefault(e.getId(), List.of())))
                 .toList();
+    }
+
+    /**
+     * SYNC-923: an entry a manager rejected must be edited before it is submitted again. Judged only while a rejected approval piece of
+     * the current cycle exists (a resubmit supersedes them), against the fingerprint stored when it was rejected; an entry rejected before
+     * the fingerprint existed has none and is let through.
+     */
+    private void requireChangedSinceRejection(EodEntry entry) {
+        if (projectApprovalRepository == null || auditLogRepository == null) return;      // hand-built services in unit tests
+        boolean rejected = projectApprovalRepository.findByEodEntryId(entry.getId()).stream()
+                .anyMatch(p -> p.getStatus() == com.nforceone.sync.approval2.EodProjectApproval.Status.REJECTED);
+        if (!rejected) return;
+        String before = auditLogRepository.findTopByEntityTypeAndEntityIdAndActionOrderByOccurredAtDescIdDesc(
+                EodContent.AUDIT_ENTITY, entry.getId(), EodContent.AUDIT_ACTION).map(AuditLog::getAfterValue).orElse(null);
+        if (before == null) return;
+        String now = EodContent.fingerprint(entry, logLineRepository.findByEntryIdOrderBySortOrderAscIdAsc(entry.getId()));
+        if (before.equals(now)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, EodContent.MESSAGE);
+        }
     }
 
     private void writeAuditLog(String entityType, Long entityId, String action,

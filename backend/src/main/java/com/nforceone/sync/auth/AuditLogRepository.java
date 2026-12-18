@@ -24,6 +24,8 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long>, JpaSp
 
     long countByOccurredAtAfter(OffsetDateTime since);
 
+    Optional<AuditLog> findTopByEntityTypeAndEntityIdAndActionOrderByOccurredAtDescIdDesc(String entityType, Long entityId, String action);
+
     boolean existsByEntityTypeAndEntityIdAndAction(String entityType, Long entityId, String action);
 
     // Dashboard "Recent Activity" / "Audit Events (24h)" — admin/config-level events only.
