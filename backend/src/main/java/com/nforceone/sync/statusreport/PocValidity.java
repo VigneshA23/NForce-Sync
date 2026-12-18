@@ -13,10 +13,12 @@ import java.util.Optional;
  * <ol>
  *   <li>they are not soft-deleted,</li>
  *   <li>they are ACTIVE,</li>
- *   <li>the project is ACTIVE or ON_HOLD (COMPLETED and INACTIVE are closed), and</li>
  *   <li>they are allocated to THAT project today, through ANY of their allocation rows
- *       ({@link AllocationRepository#ALLOCATED_ON}: the window has started and not ended, both ends inclusive).</li>
+ *       ({@link AllocationRepository#ALLOCATED_ON}: the window has started and not ended, both ends inclusive) - except on a CLOSED
+ *       project (COMPLETED or INACTIVE): SYNC-922, the POC stays as it was, so the allocation is not asked for any more.</li>
  * </ol>
+ * The project's status is NOT part of keeping the POC (SYNC-922): an On Hold, Inactive or Completed project keeps its POC, who can still
+ * read the reports; only FILING needs the project to be ACTIVE ({@link #isFilingValid}).
  * The failures are reported in exactly that order. Everything that asks the question goes through here, so they cannot
  * disagree: choosing a POC (StatusReportPocPolicy), the Story 3 hooks that clear a POC when its holder stops qualifying, the
  * daily re-check, and — Story 4 — any read that must not trust a stored POC that has not been cleared yet (there is a window
@@ -59,11 +61,11 @@ public class PocValidity {
         return Optional.empty();
     }
 
-    /** The whole rule: the first thing, in the documented order, that stops this person being this project's POC. */
+    /** The whole rule: the first thing, in the documented order, that stops this person being this project's POC. A closed project never does (SYNC-922). */
     public Optional<Failure> failure(Project project, AppUser user, LocalDate day) {
         if (user.getDeletedAt() != null) return Optional.of(Failure.USER_DELETED);
         if (user.getStatus() != AppUser.Status.ACTIVE) return Optional.of(Failure.USER_INACTIVE);
-        if (isClosed(project)) return Optional.of(Failure.PROJECT_CLOSED);
+        if (isClosed(project)) return Optional.empty();       // history stays with the POC: no allocation needed, nothing is cleared
         if (!allocatedOn(project.getId(), user.getId(), day)) return Optional.of(Failure.NOT_ALLOCATED);
         return Optional.empty();
     }
@@ -75,11 +77,16 @@ public class PocValidity {
 
     /**
      * FILING validity: may this person file status reports for this project today? The retention rule above PLUS the project
-     * must be ACTIVE — an ON_HOLD project keeps its POC but nobody files for it. Used by pocProjectIds, the menu flag and the
+     * must be ACTIVE and not past its end date (SYNC-924) — an ON_HOLD project keeps its POC but nobody files for it. Used by pocProjectIds, the menu flag and the
      * status-app endpoint; the sweep and the hooks keep using {@link #failure}.
      */
     public boolean isFilingValid(Project project, AppUser user, LocalDate day) {
-        return project.getStatus() == Project.Status.ACTIVE && failure(project, user, day).isEmpty();
+        return project.getStatus() == Project.Status.ACTIVE && !hasEnded(project, day) && failure(project, user, day).isEmpty();
+    }
+
+    /** SYNC-924: the project's end date has come (the end date itself counts), so nothing more can be filed even if its status has not been switched yet. */
+    public static boolean hasEnded(Project project, LocalDate day) {
+        return project.getEndDate() != null && !day.isBefore(project.getEndDate());
     }
 
     public static boolean isClosed(Project project) {

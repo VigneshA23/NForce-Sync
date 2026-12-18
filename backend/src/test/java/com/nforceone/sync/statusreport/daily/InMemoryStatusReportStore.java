@@ -69,6 +69,15 @@ final class InMemoryStatusReportStore implements StatusReportStore {
                 r.decidedBy == null ? null : userNames.get(r.decidedBy), r.reviewComment == null ? "" : r.reviewComment));
     }
 
+    /** SYNC-923 tests: edits the report's content the way a POC fixing a rejected report would. */
+    void touchContent(long id) {
+        Rec r = recs.get(id);
+        DailyReportBody b = r.body;
+        r.body = new DailyReportBody(b.projectId(), b.sprint(), b.sprintStart(), b.sprintEnd(), b.date(), b.preparedBy(), b.reviewedBy(), b.status(),
+                (b.summary() == null ? "" : b.summary()) + " (fixed after the rejection)", b.scope(), b.devSummary(), b.qaSummary(), b.tests(), b.defects(),
+                b.blockers(), b.plan(), null);
+    }
+
     @Override public List<VersionRecord> versions(long reportId) { return versionTable ? versionRows.getOrDefault(reportId, List.of()) : List.of(); }
 
     @Override

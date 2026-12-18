@@ -118,7 +118,8 @@ export function projectStatusSection(role: Role, capabilities: ServerUserCapabil
   const items: NavItem[] = [];
   // The native Status Report: a pure POC rule (the server's pocProjectIds), independent of the connection to the legacy app,
   // of enforcement, of STATUS_APP_URL and of the role. The server stays the authority on every call the page makes.
-  if ((capabilities.pocProjectIds?.length ?? 0) > 0) items.push(STATUS_REPORT_ITEM);
+  // SYNC-922: a POC of an On Hold, Inactive or Completed project keeps the page (view-only): pocViewProjectIds lists every project they keep.
+  if (((capabilities.pocViewProjectIds ?? capabilities.pocProjectIds)?.length ?? 0) > 0) items.push(STATUS_REPORT_ITEM);
   // The native Report Review: the server's own answer (statusReviewVisible), computed with the review queue's scope; not the role alone.
   // A Team Lead who manages no project and is not an Admin / Super Admin has their own page (Team Lead > Status Report Approvals),
   // so the same reports are not offered twice. A PM, an Admin or a Super Admin keeps this one.
@@ -490,7 +491,7 @@ export function getNavSections(role: Role, capabilities: ServerUserCapabilities)
 
   // "Daily Project Status History": only while the person is POC of at least one project (the server's pocProjectIds, never the role).
   // It goes right after "My EOD History" (My Work, or the employee's main group); a POC without one (a PM, an Admin) finds it in Project Status.
-  const isPoc = (capabilities.pocProjectIds?.length ?? 0) > 0;
+  const isPoc = ((capabilities.pocViewProjectIds ?? capabilities.pocProjectIds)?.length ?? 0) > 0;
   let historyPlaced = false;
   if (isPoc) {
     sections = sections.map(sec => {

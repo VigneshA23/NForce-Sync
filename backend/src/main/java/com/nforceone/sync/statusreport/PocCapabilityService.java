@@ -32,9 +32,13 @@ import java.util.List;
 public class PocCapabilityService {
 
     /** The projects this user may file status reports for, and whether the Status Report menu is shown to them. */
-    public record PocCapability(List<Long> pocProjectIds, boolean statusReportMenuVisible) {
+    public record PocCapability(List<Long> pocProjectIds, boolean statusReportMenuVisible, List<Long> pocViewProjectIds) {
+        public PocCapability(List<Long> pocProjectIds, boolean statusReportMenuVisible) {
+            this(pocProjectIds, statusReportMenuVisible, pocProjectIds);
+        }
+
         public static PocCapability none() {
-            return new PocCapability(List.of(), false);
+            return new PocCapability(List.of(), false, List.of());
         }
     }
 
@@ -49,8 +53,29 @@ public class PocCapabilityService {
     }
 
     public PocCapability forUser(AppUser user) {
-        List<Long> ids = pocProjectIds(user, validity.today());
-        return new PocCapability(ids, menuVisible(user, ids));
+        List<Project> kept = keptProjects(user, validity.today());                 // one lookup serves both lists
+        List<Long> view = kept.stream().map(Project::getId).sorted(Comparator.naturalOrder()).toList();
+        List<Long> ids = kept.stream().filter(p -> p.getStatus() == Project.Status.ACTIVE).map(Project::getId).sorted(Comparator.naturalOrder()).toList();
+        return new PocCapability(ids, menuVisible(user, ids), view);      // the menu flag stays a FILING rule (the legacy status-app launch reads it); view-only access is pocViewProjectIds
+    }
+
+    /**
+     * SYNC-922: ascending ids of the projects this user is the stored POC of and still keeps (retention rule), in ANY status. A superset of
+     * {@link #pocProjectIds}: an On Hold, Inactive or Completed project is here, so its POC keeps the Status Reports page in view-only mode.
+     */
+    public List<Long> pocViewProjectIds(AppUser user, LocalDate today) {
+        return keptProjects(user, today).stream().map(Project::getId).sorted(Comparator.naturalOrder()).toList();
+    }
+
+    /** The projects this user is the stored POC of and keeps under the retention rule, whatever their status. */
+    private List<Project> keptProjects(AppUser user, LocalDate today) {
+        List<Long> stored = projectRepository.findProjectIdsWherePocIs(user.getId());   // one cheap query; empty for most users
+        if (stored.isEmpty()) {
+            return List.of();
+        }
+        return projectRepository.findAllById(stored).stream()
+                .filter(project -> validity.failure(project, user, today).isEmpty())
+                .toList();
     }
 
     /** Ascending ids of the projects where this user is POC AND may file today (filing validity). Empty for a non-POC. */

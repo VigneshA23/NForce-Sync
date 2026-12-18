@@ -89,7 +89,8 @@ public class StatusReportService {
         store.requireSchema();
         AppUser user = actor(email);
         LocalDate today = clock.today();
-        List<Long> pocIds = capability.pocProjectIds(user, today);
+        List<Long> pocIds = capability.pocViewProjectIds(user, today);          // SYNC-922: a project kept in any status is shown; only an ACTIVE one can be filed
+        Set<Long> filing = new HashSet<>(capability.pocProjectIds(user, today));
         if (pocIds.isEmpty() || (projectId != null && !pocIds.contains(projectId))) {
             throw forbidden(StatusReportPolicy.NOT_POC);
         }
@@ -106,7 +107,7 @@ public class StatusReportService {
             // show as a plain day. Every Sync holiday of the months the calendar can show goes along so the page can colour them all.
             LocalDate calendarFrom = (from.isAfter(today) ? today : from).withDayOfMonth(1);   // the calendar's Previous walks back to this month
             List<LocalDate> calendarHolidays = holidayDates(calendarFrom, today.withDayOfMonth(today.lengthOfMonth())).stream().sorted().toList();
-            strips.add(new ProjectStrip(pid, project.getName(), true, from, strip.days(), strip.missing(), strip.nextRequired(), calendarHolidays));
+            strips.add(new ProjectStrip(pid, project.getName(), filing.contains(pid), from, strip.days(), strip.missing(), strip.nextRequired(), calendarHolidays));
         }
         boolean workingDay = DailyReportCalendar.isWorkingDay(today, holidayDates(today, today));
         return new Board(today, workingDay, strips, store.counts(user.getId(), projectId));
@@ -117,13 +118,13 @@ public class StatusReportService {
         store.requireSchema();
         AppUser user = actor(email);
         LocalDate today = clock.today();
-        List<Long> pocIds = capability.pocProjectIds(user, today);
+        List<Long> pocIds = capability.pocViewProjectIds(user, today);
         if (projectId != null) {
             Project project = projects.findById(projectId).orElse(null);
             // a project the caller has no standing on: refused, and the answer is the same whether or not it exists
             if (project == null || !policy.canRead(user, project, -1L)) throw forbidden(StatusReportPolicy.CANNOT_SEE);
         }
-        Set<Long> pocSet = new HashSet<>(pocIds);
+        Set<Long> pocSet = new HashSet<>(capability.pocProjectIds(user, today));   // editing needs filing validity
         Map<Long, Project> projectCache = new java.util.HashMap<>();
         Map<Long, String> names = new java.util.HashMap<>();
         return store.list(user.getId(), pocIds, projectId, query).stream().map(r -> {
@@ -273,6 +274,10 @@ public class StatusReportService {
         Project project = ownFilingProject(user, r);
         requireEditable(r);
         r = takeOver(user, project, r);
+        // SYNC-923: a rejected report must be changed before it goes back for approval
+        if ("SENT_BACK".equals(r.state()) && RejectedContent.unchangedSinceRejection(store, id, r.body())) {
+            throw StatusReportRejection.conflict(RejectedContent.CODE, RejectedContent.MESSAGE);
+        }
 
         // The sprint comes first: with no plan (or an unplanned number) the sprint dates cannot be valid, so say that rather than "dates required".
         List<RuleIssue> sprintRules = sprintIssues(project, r.body().sprint());

@@ -56,6 +56,9 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     /** Uniqueness check for an edit — excludes the project being edited from the clash test. */
     boolean existsByCodeAndIdNot(String code, Long id);
 
+    /** SYNC-924: the projects (in these statuses) whose end date is {@code date} or earlier. */
+    List<Project> findByStatusInAndEndDateLessThanEqual(java.util.Collection<Project.Status> statuses, LocalDate date);
+
     // Projects the employee may log EOD time against on a given date: an allocation whose
     // effective window covers that date, on a project with the given status (callers pass ACTIVE).
     // DISTINCT because an employee may hold several NON-overlapping rows for the same project (leaving and
@@ -63,6 +66,7 @@ public interface ProjectRepository extends JpaRepository<Project, Long> {
     @Query("SELECT DISTINCT a.project FROM Allocation a " +
            "WHERE a.employee.id = :employeeId " +
            "AND a.project.status = :status " +
+           "AND (a.project.endDate IS NULL OR a.project.endDate > :onDate) " +      // SYNC-924: nothing is booked on or after the project's end date
            "AND a.effectiveFrom <= :onDate " +
            "AND (a.effectiveTo IS NULL OR a.effectiveTo >= :onDate) " +
            "ORDER BY a.project.name ASC")

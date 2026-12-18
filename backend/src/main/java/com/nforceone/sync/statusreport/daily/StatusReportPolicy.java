@@ -61,8 +61,30 @@ public class StatusReportPolicy {
                 && validity.isFilingValid(project, user, validity.today());
     }
 
+    /** SYNC-922: the stored POC, who keeps the project in any status (an On Hold, Inactive or Completed project too) and so can still READ its reports. */
+    public boolean isRetainedPoc(AppUser user, Project project) {
+        return isActive(user)
+                && project.getStatusReportPocId() != null
+                && project.getStatusReportPocId().equals(user.getId())
+                && validity.failure(project, user, validity.today()).isEmpty();
+    }
+
     public void requireFilingPoc(AppUser user, Project project) {
-        if (!isFilingPoc(user, project)) throw new ResponseStatusException(HttpStatus.FORBIDDEN, NOT_POC);
+        if (isFilingPoc(user, project)) return;
+        if (isRetainedPoc(user, project) && project.getStatus() != Project.Status.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This project is " + statusWord(project.getStatus())
+                    + ", so its status reports can only be viewed: no new report can be filed or submitted.");
+        }
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, NOT_POC);
+    }
+
+    private static String statusWord(Project.Status status) {
+        return switch (status) {
+            case ON_HOLD -> "On Hold";
+            case INACTIVE -> "Inactive";
+            case COMPLETED -> "Completed";
+            default -> "not active";
+        };
     }
 
     /** This user is the project's PM ({@code project.pm_id}), any system role: the PM is a per-project role, not the PM system role. */
@@ -77,7 +99,7 @@ public class StatusReportPolicy {
     public boolean canRead(AppUser actor, Project project, long ownerId) {
         if (!isActive(actor)) return false;
         return actor.getId().equals(ownerId)
-                || isFilingPoc(actor, project)
+                || isRetainedPoc(actor, project)
                 || isProjectPm(actor, project)
                 || isAdminGroup(actor)
                 || leads.leadsThisProject(actor.getId(), project.getId());

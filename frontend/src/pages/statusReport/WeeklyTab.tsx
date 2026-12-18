@@ -49,7 +49,9 @@ export function WeeklyTab() {
 /** The header button of the page: starts a weekly report for the only project, or lets the form pick. */
 export function NewWeeklyButton({ board }: { board: WeeklyBoardDto | undefined }) {
   if (!board) return null;
-  const only = board.projects.length === 1 ? board.projects[0].projectId : undefined;
+  const fileable = board.projects.filter(p => p.canFile);        // SYNC-922: an On Hold, Inactive or Completed project is view-only
+  if (fileable.length === 0) return null;
+  const only = fileable.length === 1 ? fileable[0].projectId : undefined;
   return (
     <Link to={newWeeklyReportPath(only)} className="nf-btn nf-btn--primary" style={{ ...btnPrimary, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
       <Plus size={14} aria-hidden="true" /> New weekly report
