@@ -323,7 +323,7 @@ public class ApprovalPieceService {
         // SYNC-923: remember what was rejected, so the entry cannot be submitted again unchanged.
         EodEntry entry = piece.getEodEntry();
         writeAuditLog(EodContent.AUDIT_ENTITY, entry.getId(), EodContent.AUDIT_ACTION, actor,
-                EodContent.fingerprint(entry, logLineRepository.findByEntryIdOrderBySortOrderAscIdAsc(entry.getId())));
+                EodContent.toAudit(EodContent.fingerprint(entry, logLineRepository.findByEntryIdOrderBySortOrderAscIdAsc(entry.getId()))));
 
         // Notify the submitter that their piece was rejected.
         String dateLabel = NotificationDates.format(entry.getEntryDate());
