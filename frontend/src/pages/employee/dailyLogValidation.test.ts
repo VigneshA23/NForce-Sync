@@ -124,12 +124,12 @@ describe('bench Working day — lines + time adjustment = the bench day', () => 
     expect(benchHoursMessage(ls(3.5, 2.5), 6, 120)).toBeNull();
   });
   it('under and over the target give the message, and say why when an adjustment moved it', () => {
-    expect(benchHoursMessage(ls(7.75), 8)).toBe('Bench Daily Log must total exactly 8.0 hrs (currently 7.75 hrs).');
-    expect(benchHoursMessage(ls(8, 0.25), 8)).toContain('exactly 8.0 hrs');
+    expect(benchHoursMessage(ls(7.75), 8)).toBe('Bench Daily Log must total exactly 8.00 hrs (currently 7.75 hrs).');
+    expect(benchHoursMessage(ls(8, 0.25), 8)).toContain('exactly 8.00 hrs');
     expect(benchHoursMessage([], 8)).toContain('currently 0.00 hrs');
     // 8.0 is the right answer with no adjustment but one hour too many with a 60-minute one.
     expect(benchHoursMessage(ls(8), 7, 60))
-      .toBe('Bench Daily Log must total exactly 7.0 hrs with your time adjustment of 60 minutes (currently 8.00 hrs).');
+      .toBe('Bench Daily Log must total exactly 7.00 hrs with your time adjustment of 60 minutes (currently 8.00 hrs).');
   });
   it('a line is capped at the target minus the other lines, never below one step', () => {
     expect(maxBenchLineHours(ls(2, 3), 1, 8)).toBe(5);

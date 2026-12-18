@@ -102,12 +102,12 @@ export function CategoryDonut({ productiveHours, benchHours, size = 100 }: Categ
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span><span style={{ color: 'var(--ok)' }}>●</span>{' '}
             <span style={{ fontSize: 10, color: 'var(--txt-mut)' }}>
-              Productive {productiveHours.toFixed(1)}h ({total > 0 ? Math.round(productiveHours / total * 100) : 0}%)
+              Productive {productiveHours.toFixed(2)}h ({total > 0 ? Math.round(productiveHours / total * 100) : 0}%)
             </span>
           </span>
           <span><span style={{ color: 'var(--txt-dim)' }}>●</span>{' '}
             <span style={{ fontSize: 10, color: 'var(--txt-mut)' }}>
-              Bench {benchHours.toFixed(1)}h ({total > 0 ? Math.round(benchHours / total * 100) : 0}%)
+              Bench {benchHours.toFixed(2)}h ({total > 0 ? Math.round(benchHours / total * 100) : 0}%)
             </span>
           </span>
         </div>

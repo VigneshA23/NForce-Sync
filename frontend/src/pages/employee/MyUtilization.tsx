@@ -302,13 +302,13 @@ function HistoryTable({ rows }: { rows: HistoryDay[] }) {
               fontSize: 11, textAlign: 'right', color: 'var(--txt-dim)',
               fontVariantNumeric: 'tabular-nums',
             }}>
-              {row.availableHours.toFixed(1)}h
+              {row.availableHours.toFixed(2)}h
             </span>
             <span style={{
               fontSize: 11, textAlign: 'right', color,
               fontVariantNumeric: 'tabular-nums',
             }}>
-              {row.approvedHours.toFixed(1)}h
+              {row.approvedHours.toFixed(2)}h
             </span>
             <UtilBar pct={row.utilizationPct ?? null} />
           </div>
@@ -372,8 +372,8 @@ function CurrentPeriodCard({
         rowGap: 14, columnGap: 12, fontSize: 11, color: 'var(--txt-mut)',
       }}>
         {[
-          { label: 'Approved hours', value: `${totalApproved.toFixed(1)}h` },
-          { label: 'Available hours', value: `${totalAvailable.toFixed(1)}h` },
+          { label: 'Approved hours', value: `${totalApproved.toFixed(2)}h` },
+          { label: 'Available hours', value: `${totalAvailable.toFixed(2)}h` },
           { label: 'Working days',   value: `${workingDays}d` },
           { label: 'Logged days',    value: `${approvedDays}d` },
         ].map(({ label, value }) => (
@@ -493,14 +493,14 @@ export default function MyUtilization() {
         <KpiTile
           icon={<CheckCircle2 size={16} />}
           label="Productive hours"
-          value={`${categoryBreakdown.productiveHours.toFixed(1)}h`}
+          value={`${categoryBreakdown.productiveHours.toFixed(2)}h`}
           sub={catPct(categoryBreakdown.productiveHours)}
           accent="var(--ok)"
         />
         <KpiTile
           icon={<Activity size={16} />}
           label="Bench hours"
-          value={`${categoryBreakdown.benchHours.toFixed(1)}h`}
+          value={`${categoryBreakdown.benchHours.toFixed(2)}h`}
           sub={catPct(categoryBreakdown.benchHours)}
           accent="var(--txt-dim)"
         />
