@@ -747,15 +747,15 @@ export default function EodHistory() {
                 {(() => {
                   const logged = totalHours(entry);
                   const required = requiredHoursForDay(entry.dayType, workingHoursPerDay);
-                  if (required <= 0) return `${logged.toFixed(1)}h`;
+                  if (required <= 0) return `${logged.toFixed(2)}h`;
                   const short = logged < required - 0.001;
                   const halfLeaveLabel = entry.dayType ? HALF_LEAVE_LABELS[entry.dayType] : undefined;
                   return (
                     <span
-                      title={halfLeaveLabel ? `${halfLeaveLabel} — required ${required.toFixed(1)}h` : undefined}
+                      title={halfLeaveLabel ? `${halfLeaveLabel} — required ${required.toFixed(2)}h` : undefined}
                       style={short ? { color: 'var(--warn)', fontWeight: 600 } : undefined}
                     >
-                      {logged.toFixed(1)} / {required.toFixed(1)}h
+                      {logged.toFixed(2)} / {required.toFixed(2)}h
                     </span>
                   );
                 })()}

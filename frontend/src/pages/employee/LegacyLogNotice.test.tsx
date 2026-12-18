@@ -17,7 +17,7 @@ describe('LegacyLogNotice: locked (Pending / Approved)', () => {
       expect(out).toContain('Prepared the weekly report');
       expect(out).toContain('Reviewed PRs');
       expect(out).toContain('8.0');
-      expect(out).toContain('/ 8.0 hrs');
+      expect(out).toContain('/ 8.00 hrs');
       expect(out).not.toContain('Legacy entry format');
       expect(out).toContain('legacy-log-readonly');
     });
@@ -36,7 +36,7 @@ describe('LegacyLogNotice: locked (Pending / Approved)', () => {
 
   it('shows the hours against the form\'s daily cap, not a hard-coded 8', () => {
     expect(html({ isEditable: false, dailyCap: 9, entry: { ...legacy, logTotalHours: 7.5 } })).toContain('7.5');
-    expect(html({ isEditable: false, dailyCap: 9 })).toContain('/ 9.0 hrs');
+    expect(html({ isEditable: false, dailyCap: 9 })).toContain('/ 9.00 hrs');
   });
 });
 

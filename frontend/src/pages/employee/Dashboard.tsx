@@ -746,11 +746,11 @@ function UtilPeriodCard({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11 }}>
           <div>
             <span style={{ color: 'var(--txt-dim)' }}>Approved </span>
-            <span style={{ color: 'var(--txt)', fontWeight: 600 }}>{approvedHours.toFixed(1)}h</span>
+            <span style={{ color: 'var(--txt)', fontWeight: 600 }}>{approvedHours.toFixed(2)}h</span>
           </div>
           <div>
             <span style={{ color: 'var(--txt-dim)' }}>Available </span>
-            <span style={{ color: 'var(--txt)', fontWeight: 600 }}>{availableHours.toFixed(1)}h</span>
+            <span style={{ color: 'var(--txt)', fontWeight: 600 }}>{availableHours.toFixed(2)}h</span>
           </div>
         </div>
       </div>
@@ -921,7 +921,7 @@ function RecentEntryRow({ entry, weekday, dateStr, utilAccent, accent }: {
         fontSize: 13, fontWeight: 600, color: 'var(--txt)',
         fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap',
       }}>
-        {entry.totalHours.toFixed(1)}h
+        {entry.totalHours.toFixed(2)}h
       </span>
     </div>
   );
@@ -1178,7 +1178,7 @@ export default function Dashboard() {
           <KpiCard
             icon={<Clock size={18} />}
             label="This week approved"
-            value={`${quickStats.weekApprovedHours.toFixed(1)}h`}
+            value={`${quickStats.weekApprovedHours.toFixed(2)}h`}
             accent="var(--info)"
             style={{ height: '100%' }}
           />
