@@ -227,7 +227,7 @@ public class ProjectService {
         project.setName(req.name());
         project.setClient(client);
         project.setProjectType(projectType);
-        project.setStatus(endedStatus(status, req.endDate()));
+        project.setStatus(endedStatus(reopenedStatus(project.getStatus(), status, project.getEndDate(), req.endDate()), req.endDate()));
         AppUser previousLead = project.getLead();
         AppUser previousPm = project.getPm();
         project.setLead(resolveLead(req.leadId(), previousLead));
@@ -437,6 +437,19 @@ public class ProjectService {
      * SYNC-924: an Active or On Hold project whose end date is today or already past is saved as Completed straight away, not left for
      * the scheduler. (A project built without a clock, as in hand-made unit tests, is left as it is.)
      */
+    /**
+     * SYNC-924: a Completed project whose end date had passed and is now moved to a LATER date is Active again — the Edit form still
+     * carries the old Completed, which would otherwise be saved straight back. Only when the end date actually changed to a future date
+     * and the status was not changed in the same save (an Admin who picks a status deliberately keeps it).
+     */
+    Project.Status reopenedStatus(Project.Status current, Project.Status requested, LocalDate oldEnd, LocalDate newEnd) {
+        if (clock == null || current != Project.Status.COMPLETED || requested != Project.Status.COMPLETED) return requested;
+        LocalDate today = clock.today();
+        boolean hadEnded = oldEnd != null && !oldEnd.isAfter(today);
+        boolean movedToFuture = newEnd != null && newEnd.isAfter(today) && !newEnd.equals(oldEnd);
+        return hadEnded && movedToFuture ? Project.Status.ACTIVE : requested;
+    }
+
     Project.Status endedStatus(Project.Status status, LocalDate endDate) {
         if (clock == null || endDate == null) return status;
         boolean open = status == Project.Status.ACTIVE || status == Project.Status.ON_HOLD;
