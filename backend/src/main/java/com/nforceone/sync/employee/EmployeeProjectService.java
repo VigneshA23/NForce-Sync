@@ -59,9 +59,10 @@ public class EmployeeProjectService {
                 .map(p -> {
                     ProjectFullDto dto = ProjectFullDto.from(p,
                             (int) allocationRepository.countByProjectIdAndEmployeeRole(p.getId(), AppUser.Role.EMPLOYEE));
-                    // Start/End Date on this page are the Employee's own allocation window, not the project's.
+                    // Start Date is the Employee's own allocation start. End Date is their allocation end, and when that is open the
+                    // project's own end date (SYNC-924): a project that has ended must not read "Ongoing".
                     return pickAllocation(mine.getOrDefault(p.getId(), List.of()), onDate)
-                            .map(a -> dto.withDates(a.getEffectiveFrom(), a.getEffectiveTo()))
+                            .map(a -> dto.withDates(a.getEffectiveFrom(), a.getEffectiveTo() != null ? a.getEffectiveTo() : p.getEndDate()))
                             .orElse(dto);
                 })
                 .toList();
