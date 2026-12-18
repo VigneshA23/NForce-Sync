@@ -72,6 +72,27 @@ final class StatusReportDataProviders {
         return s.toString();
     }
 
+    /** Per type and project state totals over EVERY row (not just the listed ones), so a model cannot read "all Approved" off a capped list. */
+    static final class Tally {
+        private final java.util.Map<String, java.util.Map<String, Integer>> byKey = new java.util.TreeMap<>();
+
+        void add(String type, String project, String stateLabel) {
+            byKey.computeIfAbsent(type + " | " + project, k -> new java.util.LinkedHashMap<>()).merge(stateLabel, 1, Integer::sum);
+        }
+
+        String line() {
+            if (byKey.isEmpty()) return "";
+            StringBuilder s = new StringBuilder("Totals by state per project, counting ALL rows (not only the listed ones): ");
+            byKey.forEach((k, v) -> s.append(k).append(" = ").append(v.entrySet().stream().map(e -> e.getValue() + " " + e.getKey()).collect(java.util.stream.Collectors.joining(", "))).append("; "));
+            s.append("Always mention every state that has a count above zero (for example Rejected as well as Approved); never say all reports are in one state unless the totals show only that state.");
+            return s.toString();
+        }
+    }
+
+    static Optional<String> render(String heading, List<String> lines, Tally tally) {
+        return render(tally == null || tally.line().isEmpty() ? heading : heading + "\n" + tally.line(), lines);
+    }
+
     /** Header, up to {@link #MAX_ROWS} lines, then "and N more". Empty input gives no section. */
     static Optional<String> render(String heading, List<String> lines) {
         if (lines.isEmpty()) return Optional.empty();
@@ -95,6 +116,12 @@ final class StatusReportDataProviders {
                 + (r.decidedByName() != null ? " | decided" + decided(r.decidedByName(), r.decidedByRole(), r.decidedAt()) : "")
                 + (r.canDecide() ? " | this user can decide it" : "")
                 + (r.rejectionComment() != null && "REJECTED".equals(r.state()) ? " | reason: " + r.rejectionComment() : "")).toList();
+    }
+
+    private static Tally tallyOf(List<ScopedStatusReportDtos.Row> rows) {
+        Tally t = new Tally();
+        rows.forEach(r -> t.add("Daily", r.projectName(), state(r.state())));
+        return t;
     }
 
     private static String counts(Map<String, Integer> counts) {
@@ -122,19 +149,24 @@ final class StatusReportDataProviders {
         @Override
         public Optional<String> fetch(AssistantRequestContext context) {
             List<String> lines = new ArrayList<>();
+            Tally tally = new Tally();
             guarded(() -> {
-                daily.list(context.email(), new MyStatusHistoryService.Filters(null, null, null, null)).rows().forEach(r ->
+                daily.list(context.email(), new MyStatusHistoryService.Filters(null, null, null, null)).rows().forEach(r -> {
+                        tally.add("Daily", r.projectName(), state(r.state()));
                         lines.add("Daily | " + r.projectName() + " | " + date(r.reportDate()) + " | " + state(r.state())
                                 + (r.reviewer() != null ? " | reviewer/decided by " + r.reviewer() : "")
-                                + (r.rejectionComment() != null ? " | reason: " + r.rejectionComment() : "")));
+                                + (r.rejectionComment() != null ? " | reason: " + r.rejectionComment() : ""));
+                });
                 return Optional.empty();
             });
             guarded(() -> {
-                weekly.list(context.email(), null, null).forEach(r ->
-                        lines.add("Weekly | " + r.projectName() + " | week " + date(r.weekStart()) + " to " + date(r.weekEnd()) + " | " + state(r.state())));
+                weekly.list(context.email(), null, null).forEach(r -> {
+                        tally.add("Weekly", r.projectName(), state(r.state()));
+                        lines.add("Weekly | " + r.projectName() + " | week " + date(r.weekStart()) + " to " + date(r.weekEnd()) + " | " + state(r.state()));
+                });
                 return Optional.empty();
             });
-            return render("Status reports you filed as a POC, newest first.", lines);
+            return render("Status reports you filed as a POC, newest first.", lines, tally);
         }
     }
 
@@ -158,7 +190,7 @@ final class StatusReportDataProviders {
         public Optional<String> fetch(AssistantRequestContext context) {
             return guarded(() -> {
                 var res = scoped.list(context.email(), "tl", new ScopedStatusReportDtos.Filters(null, null, null, null, null));
-                return render("Daily status reports of the projects you lead as Team Lead." + counts(res.counts()), map(res.rows()));
+                return render("Daily status reports of the projects you lead as Team Lead." + counts(res.counts()), map(res.rows()), tallyOf(res.rows()));
             });
         }
     }
@@ -181,7 +213,7 @@ final class StatusReportDataProviders {
         public Optional<String> fetch(AssistantRequestContext context) {
             return guarded(() -> {
                 var res = scoped.list(context.email(), "pm", new ScopedStatusReportDtos.Filters(null, null, null, null, null));
-                return render("Daily status reports of the projects you manage as PM." + counts(res.counts()), map(res.rows()));
+                return render("Daily status reports of the projects you manage as PM." + counts(res.counts()), map(res.rows()), tallyOf(res.rows()));
             });
         }
     }
@@ -236,18 +268,19 @@ final class StatusReportDataProviders {
             if (context.role() != AppUser.Role.ADMIN && context.role() != AppUser.Role.SUPERADMIN) return Optional.empty();
             String from = LocalDate.now().minusDays(WINDOW_DAYS).toString();
             List<String> lines = new ArrayList<>();
+            Tally tally = new Tally();
             for (String type : List.of("daily", "weekly")) {
                 guarded(() -> {
                     AdminStatusReportDtos.ListResponse r = admin.list(type,
                             new AdminStatusReportDtos.Filters(null, null, null, null, null, from, null, null));
-                    r.rows().forEach(x -> lines.add(Character.toUpperCase(type.charAt(0)) + type.substring(1) + " | " + x.projectName() + " | "
+                    r.rows().forEach(x -> { tally.add(Character.toUpperCase(type.charAt(0)) + type.substring(1), x.projectName(), state(x.state())); lines.add(Character.toUpperCase(type.charAt(0)) + type.substring(1) + " | " + x.projectName() + " | "
                             + ("weekly".equals(type) ? "week " + date(x.periodStart()) + " to " + date(x.periodDate()) : date(x.periodDate()))
                             + " | " + state(x.state()) + " | POC " + x.pocName() + " | TL " + x.tlName() + " | PM " + x.pmName()
-                            + (x.decidedByName() != null ? " | decided" + decided(x.decidedByName(), x.decidedByRole(), x.decidedAt()) : "")));
+                            + (x.decidedByName() != null ? " | decided" + decided(x.decidedByName(), x.decidedByRole(), x.decidedAt()) : "")); });
                     return Optional.empty();
                 });
             }
-            return render("Submitted Daily and Weekly status reports of all projects, last " + WINDOW_DAYS + " days. Admins and Super Admins read only; they do not decide reports.", lines);
+            return render("Submitted Daily and Weekly status reports of all projects, last " + WINDOW_DAYS + " days. Admins and Super Admins read only; they do not decide reports.", lines, tally);
         }
     }
 
