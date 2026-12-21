@@ -188,6 +188,9 @@ public final class DailyReportValidator {
         }
         if (executed != null && passed != null && failed != null && blocked != null && passed + failed + blocked > executed) {
             add(out, p + "passed", S_TESTS, S_TESTS, "Passed + Failed + Blocked (" + (passed + failed + blocked) + ") cannot exceed Executed (" + executed + ") in " + rl, true);
+        } else if (executed != null && passed != null && failed != null && blocked != null && passed + failed + blocked < executed) {
+            // SYNC-928: every executed test has an outcome. Not a stored-value (format) rule: a draft may be saved mid-typing, a submit may not.
+            add(out, p + "passed", S_TESTS, S_TESTS, "Passed + Failed + Blocked (" + (passed + failed + blocked) + ") must equal Executed (" + executed + ") in " + rl, false);
         }
     }
 
