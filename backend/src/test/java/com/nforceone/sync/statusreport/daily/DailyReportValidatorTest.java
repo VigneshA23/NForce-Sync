@@ -104,6 +104,14 @@ class DailyReportValidatorTest {
         assertTrue(a.stream().anyMatch(i -> i.message().startsWith("Executed (6) cannot exceed Planned (5)")));
         List<DailyReportIssue> b = DailyReportValidator.formatIssues(with(v, List.of(row("M", "9", "6", "3", "3", "3", "r")), v.defects(), List.of(), v.plan()));
         assertTrue(b.stream().anyMatch(i -> i.message().startsWith("Passed + Failed + Blocked (9) cannot exceed Executed (6)")));
+        // SYNC-928: a total BELOW Executed is refused too (50 executed, only 2 accounted for) - on submit, not as a stored-value (format) problem
+        DailyReportBody low = with(v, List.of(row("M", "100", "50", "2", "0", "0", "r")), v.defects(), List.of(), v.plan());
+        assertTrue(DailyReportValidator.validate(low).stream().anyMatch(i -> i.path().equals("tests[0].passed")
+                && i.message().equals("Passed + Failed + Blocked (2) must equal Executed (50) in Row 1") && !i.format()));
+        assertTrue(DailyReportValidator.formatIssues(low).stream().noneMatch(i -> i.message().contains("must equal Executed")), "a draft may still be saved");
+        // a row left half-filled is not judged yet, and a matching row is clean
+        assertTrue(DailyReportValidator.validate(with(v, List.of(row("M", "100", "50", "2", null, null, "r")), v.defects(), List.of(), v.plan())).stream().noneMatch(i -> i.message().contains("must equal Executed")));
+        assertTrue(DailyReportValidator.validate(with(v, List.of(row("M", "100", "50", "30", "15", "5", "r")), v.defects(), List.of(), v.plan())).stream().noneMatch(i -> i.message().contains("Executed")));
         // not whole numbers, negative, too large
         for (String bad : new String[]{"-1", "1.5", "abc", "10000001"}) {
             assertTrue(DailyReportValidator.formatIssues(with(v, List.of(row("M", bad, null, null, null, null, "r")), v.defects(), List.of(), v.plan())).stream()
