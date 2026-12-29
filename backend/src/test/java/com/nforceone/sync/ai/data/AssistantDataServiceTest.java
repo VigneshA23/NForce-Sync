@@ -124,6 +124,29 @@ class AssistantDataServiceTest {
     }
 
     @Test
+    void aPinnedProviderRunsEvenWhenOtherFamiliesFillEveryCappedSlot() {
+        AiProperties properties = new AiProperties();
+        AssistantDataProvider pinned = new AssistantDataProvider() {
+            @Override public String id() { return "escalation.settings"; }
+            @Override public String title() { return "t"; }
+            @Override public Set<AppUser.Role> audienceRoles() { return Set.of(AppUser.Role.EMPLOYEE); }
+            @Override public Set<String> modules() { return Set.of("approvals"); }
+            @Override public boolean pinned() { return true; }
+            @Override public Optional<String> fetch(AssistantRequestContext ctx) { return Optional.of("1 hour"); }
+        };
+        List<AssistantDataProvider> providers = List.of(
+                provider("eod.today", Set.of(AppUser.Role.EMPLOYEE), Set.of("approvals"), ctx -> Optional.of("a")),
+                provider("clarification.mine", Set.of(AppUser.Role.EMPLOYEE), Set.of("approvals"), ctx -> Optional.of("b")),
+                provider("approvals.summary", Set.of(AppUser.Role.EMPLOYEE), Set.of("approvals"), ctx -> Optional.of("c")),
+                pinned);
+        AssistantDataService service = new AssistantDataService(providers, properties);
+
+        var selection = service.fetch(context(AppUser.Role.EMPLOYEE), List.of(knowledgeIn("approvals", 0.9)), null);
+        assertTrue(selection.providerIds().contains("escalation.settings"), selection.providerIds().toString());
+        assertEquals(4, selection.sections().size());
+    }
+
+    @Test
     void aFailingProviderDoesNotBreakTheTurnOrOtherProviders() {
         AiProperties properties = new AiProperties();
         AssistantDataProvider failing = provider("a.broken", Set.of(AppUser.Role.EMPLOYEE), Set.of("eod"),
