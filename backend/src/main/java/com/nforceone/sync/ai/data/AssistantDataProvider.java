@@ -53,6 +53,15 @@ public interface AssistantDataProvider {
     /** Knowledge modules this provider is relevant to. */
     Set<String> modules();
 
+    /**
+     * A pinned provider runs whenever one of its modules is relevant, outside the per-turn cap and the family
+     * round-robin (SYNC-934). Only for a tiny, caller-independent organisation setting whose figure must beat the
+     * default quoted in the knowledge text; a per-user provider must not be pinned.
+     */
+    default boolean pinned() {
+        return false;
+    }
+
     /** Empty if nothing to report — a provider with nothing to say contributes nothing. */
     Optional<String> fetch(AssistantRequestContext context);
 }
