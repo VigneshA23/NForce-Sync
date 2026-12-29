@@ -191,4 +191,36 @@ class StatusReportAuditDbTest {
         assertEquals(0, audit.count(new StatusReportAuditDtos.Filters(p, null, "%", null, null)));   // not a wildcard
         assertTrue(audit.projects().stream().anyMatch(o -> o.id() == p));
     }
+
+    /** SYNC-931: EOD lifecycle rows written to audit_log by the EOD services appear in the trail, are told apart by type, and filter by project. */
+    @Test
+    void eodRowsAreInTheTrailWithTheirOwnTypeAndFilterByProject() {
+        long pm = user("PM"), emp = user("Employee");
+        long p = project(pm, null);
+        long entryId = 5000 + SEQ.incrementAndGet();
+        String body = "{\"employeeName\":\"Asha Rao\",\"entryDate\":\"2026-12-01\",\"projectId\":" + p + ",\"projectName\":\"Alpha\"}";
+        jdbc.update("INSERT INTO audit_log (entity_type, entity_id, action, actor_id, after_value, occurred_at) VALUES ('EOD_ENTRY', ?, 'EOD_APPROVED', ?, ?, NOW())", entryId, pm, body);
+        jdbc.update("INSERT INTO audit_log (entity_type, entity_id, action, actor_id, after_value, occurred_at) VALUES ('EOD_ENTRY', ?, 'EOD_CLARIFICATION_REQUESTED', ?, ?, NOW())", entryId, pm, body);
+        // a Daily Log: two submits are a submit then a resubmit, with no project and the old date key
+        String plain = "{\"date\":\"2026-12-02\",\"employeeName\":\"Asha Rao\"}";
+        jdbc.update("INSERT INTO audit_log (entity_type, entity_id, action, actor_id, after_value, occurred_at) VALUES ('EOD_ENTRY', ?, 'PLAIN_LOG_SUBMITTED', ?, ?, NOW() - interval '2 minutes')", entryId + 1, emp, plain);
+        jdbc.update("INSERT INTO audit_log (entity_type, entity_id, action, actor_id, after_value, occurred_at) VALUES ('EOD_ENTRY', ?, 'PLAIN_LOG_SUBMITTED', ?, ?, NOW() - interval '1 minute')", entryId + 1, emp, plain);
+        // an internal fingerprint row is not an audit line
+        jdbc.update("INSERT INTO audit_log (entity_type, entity_id, action, actor_id, after_value, occurred_at) VALUES ('EOD_ENTRY', ?, 'REJECTED_CONTENT_FINGERPRINT', ?, 'x', NOW())", entryId, pm);
+
+        var mine = new StatusReportAuditDtos.Filters(p, null, null, null, null, "EOD");
+        var rows = audit.page(mine, false, 0, 50);
+        assertEquals(2, rows.size());
+        assertTrue(rows.stream().allMatch(r -> "EOD".equals(r.reportType()) && r.periodDate() != null && r.projectId() != null && r.projectId() == p));
+        assertEquals(1, audit.count(new StatusReportAuditDtos.Filters(p, "APPROVE", null, null, null, "EOD")));
+        assertEquals(1, audit.count(new StatusReportAuditDtos.Filters(p, "CLARIFICATION", null, null, null, "EOD")));
+        assertEquals(0, audit.count(new StatusReportAuditDtos.Filters(p, null, null, null, null, "STATUS_REPORT")));
+
+        var all = audit.page(new StatusReportAuditDtos.Filters(null, null, null, null, null, "EOD"), false, 0, 500);
+        var plainRows = all.stream().filter(r -> r.rawAction().equals("PLAIN_LOG_SUBMITTED")).toList();
+        assertTrue(plainRows.stream().anyMatch(r -> r.action().equals("RESUBMIT")));
+        assertTrue(plainRows.stream().anyMatch(r -> r.action().equals("SUBMIT")));
+        assertTrue(plainRows.stream().allMatch(r -> r.projectId() == null && r.projectName() == null));
+        assertTrue(all.stream().noneMatch(r -> r.rawAction().equals("REJECTED_CONTENT_FINGERPRINT")));
+    }
 }

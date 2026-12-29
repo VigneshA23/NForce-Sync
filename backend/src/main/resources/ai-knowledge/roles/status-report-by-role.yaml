@@ -136,4 +136,4 @@ knowledge:
       and a project has at most one POC at a time.
 
       The POC does not approve anything. The report goes to the project's Team Lead (or to the PM when the
-      POC is the Team Lead) for approval, and to the PM as well if nobody decides within 48 hours.
+      POC is the Team Lead) for approval, and to the PM as well if nobody decides within the configured escalation time (48 hours by default).

@@ -32,9 +32,10 @@ public class StatusReportAuditController {
                      @RequestParam(required = false) String actorName,
                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
                      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+                     @RequestParam(required = false) String type,
                      @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "8") int size,
                      @RequestParam(defaultValue = "desc") String sort) {
-        return service.list(new Filters(project, action, actorName, from, to), page, size, !"asc".equalsIgnoreCase(sort));
+        return service.list(new Filters(project, action, actorName, from, to, type), page, size, !"asc".equalsIgnoreCase(sort));
     }
 
     /** The tile counts for the same filters. */
@@ -42,7 +43,8 @@ public class StatusReportAuditController {
     public Summary summary(@RequestParam(required = false) Long project, @RequestParam(required = false) String action,
                            @RequestParam(required = false) String actorName,
                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
-                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
-        return service.summary(new Filters(project, action, actorName, from, to));
+                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to,
+                           @RequestParam(required = false) String type) {
+        return service.summary(new Filters(project, action, actorName, from, to, type));
     }
 }

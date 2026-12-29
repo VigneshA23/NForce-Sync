@@ -62,8 +62,10 @@ class DataProviderSafetyTest {
                 // SYNC-832 status report providers (see StatusReportDataProvidersTest for their self-scope assertions)
                 "srpoc.mine", "srlead.team", "srpm.team", "srweekly.review", "sradmin.all",
                 // SYNC-912: own per-project roles (POC / Team Lead / PM)
-                "srroles.mine");
-        assertEquals(22, expected.size());
+                "srroles.mine",
+                // SYNC-934: the configured escalation hours (org-wide setting, no caller identity; see EscalationSettingsProviderTest)
+                "escalation.settings");
+        assertEquals(23, expected.size());
     }
 
     @Test

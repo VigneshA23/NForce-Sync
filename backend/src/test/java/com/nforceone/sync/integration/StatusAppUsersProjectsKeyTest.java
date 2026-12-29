@@ -57,7 +57,11 @@ abstract class StatusAppUsersProjectsKeyBase {
     }
 
     void assertNothingRead() {
-        verifyNoInteractions(userRepository, projectRepository, allocationRepository);
+        // SYNC-932: a signed-in caller's token is checked at most once per request for an active account by the JWT filter; the endpoint itself reads nothing.
+        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.atMost(URLS.length))
+                .existsByEmailAndStatusAndDeletedAtIsNull(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        org.mockito.Mockito.verifyNoMoreInteractions(userRepository);
+        verifyNoInteractions(projectRepository, allocationRepository);
     }
 }
 

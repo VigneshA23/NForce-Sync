@@ -75,7 +75,7 @@ class StatusReportAuditControllerTest {
             when(claims.get("role", String.class)).thenReturn(role);
             when(jwtService.validateToken("tok-" + role)).thenReturn(claims);
         }
-        Entry e = new Entry("E7", Instant.parse("2026-12-07T14:13:00Z"), "RESUBMIT", "SUBMIT", 4, "Alpha Platform", 21L, "DAILY",
+        Entry e = new Entry("E7", Instant.parse("2026-12-07T14:13:00Z"), "RESUBMIT", "SUBMIT", 4L, "Alpha Platform", 21L, "DAILY",
                 LocalDate.of(2026, 12, 7), LocalDate.of(2026, 12, 7), 9L, "Olu Poc", "Employee", "Daily report");
         when(service.list(any(), anyInt(), anyInt(), anyBoolean())).thenReturn(new Page(List.of(e), 1, 1, 0, 8,
                 List.of(new StatusReportAuditDtos.Option(4L, "Alpha Platform"))));

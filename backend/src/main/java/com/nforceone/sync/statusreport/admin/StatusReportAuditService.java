@@ -46,7 +46,10 @@ public class StatusReportAuditService {
     }
 
     private static Filters checked(Filters f) {
-        if (f == null) return new Filters(null, null, null, null, null);
+        if (f == null) return new Filters(null, null, null, null, null, null);
+        if (f.type() != null && !f.type().isBlank() && !StatusReportAuditDtos.TYPES.contains(f.type())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "type must be one of " + String.join(", ", StatusReportAuditDtos.TYPES) + ".");
+        }
         if (f.action() != null && !f.action().isBlank() && !StatusReportAuditDtos.ACTIONS.contains(f.action())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "action must be one of " + String.join(", ", StatusReportAuditDtos.ACTIONS) + ".");
         }

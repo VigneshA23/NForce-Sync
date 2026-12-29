@@ -30,6 +30,8 @@ const noticeStyle = (color: string): React.CSSProperties => ({
 
 /** The read-only preview (with its Excel download); the approval screen is the same page without `view=1`. */
 const viewPath = (id: number) => `${REPORT_REVIEW_PATH}?report=${id}&view=1`;
+/** SYNC-935: the PM's decision screen for one report (the same page without `view=1`), offered on a row only when the server says the PM may decide it. */
+const pmReviewPath = (id: number) => `${REPORT_REVIEW_PATH}?report=${id}`;
 /** SYNC-885: a Team Lead who leads but manages no project has no Report Review page (nav.ts), so /report-review sent them to the Dashboard. Their own
  *  list opens the read-only view under /team/status-reports and the decision on Status Report Approvals, both allowed exactly when this list is. */
 const tlViewPath = (id: number) => `${TEAM_STATUS_REPORTS_PATH}/${id}`;
@@ -292,6 +294,9 @@ function PmGroups({ rows, downloading, onExcel }: { rows: ScopedReportRow[]; dow
                                 <td style={{ ...tableTdStyle, whiteSpace: 'nowrap' }}>{formatIst(r.decidedAt)}</td>
                                 <td style={{ ...tableTdStyle, whiteSpace: 'nowrap', textAlign: 'right' }}>
                                   <Link to={viewPath(r.id)} className="nf-btn nf-btn--neutral" style={linkBtn} aria-label={`View ${label}`}>View</Link>{' '}
+                                  {r.canDecide && (
+                                    <><Link to={pmReviewPath(r.id)} className="nf-btn nf-btn--primary" style={{ ...btnPrimary, ...btnSm, ...linkReset }} aria-label={`Review ${label}`}>Review</Link>{' '}</>
+                                  )}
                                   <button
                                     type="button" className="nf-btn nf-btn--neutral" style={{ ...btnNeutral, ...btnSm }} disabled={downloading === r.id}
                                     aria-label={`Download ${label} as Excel`} onClick={() => onExcel(r)}

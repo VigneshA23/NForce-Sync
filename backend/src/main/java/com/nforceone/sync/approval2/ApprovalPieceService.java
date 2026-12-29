@@ -5,6 +5,7 @@ import com.nforceone.sync.auth.AppUser;
 import com.nforceone.sync.auth.AppUserRepository;
 import com.nforceone.sync.auth.AuditLog;
 import com.nforceone.sync.auth.AuditLogRepository;
+import com.nforceone.sync.eod.EodAuditPayload;
 import com.nforceone.sync.eod.EodClarification;
 import com.nforceone.sync.eod.EodClarificationRepository;
 import com.nforceone.sync.eod.EodContent;
@@ -285,8 +286,11 @@ public class ApprovalPieceService {
             notificationService.send(entry.getEmployee().getId(), "EOD_APPROVED",
                     "Daily log approved", body, "/eod/history");
             writeAuditLog("EOD_ENTRY", entry.getId(), "PLAIN_LOG_APPROVED", actor,
-                    "{\"date\":\"" + entry.getEntryDate() + "\",\"pieceId\":" + piece.getId() + "}");
+                    EodAuditPayload.of(entry, null, piece.getId(), comment));
         } else {
+            // SYNC-931: the project form was never written to the Audit Log on approval (only the Daily Log was).
+            writeAuditLog(EodContent.AUDIT_ENTITY, entry.getId(), EodAuditPayload.APPROVED, actor,
+                    EodAuditPayload.of(entry, piece.getProject() != null ? piece.getProject().getId() : null, piece.getProject() != null ? piece.getProject().getName() : null, piece.getId(), comment));
             String projectName = piece.getProject() != null ? piece.getProject().getName() : "your entry";
             String body = actor.getFullName() + " approved your EOD entry for " + dateLabel + " — " + projectName + ".";
             notificationService.send(entry.getEmployee().getId(), "EOD_APPROVED",
@@ -333,9 +337,10 @@ public class ApprovalPieceService {
             notificationService.send(entry.getEmployee().getId(), "EOD_REJECTED",
                     "Daily log rejected", body, "/eod/submit?date=" + entry.getEntryDate());
             writeAuditLog("EOD_ENTRY", entry.getId(), "PLAIN_LOG_REJECTED", actor,
-                    "{\"date\":\"" + entry.getEntryDate() + "\",\"pieceId\":" + piece.getId()
-                            + ",\"reason\":\"" + comment.replace("\"", "'") + "\"}");
+                    EodAuditPayload.of(entry, null, piece.getId(), comment));
         } else {
+            writeAuditLog(EodContent.AUDIT_ENTITY, entry.getId(), EodAuditPayload.REJECTED, actor,
+                    EodAuditPayload.of(entry, piece.getProject() != null ? piece.getProject().getId() : null, piece.getProject() != null ? piece.getProject().getName() : null, piece.getId(), comment));
             String projectName = piece.getProject() != null ? piece.getProject().getName() : "your entry";
             String body = actor.getFullName() + " rejected your EOD entry for " + dateLabel
                     + " — " + projectName + ". Reason: " + comment;

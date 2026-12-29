@@ -57,7 +57,7 @@ final class StatusReportDataProviders {
             case "SUBMITTED", "PENDING" -> "Pending approval";
             case "PENDING_TL" -> "Pending Team Lead";
             case "PENDING_PM" -> "Pending PM (the POC is the Team Lead)";
-            case "ESCALATED", "ESCALATED_PM" -> "Escalated to the PM (no decision within 48 hours)";
+            case "ESCALATED", "ESCALATED_PM" -> "Escalated to the PM (no decision within the configured escalation time)";
             case "APPROVED" -> "Approved";
             case "SENT_BACK", "REJECTED" -> "Rejected";
             default -> raw;

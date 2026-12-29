@@ -4,6 +4,8 @@ import com.nforceone.sync.approval2.EodProjectApproval;
 import com.nforceone.sync.approval2.EodProjectApprovalRepository;
 import com.nforceone.sync.auth.AppUser;
 import com.nforceone.sync.auth.AppUserRepository;
+import com.nforceone.sync.auth.AuditLog;
+import com.nforceone.sync.auth.AuditLogRepository;
 import com.nforceone.sync.eod.dto.EodClarificationAttachmentDto;
 import com.nforceone.sync.eod.dto.EodClarificationReplyDto;
 import com.nforceone.sync.eod.dto.EodClarificationStatusDto;
@@ -65,6 +67,7 @@ public class EodClarificationService {
     private final NotificationService notificationService;
     private final PmScopeService pmScopeService;
     private final EodProjectApprovalRepository pieceRepository;
+    private final AuditLogRepository auditLogRepository;
 
     public EodClarificationService(@Value("${app.eod-attachment.max-file-size-bytes}") long maxFileSizeBytes,
                                     @Value("${app.eod-attachment.max-total-storage-bytes}") long maxTotalStorageBytes,
@@ -77,7 +80,8 @@ public class EodClarificationService {
                                     AppUserRepository userRepository,
                                     NotificationService notificationService,
                                     PmScopeService pmScopeService,
-                                    EodProjectApprovalRepository pieceRepository) {
+                                    EodProjectApprovalRepository pieceRepository,
+                                    AuditLogRepository auditLogRepository) {
         this.maxFileSizeBytes = maxFileSizeBytes;
         this.maxTotalStorageBytes = maxTotalStorageBytes;
         this.entryRepository = entryRepository;
@@ -90,6 +94,21 @@ public class EodClarificationService {
         this.notificationService = notificationService;
         this.pmScopeService = pmScopeService;
         this.pieceRepository = pieceRepository;
+        this.auditLogRepository = auditLogRepository;
+    }
+
+    /** SYNC-931: one Admin Audit Log row per clarification action, worded and filtered like the other EOD actions. */
+    private void audit(String action, EodEntry entry, AppUser actor, EodClarification clarification) {
+        if (auditLogRepository == null) return;      // hand-built services in unit tests
+        AuditLog al = new AuditLog();
+        al.setEntityType(EodContent.AUDIT_ENTITY);
+        al.setEntityId(entry.getId());
+        al.setAction(action);
+        al.setActor(actor);
+        var project = clarification != null && clarification.getPiece() != null ? clarification.getPiece().getProject() : null;
+        al.setAfterValue(EodAuditPayload.of(entry, project != null ? project.getId() : null, project != null ? project.getName() : null, null, null));
+        al.setOccurredAt(OffsetDateTime.now());
+        auditLogRepository.save(al);
     }
 
     @Transactional(readOnly = true)
@@ -319,6 +338,7 @@ public class EodClarificationService {
         // Only the employee is told when a round opens — never another project's lead. The text names the project
         // so the employee knows which lead is asking when two rounds are open.
         String forProject = piece.getProject() != null ? " (" + piece.getProject().getName() + ")" : "";
+        audit(EodAuditPayload.CLARIFICATION_REQUESTED, entry, lead, clarification);
         notificationService.send(entry.getEmployee().getId(), "EOD_CLARIFICATION_REQUESTED",
                 "Clarification requested on your EOD entry" + forProject,
                 lead.getFullName() + " requested clarification on your EOD entry for "
@@ -433,6 +453,7 @@ public class EodClarificationService {
         markReadInternal(clarification, actor);
 
         boolean actorIsEmployee = EodClarificationAccessPolicy.isOwningEmployee(actor, entry);
+        audit(EodAuditPayload.CLARIFICATION_REPLIED, entry, actor, clarification);
 
         // A TL reply is itself an acknowledgement — the TL has seen and responded to whatever the
         // employee last said, so NEEDS_RESPONSE (nobody's replied since it was opened/reopened)
@@ -551,6 +572,7 @@ public class EodClarificationService {
         clarificationRepository.save(clarification);
 
         if (newStatus == EodClarification.Status.RESOLVED) {
+            audit(EodAuditPayload.CLARIFICATION_RESOLVED, entry, lead, clarification);
             notificationService.send(entry.getEmployee().getId(), "EOD_CLARIFICATION_RESOLVED",
                     "Clarification resolved",
                     "The clarification on your EOD entry for "

@@ -1,5 +1,8 @@
 package com.nforceone.sync.config;
 
+import org.springframework.beans.factory.ObjectProvider;
+import com.nforceone.sync.auth.AppUser;
+import com.nforceone.sync.auth.AppUserRepository;
 import com.nforceone.sync.auth.JwtFilter;
 import com.nforceone.sync.auth.JwtService;
 import com.nforceone.sync.integration.StatusAppKeyFilter;
@@ -31,8 +34,13 @@ public class SecurityConfig {
     // JwtFilter injected via filterChain method param — NOT via constructor — so
     // SecurityConfig does not need @Lazy and there is no circular dependency.
     @Bean
-    public JwtFilter jwtFilter(JwtService jwtService) {
-        return new JwtFilter(jwtService);
+    public JwtFilter jwtFilter(JwtService jwtService, ObjectProvider<AppUserRepository> userRepository) {
+        // SYNC-932. ObjectProvider, not the repository itself: a web-layer test slice imports this class without any repositories, and there
+        // the account check is simply absent (as before), while the running application always has it.
+        return new JwtFilter(jwtService, email -> {
+            AppUserRepository users = userRepository.getIfAvailable();
+            return users == null || users.existsByEmailAndStatusAndDeletedAtIsNull(email, AppUser.Status.ACTIVE);
+        });
     }
 
     // Authenticates Project Status's server (not a person) on the integration endpoints that need more than the old

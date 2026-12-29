@@ -13,15 +13,24 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.function.Predicate;
 
 // Not @Component — declared as @Bean in SecurityConfig to prevent Spring Boot
 // from auto-registering it at the servlet level (outside the security chain).
 public class JwtFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    /** SYNC-932: is this e-mail still an active, non-deleted account right now? A signed token alone proves who the caller was at login, not that they are still allowed in. */
+    private final Predicate<String> accountIsActive;
 
+    /** Token checks only (no account lookup) — for tests that build the filter by hand. */
     public JwtFilter(JwtService jwtService) {
+        this(jwtService, email -> true);
+    }
+
+    public JwtFilter(JwtService jwtService, Predicate<String> accountIsActive) {
         this.jwtService = jwtService;
+        this.accountIsActive = accountIsActive;
     }
 
     // The public health probe never needs a token. Skipping it entirely means no Authorization
@@ -47,6 +56,14 @@ public class JwtFilter extends OncePerRequestFilter {
             Claims claims = jwtService.validateToken(token);
             String email = claims.getSubject();
             String role  = claims.get("role", String.class);
+
+            // SYNC-932: a deactivated or deleted user keeps a token that is still validly signed and unexpired. Treat it exactly like an
+            // invalid one: no authentication is set, so Spring Security answers 401 and the app signs the person out.
+            if (!accountIsActive.test(email)) {
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
 
             UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
                     email,
