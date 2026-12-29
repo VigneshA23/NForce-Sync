@@ -83,7 +83,19 @@ public class AssistantDataService {
             return Selection.EMPTY;
         }
 
-        List<AssistantDataProvider> selected = selectDiverse(eligible);
+        // Pinned providers (SYNC-934) always run and do not use up one of the capped slots.
+        List<AssistantDataProvider> selected = new ArrayList<>();
+        List<ScoredProvider> capped = new ArrayList<>();
+        for (ScoredProvider sp : eligible) {
+            if (sp.provider().pinned()) {
+                selected.add(sp.provider());
+            } else {
+                capped.add(sp);
+            }
+        }
+        if (!capped.isEmpty()) {
+            selected.addAll(selectDiverse(capped));
+        }
 
         List<LiveDataSection> sections = new ArrayList<>();
         List<String> ranProviderIds = new ArrayList<>();

@@ -31,6 +31,9 @@ final class EscalationSettingsProvider implements AssistantDataProvider {
     @Override public Set<AppUser.Role> audienceRoles() { return Set.of(AppUser.Role.values()); }
     @Override public Set<String> modules() { return Set.of("approvals", "eod", "status-report"); }
 
+    /** Pinned: otherwise the eod / clarification / approvals families can fill the 3 slots and the assistant quotes the 48-hour default. */
+    @Override public boolean pinned() { return true; }
+
     @Override
     public Optional<String> fetch(AssistantRequestContext context) {
         BusinessRuleConfigDto c = businessRuleService.getConfig();
