@@ -79,8 +79,12 @@ export const AUDIT_ACTION_OPTIONS: AuditActionOption[] = [
   { key: 'DELETE',         label: 'Delete',         action: 'SOFT_DELETE' },
   { key: 'ACTIVATE',       label: 'Activate',       action: 'STATUS_CHANGE', afterStatus: 'ACTIVE' },
   { key: 'DEACTIVATE',     label: 'Deactivate',     action: 'STATUS_CHANGE', afterStatus: 'INACTIVE' },
-  { key: 'APPROVE',        label: 'Approve',        action: 'EOD_APPROVED' },
-  { key: 'REJECT',         label: 'Reject',         action: 'EOD_REJECTED' },
+  // SYNC-931: one dropdown value covers both EOD forms — the project form writes EOD_*, the Daily Log PLAIN_LOG_* (the server takes a comma list).
+  { key: 'SUBMIT',         label: 'Submit',         action: 'EOD_SUBMITTED,PLAIN_LOG_SUBMITTED' },
+  { key: 'RESUBMIT',       label: 'Resubmit',       action: 'EOD_RESUBMITTED' },
+  { key: 'APPROVE',        label: 'Approve',        action: 'EOD_APPROVED,PLAIN_LOG_APPROVED' },
+  { key: 'REJECT',         label: 'Reject',         action: 'EOD_REJECTED,PLAIN_LOG_REJECTED' },
+  { key: 'CLARIFICATION',  label: 'Clarification',  action: 'EOD_CLARIFICATION_REQUESTED,EOD_CLARIFICATION_REPLIED,EOD_CLARIFICATION_RESOLVED' },
   { key: 'PASSWORD_RESET', label: 'Password Reset', action: 'PASSWORD_RESET' },
 ];
 
@@ -137,14 +141,28 @@ export function describeAuditEvent(event: AuditLogDto): AuditDisplay {
 
   if (event.entityType === 'EOD_ENTRY') {
     const name = (after?.employeeName as string | undefined) ?? `EOD entry #${event.entityId ?? '?'}`;
-    const date = after?.entryDate as string | undefined;
-    const dateSuffix = date ? `, ${date}` : '';
+    const date = (after?.entryDate ?? after?.date) as string | undefined;
+    const project = after?.projectName as string | undefined;
+    const dateSuffix = (date ? `, ${date}` : '') + (project ? ` — ${project}` : '');
 
     switch (event.action) {
+      case 'EOD_SUBMITTED':
+      case 'PLAIN_LOG_SUBMITTED':
+        return { message: `Submitted ${name}'s EOD entry${dateSuffix}`, category: 'eod-approval' };
+      case 'EOD_RESUBMITTED':
+        return { message: `Resubmitted ${name}'s EOD entry${dateSuffix}`, category: 'eod-approval' };
       case 'EOD_APPROVED':
+      case 'PLAIN_LOG_APPROVED':
         return { message: `Approved ${name}'s EOD entry${dateSuffix}`, category: 'eod-approval' };
       case 'EOD_REJECTED':
+      case 'PLAIN_LOG_REJECTED':
         return { message: `Rejected ${name}'s EOD entry${dateSuffix}`, category: 'eod-approval' };
+      case 'EOD_CLARIFICATION_REQUESTED':
+        return { message: `Requested clarification on ${name}'s EOD entry${dateSuffix}`, category: 'eod-approval' };
+      case 'EOD_CLARIFICATION_REPLIED':
+        return { message: `Replied on the clarification for ${name}'s EOD entry${dateSuffix}`, category: 'eod-approval' };
+      case 'EOD_CLARIFICATION_RESOLVED':
+        return { message: `Resolved the clarification on ${name}'s EOD entry${dateSuffix}`, category: 'eod-approval' };
       case 'EOD_CHANGES_REQUESTED':
         return { message: `Requested changes on ${name}'s EOD entry${dateSuffix}`, category: 'eod-approval' };
       default:
@@ -200,6 +218,14 @@ export function auditActionBadgeStyle(action: string): { bg: string; color: stri
     EOD_APPROVED:          { bg: 'rgba(232,144,36,.12)',  color: '#E89024' },
     EOD_REJECTED:          { bg: 'rgba(155,109,255,.12)', color: '#9B6DFF' },
     EOD_CHANGES_REQUESTED: { bg: 'rgba(224,169,59,.12)',  color: '#E0A93B' },
+    EOD_SUBMITTED:         { bg: 'rgba(76,141,214,.12)',  color: '#4C8DD6' },
+    PLAIN_LOG_SUBMITTED:   { bg: 'rgba(76,141,214,.12)',  color: '#4C8DD6' },
+    EOD_RESUBMITTED:       { bg: 'rgba(76,141,214,.12)',  color: '#4C8DD6' },
+    PLAIN_LOG_APPROVED:    { bg: 'rgba(232,144,36,.12)',  color: '#E89024' },
+    PLAIN_LOG_REJECTED:    { bg: 'rgba(155,109,255,.12)', color: '#9B6DFF' },
+    EOD_CLARIFICATION_REQUESTED: { bg: 'rgba(224,169,59,.12)', color: '#E0A93B' },
+    EOD_CLARIFICATION_REPLIED:   { bg: 'rgba(224,169,59,.12)', color: '#E0A93B' },
+    EOD_CLARIFICATION_RESOLVED:  { bg: 'rgba(47,182,124,.12)',  color: '#2FB67C' },
     ESCALATION_SKIPPED_PM_IS_LEAD: { bg: 'rgba(224,169,59,.12)', color: '#E0A93B' },
     ESCALATION_SKIPPED_NO_PM:      { bg: 'rgba(224,169,59,.12)', color: '#E0A93B' },
     LEAD_PIECE_ESCALATED_TO_PM:    { bg: 'rgba(232,144,36,.12)', color: '#E89024' },
@@ -223,6 +249,10 @@ export function auditActionDisplay(entry: AuditLogDto): { label: string; bg: str
     CREATE: 'Create', UPDATE: 'Update', SOFT_DELETE: 'Delete',
     PASSWORD_RESET: 'Password Reset', EOD_APPROVED: 'Approve', EOD_REJECTED: 'Reject',
     EOD_CHANGES_REQUESTED: 'Changes Requested',
+    EOD_SUBMITTED: 'Submit', PLAIN_LOG_SUBMITTED: 'Submit', EOD_RESUBMITTED: 'Resubmit',
+    PLAIN_LOG_APPROVED: 'Approve', PLAIN_LOG_REJECTED: 'Reject',
+    EOD_CLARIFICATION_REQUESTED: 'Clarification requested', EOD_CLARIFICATION_REPLIED: 'Clarification reply',
+    EOD_CLARIFICATION_RESOLVED: 'Clarification resolved',
     ESCALATION_SKIPPED_PM_IS_LEAD: 'Escalation skipped', ESCALATION_SKIPPED_NO_PM: 'Escalation skipped',
     LEAD_PIECE_ESCALATED_TO_PM: 'Escalated to PM',
   };

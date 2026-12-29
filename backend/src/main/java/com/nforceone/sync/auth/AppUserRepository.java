@@ -21,6 +21,9 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long>, JpaSpec
     // Active-only variants: use for all authentication and actor resolution
     Optional<AppUser> findByEmailAndDeletedAtIsNull(String email);
 
+    // SYNC-932: the per-request "is this token holder still allowed in" check (JwtFilter) — a cheap indexed lookup, no entity load.
+    boolean existsByEmailAndStatusAndDeletedAtIsNull(String email, AppUser.Status status);
+
     // Only counts non-deleted rows — mirrors the partial unique index from V23
     boolean existsByEmailAndDeletedAtIsNull(String email);
 

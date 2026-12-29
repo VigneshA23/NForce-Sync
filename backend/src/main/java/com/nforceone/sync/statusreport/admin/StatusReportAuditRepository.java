@@ -41,18 +41,32 @@ public class StatusReportAuditRepository {
             + "       WHEN e.action = 'CREATE' THEN 'CREATE' WHEN e.action = 'CLONE' THEN 'CLONE' WHEN e.action = 'SUBMIT' THEN 'SUBMIT' WHEN e.action = 'APPROVE' THEN 'APPROVE' WHEN e.action = 'SEND_BACK' THEN 'REJECT' "
             + "       WHEN e.action = 'ESCALATE' THEN 'ESCALATE' WHEN e.action = 'WITHDRAW' THEN 'WITHDRAW' ELSE 'OTHER' END AS action, "
             + "  e.action AS raw_action, e.project_id AS project_id, e.report_id AS report_id, e.actor_id AS actor_id, "
-            + "  (e.capacity = 'system') AS by_system, e.detail AS details "
+            + "  (e.capacity = 'system') AS by_system, e.detail AS details, 'STATUS_REPORT' AS kind, NULL::date AS eod_date "
             + " FROM status_report_event e "
             + " UNION ALL "
             + " SELECT 'A' || a.id, a.occurred_at, 'POC_ASSIGNED', a.action, a.entity_id, NULL::bigint, a.actor_id, FALSE, "
             + "  'POC changed from ' || COALESCE(NULLIF(a.before_value::jsonb ->> 'statusReportPocName', ''), 'nobody') || ' to '"
             + "  || COALESCE(NULLIF(a.after_value::jsonb ->> 'statusReportPocName', ''), 'nobody') "
             + "  || CASE WHEN COALESCE(a.after_value::jsonb ->> 'reason', 'MANUAL') = 'MANUAL' THEN '' "
-            + "          ELSE ' (' || (a.after_value::jsonb ->> 'reason') || ')' END "
+            + "          ELSE ' (' || (a.after_value::jsonb ->> 'reason') || ')' END, 'STATUS_REPORT', NULL::date "
             + " FROM audit_log a WHERE a.entity_type = 'PROJECT' AND a.action = 'STATUS_REPORT_POC_CHANGED'"
+            // SYNC-931: the EOD lifecycle rows the EOD services write to audit_log (entity EOD_ENTRY). The Daily Log keeps its PLAIN_LOG_* names; the
+            // first of its submits is a submit, a later one a resubmit. A row with no project (a whole-entry submit) still shows, with no project name.
+            + " UNION ALL "
+            + " SELECT 'O' || a.id, a.occurred_at, "
+            + "  CASE a.action WHEN 'EOD_SUBMITTED' THEN 'SUBMIT' WHEN 'EOD_RESUBMITTED' THEN 'RESUBMIT' "
+            + "       WHEN 'PLAIN_LOG_SUBMITTED' THEN CASE WHEN ROW_NUMBER() OVER (PARTITION BY a.entity_id, a.action ORDER BY a.occurred_at, a.id) > 1 THEN 'RESUBMIT' ELSE 'SUBMIT' END "
+            + "       WHEN 'EOD_APPROVED' THEN 'APPROVE' WHEN 'PLAIN_LOG_APPROVED' THEN 'APPROVE' "
+            + "       WHEN 'EOD_REJECTED' THEN 'REJECT' WHEN 'PLAIN_LOG_REJECTED' THEN 'REJECT' ELSE 'CLARIFICATION' END, "
+            + "  a.action, NULLIF(a.after_value::jsonb ->> 'projectId', '')::bigint, NULL::bigint, a.actor_id, FALSE, "
+            + "  COALESCE(NULLIF(a.after_value::jsonb ->> 'employeeName', ''), 'An employee') || ' (EOD entry)' "
+            + "  || COALESCE(' (' || NULLIF(a.after_value::jsonb ->> 'comment', '') || ')', ''), "
+            + "  'EOD', COALESCE(NULLIF(a.after_value::jsonb ->> 'entryDate', ''), NULLIF(a.after_value::jsonb ->> 'date', ''))::date "
+            + " FROM audit_log a WHERE a.entity_type = 'EOD_ENTRY' AND a.action IN ('EOD_SUBMITTED', 'EOD_RESUBMITTED', 'EOD_APPROVED', 'EOD_REJECTED', "
+            + "  'PLAIN_LOG_SUBMITTED', 'PLAIN_LOG_APPROVED', 'PLAIN_LOG_REJECTED', 'EOD_CLARIFICATION_REQUESTED', 'EOD_CLARIFICATION_REPLIED', 'EOD_CLARIFICATION_RESOLVED')"
             + ") ";
 
-    private static final String JOINED = " FROM trail t JOIN project p ON p.id = t.project_id "
+    private static final String JOINED = " FROM trail t LEFT JOIN project p ON p.id = t.project_id "
             + "LEFT JOIN status_report r ON r.id = t.report_id LEFT JOIN app_user u ON u.id = t.actor_id ";
 
     /** "System" for an automatic action (the actor column then only records who it concerned). */
@@ -69,6 +83,7 @@ public class StatusReportAuditRepository {
         if (f == null) return;
         if (f.project() != null) { sql.append(" AND t.project_id = ?"); args.add(f.project()); }
         if (f.action() != null && !f.action().isBlank()) { sql.append(" AND t.action = ?"); args.add(f.action()); }
+        if (f.type() != null && !f.type().isBlank()) { sql.append(" AND t.kind = ?"); args.add(f.type()); }
         if (f.actorName() != null && !f.actorName().isBlank()) {
             String like = "%" + f.actorName().trim().toLowerCase().replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
             sql.append(" AND LOWER(COALESCE(").append(ACTOR_NAME).append(", '')) LIKE ? ESCAPE '!'");
@@ -89,7 +104,7 @@ public class StatusReportAuditRepository {
     public List<Entry> page(Filters f, boolean newestFirst, int offset, int limit) {
         List<Object> args = new ArrayList<>();
         StringBuilder sql = new StringBuilder(TRAIL).append("SELECT t.id, t.at, t.action, t.raw_action, t.project_id, p.name, t.report_id, "
-                + "r.report_type, r.period_start, r.period_date, t.actor_id, ").append(ACTOR_NAME).append(", CASE WHEN t.by_system THEN NULL ELSE u.role END, t.details").append(JOINED);
+                + "CASE WHEN t.kind = 'EOD' THEN 'EOD' ELSE r.report_type END, r.period_start, COALESCE(r.period_date, t.eod_date), t.actor_id, ").append(ACTOR_NAME).append(", CASE WHEN t.by_system THEN NULL ELSE u.role END, t.details").append(JOINED);
         where(f, sql, args);
         String dir = newestFirst ? "DESC" : "ASC";   // a constant, never request text
         sql.append(" ORDER BY t.at ").append(dir).append(", t.id ").append(dir).append(" LIMIT ? OFFSET ?");
@@ -111,7 +126,7 @@ public class StatusReportAuditRepository {
                 case "POC_ASSIGNED" -> c[0] += n;
                 case "CREATE" -> c[1] += n;
                 case "CLONE" -> c[2] += n;
-                case "SUBMIT", "RESUBMIT" -> c[3] += n;
+                case "SUBMIT", "RESUBMIT" -> c[3] += n;     // CLARIFICATION falls to "other"
                 case "WITHDRAW" -> c[4] += n;
                 case "APPROVE" -> c[5] += n;
                 case "REJECT" -> c[6] += n;
@@ -124,12 +139,12 @@ public class StatusReportAuditRepository {
 
     /** Dropdown choices: the projects that have at least one entry, unaffected by the current filters. */
     public List<Option> projects() {
-        return jdbc.query(TRAIL + "SELECT DISTINCT p.id, p.name" + JOINED + " ORDER BY p.name",
+        return jdbc.query(TRAIL + "SELECT DISTINCT p.id, p.name" + JOINED + " WHERE p.id IS NOT NULL ORDER BY p.name",
                 (rs, i) -> new Option(rs.getLong(1), rs.getString(2)));
     }
 
     private static Entry map(ResultSet rs) throws SQLException {
-        return new Entry(rs.getString(1), instant(rs, 2), rs.getString(3), rs.getString(4), rs.getLong(5), rs.getString(6),
+        return new Entry(rs.getString(1), instant(rs, 2), rs.getString(3), rs.getString(4), (Long) rs.getObject(5), rs.getString(6),
                 (Long) rs.getObject(7), rs.getString(8), rs.getObject(9, LocalDate.class), rs.getObject(10, LocalDate.class),
                 (Long) rs.getObject(11), rs.getString(12), AdminStatusReportRepository.roleLabel(rs.getString(13)), rs.getString(14));
     }

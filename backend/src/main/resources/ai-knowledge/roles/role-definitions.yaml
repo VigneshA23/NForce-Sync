@@ -44,7 +44,7 @@ knowledge:
       - Open, reply to and resolve clarifications on a pending piece they review (Team Inbox,
         /team/eod-inbox).
       - Approve or reject the Daily and Weekly status reports of the projects they lead (Status Report
-        Approvals); a report not decided in 48 hours also goes to the PM.
+        Approvals); a report not decided within the configured escalation time (48 hours by default) also goes to the PM.
       - See the team dashboard, team utilization, team blockers and team reports (EOD by employee,
         Missing EOD).
       A Team Lead cannot approve or reject their own EOD piece. A Team Lead's own EOD for a project
@@ -69,7 +69,7 @@ knowledge:
         reports (including Missing EOD) scoped to their projects.
       - Assign and change the Status Report POC of each project they manage (Status Report POC in the
         PM menu), see every submitted status report of their projects, and decide the ones escalated
-        to them after 48 hours or filed by a POC who is the Team Lead.
+        to them after the configured escalation time or filed by a POC who is the Team Lead.
       - Approve or reject only the EOD pieces that were escalated to them (Escalated Approvals,
         /projects/approvals), or pieces of a project that has no Team Lead. A PM cannot approve
         other pieces; the app says "Project Managers can approve or reject only the pieces

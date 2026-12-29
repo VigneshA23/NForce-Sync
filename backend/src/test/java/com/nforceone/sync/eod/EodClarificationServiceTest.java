@@ -46,6 +46,7 @@ class EodClarificationServiceTest {
     @Mock NotificationService notificationService;
     @Mock PmScopeService pmScopeService;
     @Mock EodProjectApprovalRepository pieceRepository;
+    @Mock com.nforceone.sync.auth.AuditLogRepository auditLogRepository;
 
     private EodClarificationService service;
 
@@ -60,7 +61,8 @@ class EodClarificationServiceTest {
     void setUp() {
         service = new EodClarificationService(1_000_000L, 10_000_000L, entryRepository, clarificationRepository,
                 replyRepository, attachmentRepository, readStateRepository, taskRepository, userRepository,
-                notificationService, pmScopeService, pieceRepository);
+                notificationService, pmScopeService, pieceRepository,
+                auditLogRepository);
 
         employee = user(1L, "Akhila S", AppUser.Role.EMPLOYEE);
         lead     = user(3L, "Vignesh A", AppUser.Role.EMPLOYEE);
@@ -137,6 +139,18 @@ class EodClarificationServiceTest {
         assertSame(lead, saved.getValue().getOpenedByApprover());
         verify(notificationService).send(eq(employee.getId()), eq("EOD_CLARIFICATION_REQUESTED"),
                 anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void open_and_employeeReply_eachWriteOneAuditRow() {      // SYNC-931
+        service.open(100L, lead.getEmail(), null);
+        ArgumentCaptor<com.nforceone.sync.auth.AuditLog> row = ArgumentCaptor.forClass(com.nforceone.sync.auth.AuditLog.class);
+        verify(auditLogRepository).save(row.capture());
+        assertEquals("EOD_CLARIFICATION_REQUESTED", row.getValue().getAction());
+        assertEquals("EOD_ENTRY", row.getValue().getEntityType());
+        assertEquals(100L, row.getValue().getEntityId());
+        assertSame(lead, row.getValue().getActor());
+        assertTrue(row.getValue().getAfterValue().contains("2026-09-01"), row.getValue().getAfterValue());
     }
 
     @Test

@@ -35,7 +35,7 @@ knowledge:
 
       "You cannot decide this report": only the approver the report was routed to (the Team Lead, or
       the PM when the POC is the Team Lead) can decide it, and the project's PM once it has escalated
-      after 48 hours. Admins and Super Admins can read but never decide, and nobody decides their own
+      (after the configured escalation time (48 hours by default)). Admins and Super Admins can read but never decide, and nobody decides their own
       report.
 
       "Only this project's Status Report POC can do that": filing, editing, submitting and withdrawing

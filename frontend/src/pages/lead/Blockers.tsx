@@ -399,11 +399,11 @@ function DetailPanel({ b, range, onClose, readOnly = false, variant = 'lead' }: 
           <span style={{ color: 'var(--txt-dim)', fontWeight: 600 }}>Category: </span>
           {b.categoryName ?? 'Blocked task'}
         </div>
-        <div style={{ fontSize: 13, color: 'var(--txt-mut)', lineHeight: 1.4, marginBottom: 6 }}>
+        <div style={{ fontSize: 13, color: 'var(--txt-mut)', lineHeight: 1.4, marginBottom: 6, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
           <span style={{ color: 'var(--txt-dim)', fontWeight: 600 }}>Description: </span>
           {b.description || 'No description provided.'}
         </div>
-        <div style={{ fontSize: 13, color: 'var(--txt-mut)', lineHeight: 1.4, marginBottom: 10 }}>
+        <div style={{ fontSize: 13, color: 'var(--txt-mut)', lineHeight: 1.4, marginBottom: 10, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
           <span style={{ color: 'var(--txt-dim)', fontWeight: 600 }}>Reason: </span>
           {b.blockerReason ?? 'No detail provided.'}
         </div>
@@ -643,8 +643,8 @@ export default function Blockers({ variant = 'lead' }: { variant?: BlockersVaria
     : null;
 
   return (
-    <div className="nf-r-stack" style={{ display: 'grid', gridTemplateColumns: selectedBlocker ? '1.7fr 1fr' : '1fr', gap: 16, alignItems: 'start' }}>
-      <div>
+    <div className="nf-r-stack" style={{ display: 'grid', gridTemplateColumns: selectedBlocker ? 'minmax(0, 1.7fr) minmax(0, 1fr)' : 'minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
+      <div style={{ minWidth: 0 }}>
         {isSuperAdmin && (
           <ReporteeScopePicker role="LEAD" label="Team Lead" value={teamLeadId} onChange={setTeamLeadId} />
         )}
@@ -841,7 +841,7 @@ export default function Blockers({ variant = 'lead' }: { variant?: BlockersVaria
         // top: 72 = the sticky topbar's 56px + a 16px gap, so this panel settles just below it
         // rather than butting up against it — DetailPanel's own maxHeight (100vh - 88px) leaves
         // the matching 16px of breathing room below.
-        <div style={{ position: 'sticky', top: 72 }}>
+        <div style={{ position: 'sticky', top: 72, minWidth: 0 }}>
           <DetailPanel b={selectedBlocker} range={range} onClose={() => setSelectedTaskId(null)} readOnly={isSuperAdmin} variant={variant} />
         </div>
       )}

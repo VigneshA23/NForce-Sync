@@ -72,7 +72,8 @@ class EodClarificationPerPieceTest {
     void setUp() {
         service = new EodClarificationService(1_000_000L, 10_000_000L, entryRepository, clarificationRepository,
                 replyRepository, attachmentRepository, readStateRepository, taskRepository, userRepository,
-                notificationService, pmScopeService, pieceRepository);
+                notificationService, pmScopeService, pieceRepository,
+                org.mockito.Mockito.mock(com.nforceone.sync.auth.AuditLogRepository.class));
 
         employee  = user(1L, "Sravani Pilla");
         syncLead  = user(3L, "Vignesh Appani");

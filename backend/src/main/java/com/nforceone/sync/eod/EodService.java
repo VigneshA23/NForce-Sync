@@ -571,6 +571,7 @@ public class EodService {
         }
 
         OffsetDateTime now = OffsetDateTime.now();
+        boolean resubmission = entry.getSubmittedAt() != null;      // SYNC-931: a first submit has never been stamped
         entry.setStatus(EodEntry.Status.SUBMITTED);
         entry.setSubmittedAt(now);
         entry.setUpdatedAt(now);
@@ -585,8 +586,12 @@ public class EodService {
 
         EodEntry saved = entryRepository.save(entry);
 
-        // Audit log: EOD submitted (PLAIN_LOG form only — PROJECT_GROUPED is already covered
-        // by the legacy ApprovalAction record written per piece).
+        // Audit log: EOD submitted. SYNC-931: the project form is audited too (the per-piece ApprovalAction record is the approval
+        // history, not the Admin Audit Log), and a submit after a rejection is told apart from a first one.
+        if (saved.getEntryForm() != EodEntry.EntryForm.PLAIN_LOG) {
+            writeAuditLog(EodContent.AUDIT_ENTITY, saved.getId(), resubmission ? EodAuditPayload.RESUBMITTED : EodAuditPayload.SUBMITTED,
+                    employee, EodAuditPayload.of(saved, null, null, null));
+        }
         if (saved.getEntryForm() == EodEntry.EntryForm.PLAIN_LOG) {
             writeAuditLog("EOD_ENTRY", saved.getId(), "PLAIN_LOG_SUBMITTED", employee,
                     "{\"date\":\"" + saved.getEntryDate() + "\",\"logTotalHours\":"
@@ -1077,6 +1082,7 @@ public class EodService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "All tasks must have a category assigned");
             }
+            requireCategoryActive(task.getTaskCategory());
 
             boolean leaveRow = isLeaveRow(task);
 
@@ -1200,8 +1206,9 @@ public class EodService {
     private void validatePlainLog(EodEntry entry) {
         List<EodLogLine> lines = logLineRepository.findByEntryIdOrderBySortOrderAscIdAsc(entry.getId());
         // Same scope rule as saveDraft, re-checked here so it cannot be bypassed by submitting lines that
-        // were saved under another mode. Scope only: a category deactivated since the save does not block.
+        // were saved under another mode. SYNC-933: a category an Admin deactivated since the save (this session may predate it) blocks too.
         for (EodLogLine line : lines) {
+            requireCategoryActive(line.getCategory());
             String scopeError = BenchModePolicy.scopeMismatch(line.getCategory(), Boolean.TRUE.equals(entry.getBenchMode()));
             if (scopeError != null) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, scopeError);
@@ -1674,8 +1681,17 @@ public class EodService {
         }
     }
 
+    /** SYNC-933: submit re-reads the category, so one deactivated after the form was opened or the draft saved is refused, not silently accepted. */
+    private static void requireCategoryActive(com.nforceone.sync.project.TaskCategory category) {
+        if (category != null && Boolean.FALSE.equals(category.getActive())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Category \"" + category.getName() + "\" is inactive. Choose another category before submitting.");
+        }
+    }
+
     private void writeAuditLog(String entityType, Long entityId, String action,
                                 AppUser actor, String afterValue) {
+        if (auditLogRepository == null) return;      // hand-built services in unit tests
         AuditLog al = new AuditLog();
         al.setEntityType(entityType);
         al.setEntityId(entityId);

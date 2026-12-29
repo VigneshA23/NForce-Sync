@@ -13,7 +13,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { PageHeader } from '../../components/PageHeader';
 import {
   getStatusAuditSummary, listStatusAudit,
-  type StatusAuditAction, type StatusAuditEntry, type StatusAuditFilters,
+  type StatusAuditAction, type StatusAuditEntry, type StatusAuditFilters, type StatusAuditType,
 } from '../../api/adminStatusReportAudit';
 import { formatAuditDate } from '../../lib/auditLog';
 import { reportDateOf } from '../../lib/statusReportAudit';
@@ -33,6 +33,7 @@ const ACTIONS: { key: StatusAuditAction; label: string; color: string; filter: b
   { key: 'REJECT',       label: 'Reject',       color: '#E4373D', filter: true },
   { key: 'ESCALATE',     label: 'Escalate',     color: '#E89024', filter: true },
   { key: 'WITHDRAW',     label: 'Withdraw',     color: '#8A94A6', filter: true },
+  { key: 'CLARIFICATION', label: 'Clarification', color: '#C9A227', filter: true },
   { key: 'OTHER',        label: 'Other',        color: '#9B6DFF', filter: true },
 ];
 const ACTION_BY_KEY = new Map(ACTIONS.map(a => [a.key, a]));
@@ -40,6 +41,7 @@ const ACTION_BY_KEY = new Map(ACTIONS.map(a => [a.key, a]));
 type DateRangePreset = '' | '7' | '30' | '90' | 'custom';
 
 interface DraftFilters {
+  type: string;
   project: string;
   action: string;
   actorName: string;
@@ -48,7 +50,7 @@ interface DraftFilters {
   customTo: string;   // yyyy-MM-dd
 }
 
-const EMPTY_DRAFT: DraftFilters = { project: '', action: '', actorName: '', rangePreset: '', customFrom: '', customTo: '' };
+const EMPTY_DRAFT: DraftFilters = { type: '', project: '', action: '', actorName: '', rangePreset: '', customFrom: '', customTo: '' };
 
 /** A draft filter set as the query the server understands (a preset becomes a concrete from-instant). */
 function resolveFilters(d: DraftFilters): StatusAuditFilters {
@@ -63,6 +65,7 @@ function resolveFilters(d: DraftFilters): StatusAuditFilters {
     from = since.toISOString();
   }
   return {
+    type: (d.type || undefined) as StatusAuditType | undefined,
     project: d.project ? Number(d.project) : undefined,
     action: (d.action || undefined) as StatusAuditAction | undefined,
     actorName: d.actorName.trim() || undefined,
@@ -120,10 +123,10 @@ function DetailDrawer({ entry, onClose }: { entry: StatusAuditEntry; onClose: ()
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px 12px' }}>
-            <DetailField label="Project" value={entry.projectName} />
-            <DetailField label="Report date" value={reportDateOf(entry)} />
-            <DetailField label="Report type" value={entry.reportType === 'WEEKLY' ? 'Weekly' : entry.reportType === 'DAILY' ? 'Daily' : '—'} />
-            <DetailField label="Report ID" value={entry.reportId ?? '—'} />
+            <DetailField label="Project" value={entry.projectName ?? '—'} />
+            <DetailField label={entry.reportType === 'EOD' ? 'EOD date' : 'Report date'} value={reportDateOf(entry)} />
+            <DetailField label="Record" value={entry.reportType === 'EOD' ? 'EOD entry' : entry.reportType === 'WEEKLY' ? 'Weekly status report' : entry.reportType === 'DAILY' ? 'Daily status report' : '—'} />
+            <DetailField label="Report ID" value={entry.reportType === 'EOD' ? '—' : entry.reportId ?? '—'} />
             <DetailField label="Action" value={a.label} />
             <DetailField label="Recorded as" value={entry.rawAction} />
           </div>
@@ -183,7 +186,7 @@ export default function StatusReportAudit() {
       <div style={{ minWidth: 0 }}>
         <PageHeader
           title="Status Report Audit"
-          subtitle="Every status-report action — POC assignment, submit, resubmit, approve, reject and escalation — so decisions are traceable."
+          subtitle="Every status-report and EOD action — POC assignment, submit, resubmit, approve, reject, clarification and escalation — so decisions are traceable."
         />
 
         {summary && (
@@ -198,6 +201,14 @@ export default function StatusReportAudit() {
           display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16, alignItems: 'flex-end',
           padding: '14px 16px', background: 'var(--panel)', border: '1px solid var(--line)', borderRadius: 10,
         }}>
+          <div>
+            <label style={labelStyle} htmlFor="sra-type">Type</label>
+            <select id="sra-type" value={draft.type} onChange={e => setDraft(d => ({ ...d, type: e.target.value }))} style={filterSelectStyle}>
+              <option value="">All</option>
+              <option value="STATUS_REPORT">Status Reports</option>
+              <option value="EOD">EOD</option>
+            </select>
+          </div>
           <div>
             <label style={labelStyle} htmlFor="sra-project">Project</label>
             <select id="sra-project" value={draft.project} onChange={e => setDraft(d => ({ ...d, project: e.target.value }))} style={filterSelectStyle}>
@@ -304,7 +315,7 @@ export default function StatusReportAudit() {
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--txt)' }}>
                             {entry.action === 'ESCALATE' ? <AlertTriangle size={13} aria-hidden="true" style={{ color: 'var(--txt-dim)', flexShrink: 0 }} />
                               : <UserCog size={13} aria-hidden="true" style={{ color: 'var(--txt-dim)', flexShrink: 0 }} />}
-                            {entry.projectName}
+                            {entry.projectName ?? '—'}
                           </span>
                         </td>
                         <td style={tdStyle}><span style={{ fontSize: 11.5, color: 'var(--txt-dim)', whiteSpace: 'nowrap' }}>{reportDateOf(entry)}</span></td>

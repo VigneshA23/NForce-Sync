@@ -16,9 +16,14 @@ public final class AuditLogSpecs {
                 entityType == null ? null : cb.equal(root.get("entityType"), entityType);
     }
 
+    /** One stored action, or several separated by commas (SYNC-931: "Approve" is EOD_APPROVED for the project form and PLAIN_LOG_APPROVED for the Daily Log). */
     public static Specification<AuditLog> actionIs(String action) {
-        return (root, query, cb) ->
-                action == null ? null : cb.equal(root.get("action"), action);
+        return (root, query, cb) -> {
+            if (action == null || action.isBlank()) return null;
+            List<String> actions = java.util.Arrays.stream(action.split(",")).map(String::trim).filter(a -> !a.isEmpty()).toList();
+            if (actions.isEmpty()) return null;
+            return actions.size() == 1 ? cb.equal(root.get("action"), actions.get(0)) : root.get("action").in(actions);
+        };
     }
 
     public static Specification<AuditLog> actorIdIs(Long actorId) {
