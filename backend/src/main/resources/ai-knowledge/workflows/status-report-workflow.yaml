@@ -34,12 +34,12 @@ knowledge:
       too (the first decision wins).
 
       The approver either approves it (state Approved) or rejects it with a comment (state
-      Rejected, shown in the data as "sent back"). If nobody decides within 48 hours of the submit it
+      Rejected, shown in the data as "sent back"). If nobody decides within the configured escalation time (48 hours by default) of the submit it
       is escalated to the project's PM, who may then approve or reject it alongside the Team Lead;
       the first decision wins.
 
       States you will see: Draft, Pending (waiting for the Team Lead), Pending PM (the POC is the Team
-      Lead, so the PM decides), Escalated (no decision in 48 hours, now with the PM too), Approved
+      Lead, so the PM decides), Escalated (no decision within the configured escalation time, now with the PM too), Approved
       and Rejected. A report that waits for a decision can be withdrawn by its POC, which turns it
       back into a Draft. An Approved report cannot be withdrawn or edited.
 
@@ -52,11 +52,12 @@ knowledge:
     workflowId: status-report.escalation
     version: 1
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
-    title: 48-hour escalation of a status report to the PM
+    title: Escalation of a status report to the PM
     synonyms:
       - status report escalation
       - escalated status report
       - 48 hours status report
+      - status report escalation time
       - why is my status report escalated
       - when does a status report go to the pm
       - team lead did not approve the status report
@@ -65,8 +66,8 @@ knowledge:
       - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportEscalationScheduler.java
       - backend/src/main/java/com/nforceone/sync/statusreport/daily/StatusReportPolicy.java
     body: |
-      When a submitted Daily or Weekly Status Report has not been approved or rejected within 48
-      hours of its submit time (the limit is a business setting and 48 hours is the default), Sync
+      When a submitted Daily or Weekly Status Report has not been approved or rejected within the configured
+      escalation time of its submit time (an Admin sets it in Business Rules, separately from the EOD one; 48 hours is the default), Sync
       escalates it to the project's PM. A background job checks every 5 minutes, so an escalation
       happens at most a few minutes after the limit. The clock is the submit time, and it restarts
       when a rejected report is resubmitted.
@@ -104,7 +105,7 @@ knowledge:
       The POC then edits the same report and submits it again.
 
       A resubmission is routed like a first submit: it goes to the Team Lead first (or the PM when the
-      POC is the Team Lead), even if the PM rejected it after an escalation, and the 48-hour clock
+      POC is the Team Lead), even if the PM rejected it after an escalation, and the escalation clock
       starts again. The earlier rejected version is kept and shown as a "Superseded" version with its
       rejection comment, so the history of what was rejected is not lost.
 

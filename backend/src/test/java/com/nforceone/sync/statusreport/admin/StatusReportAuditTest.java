@@ -36,7 +36,7 @@ class StatusReportAuditTest {
     StatusReportAuditService service = new StatusReportAuditService(repo, store);
 
     static Entry entry(String id, String action) {
-        return new Entry(id, Instant.parse("2026-12-07T14:13:00Z"), action, "SUBMIT", 4, "Alpha Platform", 21L, "DAILY",
+        return new Entry(id, Instant.parse("2026-12-07T14:13:00Z"), action, "SUBMIT", 4L, "Alpha Platform", 21L, "DAILY",
                 java.time.LocalDate.of(2026, 12, 7), java.time.LocalDate.of(2026, 12, 7), 9L, "Olu Poc", "Employee", "Daily report");
     }
 
@@ -81,7 +81,16 @@ class StatusReportAuditTest {
     void everyDocumentedActionIsAcceptedAsAFilter() {
         when(repo.count(any())).thenReturn(0);
         for (String action : StatusReportAuditDtos.ACTIONS) service.list(new Filters(null, action, null, null, null), 0, 8, true);
-        assertThat(StatusReportAuditDtos.ACTIONS).containsExactly("POC_ASSIGNED", "CREATE", "CLONE", "SUBMIT", "RESUBMIT", "APPROVE", "REJECT", "ESCALATE", "WITHDRAW", "OTHER");
+        assertThat(StatusReportAuditDtos.ACTIONS).containsExactly("POC_ASSIGNED", "CREATE", "CLONE", "SUBMIT", "RESUBMIT", "APPROVE", "REJECT", "ESCALATE", "WITHDRAW", "CLARIFICATION", "OTHER");
+    }
+
+    @Test
+    void theTypeFilterAcceptsStatusReportAndEodAndRefusesAnythingElse() {   // SYNC-931
+        when(repo.count(any())).thenReturn(0);
+        for (String type : StatusReportAuditDtos.TYPES) service.list(new Filters(null, null, null, null, null, type), 0, 8, true);
+        assertThat(StatusReportAuditDtos.TYPES).containsExactly("STATUS_REPORT", "EOD");
+        org.junit.jupiter.api.Assertions.assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.list(new Filters(null, null, null, null, null, "BLOCKER"), 0, 8, true));
     }
 
     @Test

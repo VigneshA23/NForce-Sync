@@ -174,12 +174,16 @@ class ApprovalPieceNotificationTest {
     }
 
     @Test
-    void approve_projectGrouped_noAuditLogWritten() {
+    void approve_projectGrouped_writesAnEodApprovedAuditRow_notThePlainLogOne() {
         stubForApprove();
 
-        service.approve(1L, ACTOR_EMAIL, null);
+        service.approve(1L, ACTOR_EMAIL, "looks good");
 
-        // PROJECT_GROUPED approval does NOT write the old PLAIN_LOG_APPROVED audit log
-        verify(auditLogRepository, never()).save(any());
+        // SYNC-931: the project form is audited as EOD_APPROVED (the Daily Log keeps PLAIN_LOG_APPROVED)
+        ArgumentCaptor<com.nforceone.sync.auth.AuditLog> row = ArgumentCaptor.forClass(com.nforceone.sync.auth.AuditLog.class);
+        verify(auditLogRepository).save(row.capture());
+        assertEquals("EOD_APPROVED", row.getValue().getAction());
+        assertEquals("EOD_ENTRY", row.getValue().getEntityType());
+        assertTrue(row.getValue().getAfterValue().contains("looks good"), row.getValue().getAfterValue());
     }
 }

@@ -179,6 +179,9 @@ class StatusReportPocControllerTest {
     String register(AppUser u) {
         when(userRepository.findByEmailAndDeletedAtIsNull(u.getEmail())).thenReturn(Optional.of(u));
         when(userRepository.findById(u.getId())).thenReturn(Optional.of(u));
+        // SYNC-932: the JWT filter asks whether the token holder is still an active account. These tests probe the endpoint's own rules
+        // (including a deactivated PM, refused 403 by the service), so the sign-in itself is let through.
+        when(userRepository.existsByEmailAndStatusAndDeletedAtIsNull(eq(u.getEmail()), eq(AppUser.Status.ACTIVE))).thenReturn(true);
         Claims claims = org.mockito.Mockito.mock(Claims.class);
         when(claims.getSubject()).thenReturn(u.getEmail());
         when(claims.get("role", String.class)).thenReturn(u.getRole().name());

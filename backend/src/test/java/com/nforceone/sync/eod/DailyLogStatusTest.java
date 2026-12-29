@@ -151,6 +151,20 @@ class DailyLogStatusTest {
         return assertThrows(ResponseStatusException.class, () -> submitChecks(e));
     }
 
+    // ── SYNC-933: a category deactivated after the form was opened must not be submittable ──────
+
+    @Test
+    void submitRefusesALineWhoseCategoryWasDeactivatedSinceTheSave() {
+        for (DailyLogUser u : everyDailyLogUser()) {
+            persisted(u, line(u, 1, "8.0", EodTask.TaskStatus.COMPLETED, null));
+            (u.bench() ? benchCategory : managementCategory).setActive(false);
+            ResponseStatusException ex = rejected(plainEntry(u));
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+            assertTrue(ex.getReason().contains("is inactive"), ex.getReason());
+            (u.bench() ? benchCategory : managementCategory).setActive(true);
+        }
+    }
+
     // ── submit: a Status on every line ───────────────────────────────────────────
 
     @Test

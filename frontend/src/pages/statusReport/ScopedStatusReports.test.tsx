@@ -87,7 +87,7 @@ describe('PM page', () => {
     expect(screen.getByText('November 2026')).toBeTruthy();
     expect(screen.getByText('Tara Lead (TL)')).toBeTruthy();
 
-    // PM rows offer View and Excel, no Review
+    // PM rows offer View and Excel; Review only where the server says the PM may decide (none of these rows)
     expect(screen.queryByRole('link', { name: /^Review / })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Download Alpha Platform 02-12-2026 as Excel' }));
     await waitFor(() => expect(get).toHaveBeenCalledWith('/status-reports/1/excel', { responseType: 'blob' }));
@@ -97,5 +97,17 @@ describe('PM page', () => {
     expect(screen.queryByText('December 2026')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
     within(screen.getByRole('region', { name: 'Alpha Platform reports' })).getByText('December 2026');
+  });
+});
+
+describe('PM page: Review (SYNC-935)', () => {
+  it('offers Review, linking to the decision screen, only on a row the PM can decide', async () => {
+    get.mockResolvedValue({ data: list('pm', [row(7, { reportDate: '2026-12-02', canDecide: true }), row(8, { reportDate: '2026-12-01', canDecide: false })]), headers: {} } as never);
+    renderPage(<PmStatusReports />);
+    await screen.findByText('December 2026');
+    const review = screen.getAllByRole('link', { name: /^Review / });
+    expect(review).toHaveLength(1);
+    expect(review[0].getAttribute('href')).toMatch(/\?report=7$/);
+    expect(screen.getAllByRole('link', { name: /^View / })).toHaveLength(2);
   });
 });

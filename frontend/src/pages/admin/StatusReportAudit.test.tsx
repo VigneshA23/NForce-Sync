@@ -149,8 +149,21 @@ describe('filters', () => {
     renderPage();
     await screen.findByRole('table');
     const actions = within(screen.getByLabelText('Action')).getAllByRole('option').map(o => o.textContent);
-    expect(actions).toEqual(['All Actions', 'POC assigned', 'Create report', 'Clone report', 'Submit', 'Resubmit', 'Approve', 'Reject', 'Escalate', 'Withdraw', 'Other']);
+    expect(actions).toEqual(['All Actions', 'POC assigned', 'Create report', 'Clone report', 'Submit', 'Resubmit', 'Approve', 'Reject', 'Escalate', 'Withdraw', 'Clarification', 'Other']);
     expect(within(screen.getByLabelText('Project')).getAllByRole('option').map(o => o.textContent)).toEqual(['All Projects', 'Alpha Platform', 'Beta Portal']);
+  });
+
+  it('SYNC-931: EOD lines are listed with a dash for no project, and the Type filter is sent to the server', async () => {
+    listAnswer = page([entry('X1', { action: 'APPROVE', rawAction: 'EOD_APPROVED', reportType: 'EOD', reportId: null, projectId: null, projectName: null,
+      periodStart: null, periodDate: '2026-12-01', details: "Asha Rao (EOD entry)" })]);
+    renderPage();
+    const row = (await screen.findByText('Asha Rao (EOD entry)')).closest('tr')!;
+    expect(within(row).getByText('—')).toBeTruthy();                // no project on a whole-entry line
+    expect(within(row).getByText('01-12-2026')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'EOD' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Filters' }));
+    await waitFor(() => expect(lastList()).toMatchObject({ type: 'EOD' }));
+    await waitFor(() => expect(calls('/admin/status-report-audit/summary').at(-1)).toMatchObject({ type: 'EOD' }));
   });
 
   it('Clear Filters goes back to everything', async () => {

@@ -6,7 +6,10 @@ import { api } from './client';
  */
 
 /** What a person did (not the stored word). RESUBMIT is a second or later submit of the same report; WITHDRAW is the POC taking a submitted report back. */
-export type StatusAuditAction = 'POC_ASSIGNED' | 'CREATE' | 'CLONE' | 'SUBMIT' | 'RESUBMIT' | 'APPROVE' | 'REJECT' | 'ESCALATE' | 'WITHDRAW' | 'OTHER';
+export type StatusAuditAction = 'POC_ASSIGNED' | 'CREATE' | 'CLONE' | 'SUBMIT' | 'RESUBMIT' | 'APPROVE' | 'REJECT' | 'ESCALATE' | 'WITHDRAW' | 'CLARIFICATION' | 'OTHER';
+
+/** Which records a line is about: a Status Report or (SYNC-931) an EOD entry. Omitted means both. */
+export type StatusAuditType = 'STATUS_REPORT' | 'EOD';
 
 export interface StatusAuditEntry {
   id: string;
@@ -15,11 +18,12 @@ export interface StatusAuditEntry {
   action: StatusAuditAction;
   /** The stored action word, shown in the detail panel. */
   rawAction: string;
-  projectId: number;
-  projectName: string;
+  /** null for an EOD line that is about the whole entry (a submit), not one project. */
+  projectId: number | null;
+  projectName: string | null;
   reportId: number | null;
   /** null for an entry that is not about one report (a POC assignment, an excuse). */
-  reportType: 'DAILY' | 'WEEKLY' | null;
+  reportType: 'DAILY' | 'WEEKLY' | 'EOD' | null;
   periodStart: string | null;
   periodDate: string | null;
   actorId: number | null;
@@ -59,6 +63,7 @@ export interface StatusAuditSummary {
 export interface StatusAuditFilters {
   project?: number;
   action?: StatusAuditAction;
+  type?: StatusAuditType;
   actorName?: string;
   /** ISO instants. */
   from?: string;

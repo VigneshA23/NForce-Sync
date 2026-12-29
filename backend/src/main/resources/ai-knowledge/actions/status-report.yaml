@@ -55,7 +55,7 @@ knowledge:
       Team Lead: open Status Report Approvals (Team Lead menu) for the reports waiting on you, or Status
       Reports for every report of the projects you lead. PM: open Report Review or Status Reports (PM
       menu) for the projects you manage. Open a report, read it, then Approve or Reject; a rejection
-      needs a comment of 5 to 1000 characters. A report that waited 48 hours is escalated and the PM can
+      needs a comment of 5 to 1000 characters. A report that waited past the configured escalation time (48 hours by default) is escalated and the PM can
       then decide it too; the first decision wins.
 
       Reports can be filtered by state, project and date. You can only see reports of your own projects.
