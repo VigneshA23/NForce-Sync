@@ -40,7 +40,6 @@ const TeamLeadStatusReports = lazy(() => import('./pages/statusReport/ScopedStat
 const PmStatusReports     = lazy(() => import('./pages/statusReport/ScopedStatusReports').then(m => ({ default: m.PmStatusReports })));
 const StatusReportApprovals = lazy(() => import('./pages/statusReport/StatusReportApprovalsPage'));
 const AdminStatusReports = lazy(() => import('./pages/admin/AdminStatusReports'));
-const StatusReportExcuses = lazy(() => import('./pages/admin/StatusReportExcuses'));
 const StatusReportAudit   = lazy(() => import('./pages/admin/StatusReportAudit'));
 const ProjectWorkspace    = lazy(() => import('./pages/ProjectStatus').then(m => ({ default: m.ProjectWorkspacePage })));
 const RolesAccess         = lazy(() => import('./pages/admin/RolesAccess'));
@@ -287,7 +286,6 @@ function AppRoutes() {
             <Route path="/admin/audit"        element={<AuditLog />} />
             <Route path="/admin/status-report-poc" element={<StatusReportPocCoverage />} />
             <Route path="/admin/status-reports" element={<AdminStatusReports />} />
-            <Route path="/admin/status-report-excuses" element={<StatusReportExcuses />} />
             <Route path="/admin/status-report-audit" element={<StatusReportAudit />} />
             {/* ── Super Admin (executive oversight) ──── */}
             <Route path="/admin/executive-dashboard" element={<ExecutiveDashboard />} />

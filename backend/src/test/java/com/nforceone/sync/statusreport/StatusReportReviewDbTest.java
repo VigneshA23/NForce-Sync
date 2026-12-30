@@ -14,7 +14,6 @@ import com.nforceone.sync.statusreport.daily.DailyReportDtos;
 import com.nforceone.sync.statusreport.daily.DailyReportRules;
 import com.nforceone.sync.statusreport.daily.JdbcStatusReportStore;
 import com.nforceone.sync.statusreport.daily.ReportingWindow;
-import com.nforceone.sync.statusreport.daily.StatusReportExcuseService;
 import com.nforceone.sync.statusreport.daily.StatusReportNotifier;
 import com.nforceone.sync.statusreport.daily.StatusReportPolicy;
 import com.nforceone.sync.statusreport.daily.StatusReportRejection;
@@ -62,7 +61,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Database-backed tests for Phase 2 (approve, send back, notifications, excuses) against REAL PocWriter, the real JDBC store, the
+ * Database-backed tests for Phase 2 (approve, send back, notifications) against REAL PocWriter, the real JDBC store, the
  * real services and the real after-commit notifier. WRITTEN, NOT RUN by Claude: they need a LOCAL database whose name ends in _test
  * (POC_IT_DB_URL, POC_IT_DB_USER, POC_IT_DB_PASSWORD); with those unset every test is SKIPPED, with anything else the run is REFUSED
  * (see {@link PocItDatabase}). The schema is a throwaway one built by Flyway from db/migration + db-proposed V120 and V121.
@@ -141,9 +140,6 @@ class StatusReportReviewDbTest {
             return new StatusReportReviewService(u, p, s, pol, l, e, new tools.jackson.databind.ObjectMapper());
         }
 
-        @Bean StatusReportExcuseService statusReportExcuseService(AppUserRepository u, ProjectRepository p, StatusReportStore s, BusinessClock c, ReportingWindow w) {
-            return new StatusReportExcuseService(u, p, s, c, w);
-        }
 
         /** The REAL notifier: it listens AFTER_COMMIT and writes in its own transaction, exactly as in the application. */
         @Bean StatusReportNotifier statusReportNotifier(NotificationService n, AppUserRepository u, ProjectRepository p, PlatformTransactionManager tx) {
@@ -156,7 +152,6 @@ class StatusReportReviewDbTest {
     @Autowired PocWriter writer;
     @Autowired StatusReportService service;
     @Autowired StatusReportReviewService review;
-    @Autowired StatusReportExcuseService excuseService;
 
     /* ------------------------------------------------------------------------------------------------ fixtures */
 
@@ -308,42 +303,6 @@ class StatusReportReviewDbTest {
     }
 
     /* ----------------------------------------------------------------------------------------- excuse unblocks days */
-
-    @Test
-    void anExcuseUnblocksTheLaterDaysAndTakingItBackBlocksThemAgain() {
-        long pm = user("PM"), admin = user("ADMIN"), e1 = user("EMPLOYEE"), p = project(pm);
-        allocate(p, e1);
-        writer.change(p, 0, e1, load(pm), PocChangeReason.MANUAL);
-
-        // 23 Nov was never filed: the 24th is refused
-        StatusReportRejection blocked = (StatusReportRejection) assertThrows(StatusReportRejection.class,
-                () -> service.create(email(e1), body(p, "2026-11-24", "blocked")));
-        assertEquals("missed_days", ((DailyReportRules.RuleIssue) blocked.getRules().get(0)).code());
-
-        // a reason is required, the future is refused, and only Admin / Super Admin may
-        assertEquals("REASON_REQUIRED", ((StatusReportRejection) assertThrows(StatusReportRejection.class,
-                () -> excuseService.excuse(email(admin), new DailyReportDtos.ExcuseRequest(p, "2026-11-23", " ")))).getCode());
-        assertEquals("FUTURE_DATE", ((StatusReportRejection) assertThrows(StatusReportRejection.class,
-                () -> excuseService.excuse(email(admin), new DailyReportDtos.ExcuseRequest(p, "2026-11-27", "r")))).getCode());
-        assertStatus(403, () -> excuseService.excuse(email(pm), new DailyReportDtos.ExcuseRequest(p, "2026-11-23", "On Hold")));
-
-        excuseService.excuse(email(admin), new DailyReportDtos.ExcuseRequest(p, "2026-11-23", "Project was On Hold"));
-        assertEquals(1, count("SELECT count(*) FROM status_report_excuse WHERE project_id = ? AND excused_date = DATE '2026-11-23'", p));
-        assertEquals(1, count("SELECT count(*) FROM status_report_event WHERE project_id = ? AND action = 'EXCUSE' AND actor_id = ?", p, admin));
-
-        DailyReportDtos.Board board = service.board(email(e1), null);
-        assertEquals("excused", board.projects().get(0).days().stream().filter(d -> d.date().equals(LocalDate.of(2026, 11, 23))).findFirst().orElseThrow().status());
-        long id = filed(email(e1), p, "2026-11-24");                                    // now allowed, and submittable
-        assertEquals("SUBMITTED", jdbc.queryForObject("SELECT state FROM status_report WHERE id = ?", String.class, id));
-
-        excuseService.unexcuse(email(admin), p, "2026-11-23");
-        assertEquals(0, count("SELECT count(*) FROM status_report_excuse WHERE project_id = ?", p));
-        assertEquals(1, count("SELECT count(*) FROM status_report_event WHERE project_id = ? AND action = 'UNEXCUSE'", p));
-        StatusReportRejection again = (StatusReportRejection) assertThrows(StatusReportRejection.class,
-                () -> service.create(email(e1), body(p, "2026-11-25", "blocked again")));
-        assertEquals("missed_days", ((DailyReportRules.RuleIssue) again.getRules().get(0)).code());
-        assertTrue(service.board(email(e1), null).projects().get(0).missing().stream().anyMatch(m -> m.date().equals(LocalDate.of(2026, 11, 23))));
-    }
 
     @Test
     void theSubmitNoticeReachesTheProjectsPmAfterCommitAndNobodyIsToldOfARolledBackSubmit() {

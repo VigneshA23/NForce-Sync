@@ -116,7 +116,7 @@ knowledge:
     type: WORKFLOW
     module: status-report
     workflowId: status-report.filing-rules
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: Rules for filing a Daily or Weekly Status Report
     synonyms:
@@ -145,16 +145,16 @@ knowledge:
 
       Weekly report: one per project per week, identified by its Monday. No future weeks, no weeks
       before the project's first owed week, and no week where every working day is a holiday or
-      excused. A draft can be saved early in the week, but the week is submitted from its last
+      already excused. A draft can be saved early in the week, but the week is submitted from its last
       working day. A late submission is allowed and is only labelled late.
 
-      A day the POC did not file shows as missing; Admins and Super Admins can excuse a missed day with a reason (Report Excuses).
+      A day the POC did not file shows as missing.
 
   - knowledgeId: workflow.status-report.reminders
     type: WORKFLOW
     module: status-report
     workflowId: status-report.reminders
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: Reminders for a missing Daily or Weekly Status Report
     synonyms:
@@ -178,7 +178,7 @@ knowledge:
       deadline the EOD reminder uses) and the project's Daily report for that day is still not Submitted or
       Approved, the POC gets one in-app notification that lists every project they owe for that day. A Draft or
       a rejected report still counts as not filed. Weekends, company holidays, days before reporting started
-      and days an Admin excused are never owed. A POC with no shift has no deadline and is not reminded.
+      and days already excused are never owed. A POC with no shift has no deadline and is not reminded.
 
       Weekly: the POC is reminded on the week's last working day (normally Friday afternoon) that the week's
       report is due, and again on the following Monday morning as a last call if it is still not submitted.

@@ -65,7 +65,6 @@ final class StatusReportWorld {
     String weeklyOwedFrom = "2026-11-23";
     StatusReportReviewService review;
     ReportingWindow window;
-    StatusReportExcuseService excuses;
     /** Everything the services published (notices), in order; delivery after commit is the notifier's own test. */
     final List<Object> published = new ArrayList<>();
     final org.springframework.context.ApplicationEventPublisher publisher = published::add;
@@ -144,7 +143,6 @@ final class StatusReportWorld {
         weekly = new WeeklyReportService(users, projects, holidays, clock, policy, capability, store, window,
                 new WeeklySettings(weeklyOwedFrom), publisher);
         review = new StatusReportReviewService(users, projects, store, policy, leads, publisher, new tools.jackson.databind.ObjectMapper());
-        excuses = new StatusReportExcuseService(users, projects, store, clock, window);
         return this;
     }
 
