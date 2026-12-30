@@ -87,7 +87,7 @@ knowledge:
   - knowledgeId: term.allocation
     type: TERM
     module: projects
-    version: 1
+    version: 2
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: "Allocation terminology"
     synonyms:
@@ -97,8 +97,8 @@ knowledge:
     body: |
       "Allocation" (also "assigning someone to a project" or "staffing") means giving an employee
       a percentage share of their time on a specific project for a date range. It is set up by
-      that project's Project Manager on the Projects & Allocation page. An employee can be
-      allocated to more than one project at once, but a Project Manager cannot allocate someone
+      an Admin or Super Admin, not by the Project Manager. An employee can be
+      allocated to more than one project at once, but never
       past 100% of their time across overlapping date ranges.
 
   - knowledgeId: term.overtime

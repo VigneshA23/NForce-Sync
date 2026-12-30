@@ -24,10 +24,9 @@ knowledge:
   - knowledgeId: action.projects.create-and-manage
     type: ACTION
     module: projects
-    pageId: projects-allocation
     actionId: projects.manage
-    version: 1
-    audience: [PM]
+    version: 2
+    audience: [PM, ADMIN, SUPERADMIN]
     title: Creating and managing a project
     synonyms:
       - create a new project
@@ -46,15 +45,16 @@ knowledge:
         dashboards and reports to "their" projects.
       A project's Team Lead and its overseeing Project Manager are set when the project is
       created and can be changed later; the person set for either must hold that exact role.
-      Only Project Manager or Super Admin can create or update projects.
+      Only an Admin or Super Admin can create or update projects. Admins do this on the
+      Projects & Allocation page.
 
   - knowledgeId: action.projects.allocation
     type: ACTION
     module: projects
     pageId: projects-allocation
     actionId: projects.allocate
-    version: 1
-    audience: [PM]
+    version: 2
+    audience: [ADMIN]
     title: Allocating an employee to a project
     synonyms:
       - assign an employee to a project
@@ -76,4 +76,26 @@ knowledge:
         an employee with no reporting manager set can't be allocated to anything until one is.
       - The end date can't be before the start date, and the start date can't be earlier than the
         project's own start date.
-      Only that project's Project Manager, or a Super Admin, can allocate to it.
+      Only an Admin or Super Admin can allocate. Admins do this on the Projects & Allocation
+      page.
+
+  - knowledgeId: action.projects.pm-request-changes
+    type: ACTION
+    module: projects
+    actionId: projects.pm-request-changes
+    version: 1
+    audience: [PM]
+    title: Creating a project or allocating an employee as a Project Manager
+    synonyms:
+      - create a new project
+      - allocate an employee to a project
+      - assign someone to my project
+      - change a project's team lead
+    sources:
+      - backend/src/main/java/com/nforceone/sync/project/ProjectController.java
+      - backend/src/main/java/com/nforceone/sync/project/AllocationController.java
+    body: |
+      A Project Manager cannot create or edit projects, change a Team Lead, or allocate
+      employees. Only an Admin or Super Admin can do these, so ask your Admin to make the
+      change. An allocation is a percentage between 10% and 100%, in steps of 10, and an
+      employee's total across overlapping dates cannot exceed 100%.

@@ -83,10 +83,10 @@ pages:
   - pageId: projects-allocation
     module: projects
     variants:
-      - roles: [PM]
+      - roles: [ADMIN]
         label: "Projects & Allocation"
-        route: /projects
-        description: "Create/update projects and allocate employees to them (percentage-based, date-ranged), for the Project Manager's own projects."
+        route: /admin/projects
+        description: "Create/update projects and allocate employees to them (percentage-based, date-ranged), across all projects."
 
   - pageId: utilization
     module: utilization
