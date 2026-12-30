@@ -2,7 +2,7 @@ import {
   LayoutDashboard, ClipboardList, BarChart3, Activity,
   ClipboardCheck, AlertOctagon, Inbox,
   FolderKanban, Users,
-  Lock, Settings, Bot, ScrollText, Building2, UserCheck, CalendarOff, FileText, FileSearch,
+  Lock, Settings, Bot, ScrollText, Building2, UserCheck, FileText, FileSearch,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Role } from './types';
@@ -73,8 +73,6 @@ export const STATUS_REPORT_POC_PATH = '/projects/status-report-poc';
 /** Admin / Super Admin: the read-only list of projects with no usable Status Report POC. */
 export const ADMIN_POC_COVERAGE_PATH = '/admin/status-report-poc';
 
-/** Admin / Super Admin: excuse a missed Status Report day (with a reason) and take the excuse back. */
-export const ADMIN_EXCUSES_PATH = '/admin/status-report-excuses';
 
 /** Admin / Super Admin: every submitted Status Report across all projects (Daily and Weekly tabs, filters, PDF / Excel downloads). */
 export const ADMIN_STATUS_REPORTS_PATH = '/admin/status-reports';
@@ -241,7 +239,6 @@ export const NAV: Record<Role, RoleNav> = {
         // Read-only: projects with no usable Status Report POC (Admin and Super Admin; the server enforces the same).
         { key: 'poc-coverage',   label: 'Status Report POC',    path: ADMIN_POC_COVERAGE_PATH, icon: UserCheck },
         { key: 'sr-admin',       label: 'Status Reports',       path: ADMIN_STATUS_REPORTS_PATH, icon: FileText },
-        { key: 'sr-excuses',     label: 'Report Excuses',       path: ADMIN_EXCUSES_PATH,      icon: CalendarOff },
         { key: 'sr-audit',       label: 'Status Report Audit',  path: ADMIN_STATUS_AUDIT_PATH, icon: FileSearch },
       ],
     },
@@ -267,7 +264,6 @@ export const NAV: Record<Role, RoleNav> = {
         { key: 'ai-settings',    label: 'AI & Automation',  path: '/admin/ai',           icon: Bot },
         { key: 'poc-coverage',   label: 'Status Report POC', path: ADMIN_POC_COVERAGE_PATH, icon: UserCheck },
         { key: 'sr-admin',       label: 'Status Reports',    path: ADMIN_STATUS_REPORTS_PATH, icon: FileText },
-        { key: 'sr-excuses',     label: 'Report Excuses',    path: ADMIN_EXCUSES_PATH,      icon: CalendarOff },
         { key: 'sr-audit',       label: 'Status Report Audit', path: ADMIN_STATUS_AUDIT_PATH, icon: FileSearch },
       ],
     },

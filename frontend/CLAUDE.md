@@ -122,7 +122,7 @@ Real email + password login via POST /api/auth/login. JWT stored in localStorage
   cards (not connected; unreachable with Retry; error with Retry; 403 without Retry). It does NOT carry a theme/accent bridge or `statusAppAppearance`:
   that part of the checkpoint was deliberately left out.
 
-## Native Status Report (Daily Report, `pages/statusReport/`, `pages/admin/StatusReportExcuses.tsx`; built P3-P5, 2026-11-26/27) — SUPERSEDES the "Project Status" menu rules above
+## Native Status Report (Daily Report, `pages/statusReport/`; built P3-P5, 2026-11-26/27) — SUPERSEDES the "Project Status" menu rules above
 
 - Nav (`lib/nav.ts`, `projectStatusSection`; each item has its own rule; the section is hidden when empty; it NO LONGER needs `statusAppConfigured` except for Project Workspace):
   - "Status Report" (`/status-report`): `pocProjectIds` not empty (a valid filing POC of any role). Independent of `statusAppConfigured`, STATUS_APP_URL and the old `statusReportMenuVisible`.
@@ -130,10 +130,9 @@ Real email + password login via POST /api/auth/login. JWT stored in localStorage
     Missing field (older server) = hidden.
   - "Project Workspace" (`/project-workspace`): still the legacy iframe (`ProjectStatus.tsx`, `StatusModule`), Employee and Super Admin AND `statusAppConfigured`. DORMANT, untouched; the old iframe Report Review
     (`ReportReviewPage` in `ProjectStatus.tsx`, module `review`) was REMOVED in P5.
-  - Admin and Super Admin "Report Excuses" (`/admin/status-report-excuses`, `ADMIN_EXCUSES_PATH`) under Administration.
 - Pages: `StatusReportPage` (calendar strip, list, search; `?report=ID` redirects to `/status-report/ID`), `DailyReportPage` (`/status-report/new`, `/status-report/:id`: edit / preview / submit; the
   server decides `editable` / `readOnlyReason`), `ReportReviewPage` (queue with state, project and search filters, `?report=ID` opens one; Approve and Send back with confirm dialogs, initial focus
-  on Cancel, send-back comment required, max 1000; a Team Lead sees no buttons; 403 = clear message, 409 = refresh with the server's message, 422 = shown in the dialog), `StatusReportExcuses`
+  on Cancel, send-back comment required, max 1000; a Team Lead sees no buttons; 403 = clear message, 409 = refresh with the server's message, 422 = shown in the dialog)
   (project, day, required reason max 500; remove with a confirm; the server's refusals shown as they come). All report text is rendered as plain text, never markup.
 - Validator: `lib/statusReport/dailyValidator.ts` is a copy of the server's validator; `dailyValidator.test.ts` runs the SHARED cases file (`backend/src/test/resources/statusreport/daily-validator-cases.json`, also read by the
   Java suite) and pins the empty form at 25 issues (Details 8, Summary 4, Test execution 7, Defects 5, Plan 1). Change both validators together.
