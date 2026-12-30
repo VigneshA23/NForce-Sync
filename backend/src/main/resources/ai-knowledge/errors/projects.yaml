@@ -3,8 +3,8 @@ knowledge:
     type: ERROR
     module: projects
     pageId: projects-allocation
-    version: 1
-    audience: [PM]
+    version: 2
+    audience: [ADMIN]
     title: Allocation validation errors
     synonyms:
       - why can't I allocate this employee

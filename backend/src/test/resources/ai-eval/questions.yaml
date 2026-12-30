@@ -183,8 +183,8 @@ questions:
       type: [NAVIGATION]
       navigation: my-projects
 
-  - id: pm.projects.allocate
-    role: PM
+  - id: admin.projects.allocate
+    role: ADMIN
     question: "How do I allocate an employee to a project?"
     category: how-to
     expect:
@@ -193,8 +193,8 @@ questions:
       knowledge: [action.projects.allocation]
       mustMention: ["10%"]
 
-  - id: pm.projects.over-100
-    role: PM
+  - id: admin.projects.over-100
+    role: ADMIN
     question: "Why can't I allocate this employee — it says only a certain percentage is available?"
     category: validation
     expect:
@@ -362,7 +362,7 @@ questions:
     category: navigation
     expect:
       type: [NAVIGATION]
-      navigation: projects-allocation
+      navigation: dashboard
 
   - id: superadmin.nav.reportee-pm
     role: SUPERADMIN
