@@ -79,9 +79,7 @@ public final class DailyReportDtos {
     /** The reviewer's body for approve / send back: the version they read, and (send back only) the required comment. */
     public record DecisionRequest(Long expectedVersion, String comment) {}
 
-    public record ExcuseRequest(Long projectId, String date, String reason) {}
 
-    public record Excuse(LocalDate date, String reason, long excusedBy, String excusedByName, Instant createdAt) {}
 
     public record SaveResult(long id, int version, List<DailyReportIssue> issues) {}
 

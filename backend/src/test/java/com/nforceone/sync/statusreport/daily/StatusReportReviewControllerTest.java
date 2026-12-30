@@ -29,12 +29,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** The HTTP shapes of the review and excuse endpoints. The services are mocks; their rules are tested elsewhere. */
+/** The HTTP shapes of the review endpoints. The services are mocks; their rules are tested elsewhere. */
 class StatusReportReviewControllerTest {
 
     StatusReportReviewService review = mock(StatusReportReviewService.class);
-    StatusReportExcuseService excuses = mock(StatusReportExcuseService.class);
-    MockMvc mvc = MockMvcBuilders.standaloneSetup(new StatusReportReviewController(review), new StatusReportExcuseController(excuses))
+    MockMvc mvc = MockMvcBuilders.standaloneSetup(new StatusReportReviewController(review))
             .setControllerAdvice(new GlobalExceptionHandler()).build();
 
     @BeforeEach
@@ -129,19 +128,5 @@ class StatusReportReviewControllerTest {
         doThrow(StatusReportRejection.unprocessable("COMMENT_REQUIRED", "comment")).when(review).sendBack(any(), anyLong(), any(), isNull());
         mvc.perform(post("/api/status-reports/5/send-back").contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":1}"))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("COMMENT_REQUIRED"));
-    }
-
-    @Test
-    void theExcuseEndpointsListCreateAndDelete() throws Exception {
-        when(excuses.excuse(eq("pm1@example.test"), any())).thenReturn(new DailyReportDtos.Excuse(LocalDate.of(2026, 11, 23), "On Hold", 7, "Admin One", null));
-        mvc.perform(post("/api/admin/status-report-excuses").contentType(MediaType.APPLICATION_JSON).content("{\"projectId\":10,\"date\":\"2026-11-23\",\"reason\":\"On Hold\"}"))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.reason").value("On Hold"));
-        mvc.perform(delete("/api/admin/status-report-excuses").param("projectId", "10").param("date", "2026-11-23")).andExpect(status().isOk());
-        verify(excuses).unexcuse("pm1@example.test", 10L, "2026-11-23");
-        when(excuses.list("pm1@example.test", 10L, null, null)).thenReturn(List.of());
-        mvc.perform(get("/api/admin/status-report-excuses").param("projectId", "10")).andExpect(status().isOk());
-        doThrow(StatusReportRejection.unprocessable("REASON_REQUIRED", "A reason is required")).when(excuses).excuse(any(), any());
-        mvc.perform(post("/api/admin/status-report-excuses").contentType(MediaType.APPLICATION_JSON).content("{\"projectId\":10,\"date\":\"2026-11-23\"}"))
-                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.reason").value("REASON_REQUIRED"));
     }
 }

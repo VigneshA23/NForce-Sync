@@ -83,7 +83,7 @@ knowledge:
   - knowledgeId: role.admin
     type: ROLE
     module: roles
-    version: 2
+    version: 3
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: The Admin role
     synonyms:
@@ -99,7 +99,7 @@ knowledge:
       - View Roles & Access and the Audit Log; use Projects & Allocation.
       - Submit their own EOD (or Daily Log) if they have a reporting manager.
       - Read every submitted Daily and Weekly status report of all projects, the Status Report Audit
-        and the projects with no POC, and excuse a missed status report day. An Admin cannot assign a
+        and the projects with no POC. An Admin cannot assign a
         POC and cannot approve or reject status reports.
       An Admin has no Approvals page in the sidebar. The only EOD pieces an Admin can act on are
       "admin-group" pieces (an employee with no reporting manager), and only through the API, plus
@@ -110,7 +110,7 @@ knowledge:
   - knowledgeId: role.superadmin
     type: ROLE
     module: roles
-    version: 2
+    version: 3
     audience: [EMPLOYEE, PM, ADMIN, SUPERADMIN]
     title: The Super Admin role
     synonyms:
@@ -127,8 +127,7 @@ knowledge:
       - Use AI & Automation (assistant operational settings).
       - Read EOD history and clarification threads organization-wide.
       - Read every submitted Daily and Weekly status report and the Status Report Audit, read only:
-        no approve, reject or POC assignment. A Super Admin can excuse a missed status report day
-        (Report Excuses), like an Admin.
+        no approve, reject or POC assignment.
       A Super Admin has NO Approvals item in the sidebar and no approve or reject button anywhere in
       the UI (the API technically lets Super Admin act on a piece, but the app does not offer it, so
       do not describe steps). A Super Admin cannot add or edit users, reset passwords or open the
